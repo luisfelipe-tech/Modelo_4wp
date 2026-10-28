@@ -6,11 +6,13 @@ comandos fixos imediatos e ações sensíveis.
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.agente import AgenteExecucao
 from core.auditoria import auditoria
 from core.config_loader import ConfigManager
+from core.gerador_ferramentas import GeradorFerramentas
 from core.personalizacao import GerenciadorPersonalizacao
 from core.rate_limit import RateLimitTracker
 from core.roteador_modelos import RoteadorModelos
@@ -29,6 +31,7 @@ class JarvisCerebro:
         roteador_llm: Optional[RoteadorModelos] = None,
         rate_tracker: Optional[RateLimitTracker] = None,
         personalizacao: Optional[GerenciadorPersonalizacao] = None,
+        gerador_ferramentas: Optional[GeradorFerramentas] = None,
         transcritor: Optional[TranscritorVoz] = None,
         sintetizador: Optional[SintetizadorVoz] = None,
         agente_execucao: Optional[AgenteExecucao] = None,
@@ -39,6 +42,7 @@ class JarvisCerebro:
         self.personalizacao = personalizacao or GerenciadorPersonalizacao(self.config_mgr)
         self.executor_fixos = executor_fixos or ExecutorComandosFixos(self.config_mgr)
         self.roteador_llm = roteador_llm or RoteadorModelos(self.config_mgr, self.rate_tracker)
+        self.gerador_ferramentas = gerador_ferramentas or GeradorFerramentas(self.config_mgr, self.roteador_llm)
         self.agente_execucao = agente_execucao or AgenteExecucao(
             config_mgr=self.config_mgr,
             roteador_llm=self.roteador_llm,
@@ -100,6 +104,18 @@ class JarvisCerebro:
         # 1. Tratar ação pendente de confirmação
         if self.acao_pendente is not None:
             return self._resolver_acao_pendente(texto_limpo, usuario)
+
+        # 1.1 Ferramentas Geradas (Nível 3)
+        texto_norm = texto_limpo.lower()
+        if "desfaz a ultima mudanca" in texto_norm or "desfazer ultima mudanca" in texto_norm or "reverter ferramenta" in texto_norm:
+            return self.gerador_ferramentas.desfazer_ultima_mudanca(usuario=usuario)
+
+        if "confirmar ferramenta" in texto_norm:
+            return self.gerador_ferramentas.confirmar_e_ativar(usuario=usuario)
+
+        m_aprender = re.search(r"\b(?:aprende|aprenda)\s+a\s+(.+)$", texto_norm)
+        if m_aprender:
+            return self.gerador_ferramentas.propor_ferramenta(m_aprender.group(1).strip(), usuario=usuario)
 
         # 2. Personalização por voz: Regras, Macros e Tratamento
         res_personalizacao = self.personalizacao.processar_personalizacao(texto_limpo, usuario=usuario)

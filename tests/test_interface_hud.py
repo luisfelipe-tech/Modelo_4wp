@@ -1,0 +1,143 @@
+"""
+tests/test_interface_hud.py - Testes de segurança, websocket, integridade do HUD e paleta laranja.
+"""
+import json
+import re
+from unittest.mock import MagicMock
+
+import pytest
+from starlette.testclient import TestClient
+
+from core.cerebro import JarvisCerebro
+from core.config_loader import ConfigManager
+from core.eventos import BarramentoEventos, barramento
+from interface.servidor import ServidorHUD
+
+
+def test_servidor_recusa_conexao_sem_token():
+    servidor = ServidorHUD(token_sessao="token_secreto_123")
+    client = TestClient(servidor.app)
+
+    # Tentativa de acesso sem token ou com token errado
+    resp_sem = client.get("/?token=errado")
+    assert resp_sem.status_code == 403
+
+    # Tentativa com token correto
+    resp_ok = client.get("/?token=token_secreto_123")
+    assert resp_ok.status_code == 200
+
+
+def test_websocket_seguranca_token():
+    servidor = ServidorHUD(token_sessao="token_valido_999")
+    client = TestClient(servidor.app)
+
+    # Conexão WS com token incorreto é rejeitada
+    with pytest.raises(Exception):
+        with client.websocket_connect("/ws?token=token_falso"):
+            pass
+
+    # Conexão WS com token correto conecta e recebe snapshot
+    with client.websocket_connect("/ws?token=token_valido_999") as ws:
+        msg_str = ws.receive_text()
+        msg = json.loads(msg_str)
+        assert msg["tipo"] == "snapshot"
+        assert "estado" in msg["dados"]
+
+
+def test_dados_sensiveis_e_senhas_nunca_trafegam():
+    bus = BarramentoEventos()
+    capturados = []
+    bus.inscrever(lambda t, d: capturados.append((t, d)))
+
+    # Simula publicação com dados de senha e áudio bruto
+    bus.publicar("autenticacao", {"senha": "12345", "hash": "scrypt$abc", "usuario": "Felipe"})
+    bus.publicar("mensagem", "A senha digitada foi 12345")
+
+    assert len(capturados) == 2
+    _, dados_auth = capturados[0]
+    assert dados_auth["senha"] == "[PROTEGIDO]"
+    assert dados_auth["hash"] == "[PROTEGIDO]"
+
+    _, msg_texto = capturados[1]
+    assert "12345" not in msg_texto
+
+
+def test_paleta_orbe_estritamente_laranja():
+    """Valida que o arquivo orbe.js e estilo.css não possuem referências a cores vermelhas e mantém o matiz entre 20° e 35°."""
+    import re as _re
+    from pathlib import Path
+    dir_web = Path(__file__).resolve().parent.parent / "interface" / "web"
+
+    js_content = (dir_web / "orbe.js").read_text(encoding="utf-8")
+    css_content = (dir_web / "estilo.css").read_text(encoding="utf-8")
+
+    # Garante ausência de valores de cor vermelhos explícitos no CSS/JS
+    # (hex, rgb, hsl, nome de cor CSS "red", "crimson", etc.)
+    # Palavras em código como "renderizar", "redimensionar" são permitidas.
+    PADROES_COR_VERMELHA = [
+        r"#[Ff][Ff]0{4}",        # #FF0000
+        r"#[Cc][Cc]0{4}",        # #CC0000
+        r"rgb\s*\(\s*25[0-5]",   # rgb(255,...) com vermelho puro dominante
+        r"hsl\s*\(\s*0\s*,",     # hsl(0, ...)
+        r"hsl\s*\(\s*360\s*,",   # hsl(360, ...)
+        r"(?<![a-zA-Z_])color\s*[:=]\s*['\"]?red['\"]?",     # color: red
+        r"(?<![a-zA-Z_])color\s*[:=]\s*['\"]?crimson['\"]?", # color: crimson
+        r"(?<![a-zA-Z_])color\s*[:=]\s*['\"]?#[Ff][Ff]0{4}", # color: #FF0000
+        r"(?<![a-zA-Z_])stroke\s*[:=]\s*['\"]?red['\"]?",    # stroke: red
+        r"(?<![a-zA-Z_])fill\s*[:=]\s*['\"]?red['\"]?",      # fill: red
+    ]
+    for padrao in PADROES_COR_VERMELHA:
+        assert not _re.search(padrao, js_content), f"Cor vermelha detectada em orbe.js: {padrao}"
+        assert not _re.search(padrao, css_content), f"Cor vermelha detectada em estilo.css: {padrao}"
+
+    # Verifica se os limites de matiz estão no range de laranja (20 a 35)
+    m = _re.search(r"Math\.max\(20,\s*Math\.min\(35,\s*graus\)\)", js_content)
+    assert m is not None, "Limite de matiz 20°–35° não encontrado em orbe.js"
+
+
+def test_acoes_protegidas_via_websocket_exigem_senha():
+    """Garante que comandos de desligar recebidos via HUD seguem o mesmo pipeline protegido."""
+    cerebro = JarvisCerebro()
+    servidor = ServidorHUD(token_sessao="tok_teste", cerebro=cerebro)
+    client = TestClient(servidor.app)
+
+    eventos = []
+    desinscrever = barramento.inscrever(lambda t, d: eventos.append((t, d)))
+
+    with client.websocket_connect("/ws?token=tok_teste") as ws:
+        # Recebe snapshot inicial
+        ws.receive_text()
+
+        # Envia comando crítico via chat do HUD
+        ws.send_text(json.dumps({"tipo": "texto", "dados": "Jarvis, desligar computador"}))
+
+    desinscrever()
+
+    # Verifica que a resposta solicitou confirmação e senha, e marcou ação pendente
+    mensagens_jarvis = [d["texto"] for t, d in eventos if t == "mensagem" and d.get("origem") == "jarvis"]
+    assert any("ação crítica" in m.lower() for m in mensagens_jarvis)
+    assert any("confirme" in m.lower() for m in mensagens_jarvis)
+    assert cerebro.acao_pendente is not None
+
+
+def test_senha_nao_trafega_no_websocket():
+    """Simula transcrição de senha via HUD e garante que o barramento não expõe a senha literal."""
+    eventos_capturados = []
+    desins = barramento.inscrever(lambda t, d: eventos_capturados.append((t, d)))
+
+    servidor = ServidorHUD(token_sessao="tok_pwd")
+    client = TestClient(servidor.app)
+
+    with client.websocket_connect("/ws?token=tok_pwd") as ws:
+        ws.receive_text()  # snapshot inicial
+        # Simula usuário "transcrevendo" sua senha pelo chat do HUD
+        ws.send_text(json.dumps({"tipo": "texto", "dados": "minha senha é 99887766"}))
+
+    desins()
+
+    # Nenhum evento publicado no barramento deve conter a senha literal
+    for tipo, dados in eventos_capturados:
+        dados_str = json.dumps(dados, ensure_ascii=False)
+        assert "99887766" not in dados_str, (
+            f"Senha encontrada no barramento (tipo={tipo}): {dados_str[:200]}"
+        )

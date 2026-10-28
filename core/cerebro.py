@@ -13,6 +13,8 @@ from core.config_loader import ConfigManager
 from core.rate_limit import RateLimitTracker
 from core.roteador_modelos import RoteadorModelos
 from ferramentas.comandos_fixos import ExecutorComandosFixos, ComandoResultado
+from voz.stt import TranscritorVoz
+from voz.tts import SintetizadorVoz
 
 
 class JarvisCerebro:
@@ -24,6 +26,8 @@ class JarvisCerebro:
         executor_fixos: Optional[ExecutorComandosFixos] = None,
         roteador_llm: Optional[RoteadorModelos] = None,
         rate_tracker: Optional[RateLimitTracker] = None,
+        transcritor: Optional[TranscritorVoz] = None,
+        sintetizador: Optional[SintetizadorVoz] = None,
         agente_execucao: Optional[Any] = None,
         autenticador: Optional[Any] = None,
     ):
@@ -31,12 +35,45 @@ class JarvisCerebro:
         self.rate_tracker = rate_tracker or RateLimitTracker()
         self.executor_fixos = executor_fixos or ExecutorComandosFixos(self.config_mgr)
         self.roteador_llm = roteador_llm or RoteadorModelos(self.config_mgr, self.rate_tracker)
+        self.transcritor = transcritor or TranscritorVoz(self.config_mgr)
+        self.sintetizador = sintetizador or SintetizadorVoz(self.config_mgr)
         self.agente_execucao = agente_execucao
         self.autenticador = autenticador
 
         # Estado da sessão em memória
         self.acao_pendente: Optional[Dict[str, Any]] = None
         self.historico_dialogo: List[Dict[str, str]] = []
+
+    def processar_audio(self, audio: Any, sr: int = 16000, usuario: str = "Felipe") -> Tuple[str, str]:
+        """
+        Recebe áudio bruto, converte para float32 mono 16kHz, transcreve e executa no cérebro.
+        """
+        import numpy as np
+        if not isinstance(audio, np.ndarray):
+            audio = np.array(audio, dtype=np.float32)
+        else:
+            audio = audio.astype(np.float32)
+
+        # Converter para mono se estéreo
+        if audio.ndim > 1:
+            audio = audio.mean(axis=1)
+
+        # Normalizar para [-1.0, 1.0] se int16
+        if audio.max() > 1.0 or audio.min() < -1.0:
+            audio = audio / 32768.0
+
+        texto_transcrito = self.transcritor.transcrever(audio)
+        if not texto_transcrito:
+            t = self.obter_tratamento()
+            return f"Não consegui captar a sua fala, {t}.", ""
+
+        resposta = self.processar_texto(texto_transcrito, canal="audio_direto", usuario=usuario)
+        
+        # Sintetizar resposta por voz
+        if self.sintetizador:
+            self.sintetizador.falar_dinamico(resposta, bloqueante=False)
+
+        return resposta, texto_transcrito
 
     def obter_tratamento(self) -> str:
         p = self.config_mgr.obter_personalidade()

@@ -130,6 +130,12 @@ class ExecutorComandosFixos:
             auditoria.registrar("comando_fixo_sistema", {"texto": texto_bruto}, usuario=usuario, sucesso=res_sistema.executado)
             return res_sistema
 
+        # 8. CONTROLES DE INTERFACE HUD E JANELA
+        res_hud = self._processar_interface(texto, t)
+        if res_hud:
+            auditoria.registrar("comando_fixo_hud", {"texto": texto_bruto}, usuario=usuario, sucesso=res_hud.executado)
+            return res_hud
+
         # Não corresponde a nenhum comando fixo -> encaminhar para LLM
         return ComandoResultado(reconhecido=False, executado=False, resposta="")
 
@@ -297,5 +303,53 @@ class ExecutorComandosFixos:
                 comando_pendente="reiniciar",
                 acao_critica=True,
             )
+
+        return None
+
+    def _processar_interface(self, texto: str, t: str) -> Optional[ComandoResultado]:
+        from core.eventos import barramento
+
+        # Modos de Janela
+        if re.search(r"\b(modo\s+)?tela\s+cheia\b", texto):
+            barramento.publicar("janela", {"acao": "tela_cheia"})
+            return ComandoResultado(True, True, f"Interface ajustada para tela cheia, {t}.")
+
+        if re.search(r"\b(modo\s+)?compacto\b", texto):
+            barramento.publicar("janela", {"acao": "compacto"})
+            return ComandoResultado(True, True, f"Interface ajustada para modo compacto, {t}.")
+
+        if re.search(r"\b(modo\s+)?widget\b", texto):
+            barramento.publicar("janela", {"acao": "widget"})
+            return ComandoResultado(True, True, f"Interface ajustada para modo widget, {t}.")
+
+        # Visibilidade
+        if re.search(r"\b(escond(a|er)|ocultar)\s+(a\s+)?interface\b", texto):
+            barramento.publicar("janela", {"acao": "ocultar"})
+            return ComandoResultado(True, True, f"Interface ocultada, {t}.")
+
+        if re.search(r"\b(mostr(e|ar)|abrir)\s+(a\s+)?interface\b", texto):
+            barramento.publicar("janela", {"acao": "mostrar"})
+            return ComandoResultado(True, True, f"Interface restaurada na tela, {t}.")
+
+        # Mudança de cor da orbe / interface
+        m_cor = re.search(r"\b(?:mude|mudar|trocar)\s+(?:a\s+)?cor\s+(?:da\s+orbe\s+)?(?:para\s+)?([a-zçãé]+)\b", texto)
+        if m_cor:
+            nome_cor = m_cor.group(1).strip()
+            matizes = {
+                "laranja": 28,
+                "ambar": 35,
+                "azul": 210,
+                "ciano": 180,
+                "verde": 140,
+                "dourado": 40,
+            }
+            graus = matizes.get(nome_cor, 28)
+            cfg = self.config_mgr.obter_interface()
+            cfg["cor_base"] = nome_cor
+            cfg["matiz_graus"] = graus
+            self.config_mgr.salvar_interface(cfg)
+
+            barramento.publicar("cor", {"cor_base": nome_cor, "matiz_graus": graus})
+            return ComandoResultado(True, True, f"Tonalidade da interface e da orbe alterada para {nome_cor}, {t}.")
 
         return None

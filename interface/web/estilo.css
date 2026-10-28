@@ -1,0 +1,586 @@
+/* ==========================================================================
+   J.A.R.V.I.S. HUD Style Sheet - Strict Orange Palette (No Red, 100% Offline)
+   ========================================================================== */
+
+:root {
+  --hue-base: 28; /* Laranja / Âmbar */
+  --c-bg: #06070a;
+  --c-bg-card: rgba(14, 16, 22, 0.75);
+  --c-border: hsla(var(--hue-base), 95%, 48%, 0.35);
+  --c-border-bright: hsla(var(--hue-base), 100%, 55%, 0.75);
+  --c-orange-dim: hsla(var(--hue-base), 85%, 28%, 0.8);
+  --c-orange: hsla(var(--hue-base), 100%, 50%, 1);
+  --c-orange-light: hsla(calc(var(--hue-base) + 5), 100%, 65%, 1);
+  --c-orange-glow: hsla(var(--hue-base), 100%, 50%, 0.4);
+  --c-text: #e6ebf5;
+  --c-text-muted: #8c97aa;
+  
+  --font-hud: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Courier New", monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+body.hud-body {
+  background-color: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font-hud);
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  background-image: 
+    radial-gradient(circle at 50% 50%, rgba(255, 120, 0, 0.05) 0%, transparent 65%),
+    linear-gradient(rgba(255, 120, 0, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 120, 0, 0.02) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+
+.hud-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  padding: 12px;
+  gap: 10px;
+}
+
+/* ==========================================================================
+   Header
+   ========================================================================== */
+.hud-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px;
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  backdrop-filter: blur(8px);
+}
+
+.hud-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-logo-icon {
+  font-size: 1.2rem;
+  color: var(--c-orange);
+  text-shadow: 0 0 10px var(--c-orange-glow);
+}
+
+.hud-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  color: var(--c-orange-light);
+  text-shadow: 0 0 12px var(--c-orange-glow);
+}
+
+.hud-subtitle {
+  font-size: 0.65rem;
+  letter-spacing: 1.5px;
+  color: var(--c-text-muted);
+  border-left: 1px solid var(--c-border);
+  padding-left: 8px;
+}
+
+.hud-status-center {
+  display: flex;
+  align-items: center;
+}
+
+.status-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 4px 14px;
+  border: 1px solid var(--c-border);
+  border-radius: 20px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--c-orange);
+  box-shadow: 0 0 8px var(--c-orange);
+  animation: pulse-dot 2s infinite ease-in-out;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.6; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.status-text {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  color: var(--c-orange-light);
+}
+
+.hud-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.hud-btn-mini {
+  background: rgba(255, 120, 0, 0.08);
+  border: 1px solid var(--c-border);
+  color: var(--c-text);
+  font-family: inherit;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 1px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.hud-btn-mini:hover {
+  background: var(--c-orange-dim);
+  border-color: var(--c-orange);
+  box-shadow: 0 0 8px var(--c-orange-glow);
+}
+
+/* ==========================================================================
+   Main Viewport
+   ========================================================================== */
+.hud-main {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-height: 0;
+}
+
+.hud-orb-section {
+  flex: 1.5;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+.canvas-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+#orbeCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.orb-telemetry-overlay {
+  position: absolute;
+  bottom: 14px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.telemetry-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--c-border);
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+
+.tel-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--c-orange);
+}
+
+.tel-bar-wrapper {
+  width: 70px;
+  height: 6px;
+  background: rgba(255, 120, 0, 0.15);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.tel-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--c-orange);
+  box-shadow: 0 0 6px var(--c-orange);
+  transition: width 0.08s ease-out;
+}
+
+/* ==========================================================================
+   Sidebar HUD Cards
+   ========================================================================== */
+.hud-sidebar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.hud-card {
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  padding: 12px;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.3s ease;
+}
+
+.hud-card:hover {
+  border-color: var(--c-border-bright);
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 120, 0, 0.2);
+  padding-bottom: 4px;
+}
+
+.card-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--c-orange);
+}
+
+.card-badge, .card-status {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--c-text);
+  background: rgba(255, 120, 0, 0.15);
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.meter-group {
+  margin-top: 6px;
+}
+
+.meter-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.65rem;
+  color: var(--c-text-muted);
+  margin-bottom: 3px;
+}
+
+.meter-track {
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 120, 0, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--c-orange);
+  box-shadow: 0 0 6px var(--c-orange);
+  transition: width 0.4s ease;
+}
+
+.task-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--c-text);
+  margin-bottom: 6px;
+}
+
+.task-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 120, 0, 0.12);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--c-orange-dim), var(--c-orange));
+  box-shadow: 0 0 8px var(--c-orange-glow);
+  transition: width 0.3s ease;
+}
+
+.task-time-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.65rem;
+  color: var(--c-text-muted);
+  margin-bottom: 8px;
+}
+
+.task-steps-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.task-step-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  padding: 3px 6px;
+  background: rgba(0, 0, 0, 0.3);
+  border-left: 2px solid var(--c-border);
+  border-radius: 2px;
+}
+
+.task-step-item.concluida {
+  border-color: var(--c-orange);
+  color: var(--c-text);
+}
+
+.task-step-item.em_andamento {
+  border-color: var(--c-orange-light);
+  background: rgba(255, 140, 0, 0.12);
+  font-weight: 600;
+}
+
+.task-step-item.pendente {
+  opacity: 0.6;
+}
+
+/* ==========================================================================
+   Options Card
+   ========================================================================== */
+.options-desc {
+  font-size: 0.72rem;
+  color: var(--c-text-muted);
+  margin-bottom: 8px;
+}
+
+.options-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.option-btn {
+  background: rgba(255, 120, 0, 0.08);
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  color: var(--c-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.option-btn:hover {
+  background: rgba(255, 120, 0, 0.2);
+  border-color: var(--c-orange);
+  box-shadow: 0 0 10px var(--c-orange-glow);
+}
+
+.option-btn.recomendada {
+  border-color: var(--c-orange-light);
+  background: rgba(255, 140, 0, 0.16);
+}
+
+.option-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--c-orange-light);
+  display: flex;
+  justify-content: space-between;
+}
+
+.option-pros {
+  font-size: 0.68rem;
+  color: #a0c49d;
+  margin-top: 2px;
+}
+
+.option-contras {
+  font-size: 0.68rem;
+  color: #d4a373;
+}
+
+.hud-btn-danger {
+  width: 100%;
+  background: rgba(180, 60, 0, 0.25);
+  border: 1px solid hsla(var(--hue-base), 100%, 40%, 0.7);
+  color: var(--c-orange-light);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 1px;
+  padding: 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.hud-btn-danger:hover {
+  background: rgba(200, 70, 0, 0.5);
+  box-shadow: 0 0 10px var(--c-orange-glow);
+}
+
+/* ==========================================================================
+   AI Card
+   ========================================================================== */
+.ai-info-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  margin-top: 4px;
+}
+
+.ai-label {
+  color: var(--c-text-muted);
+}
+
+.ai-val {
+  color: var(--c-orange-light);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Footer & Chat
+   ========================================================================== */
+.hud-footer {
+  height: 140px;
+  display: flex;
+  flex-direction: column;
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  backdrop-filter: blur(8px);
+  padding: 8px 12px;
+  gap: 8px;
+}
+
+.chat-feed {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+}
+
+.chat-msg {
+  padding: 2px 4px;
+  border-radius: 3px;
+  word-break: break-word;
+}
+
+.chat-msg.system {
+  color: var(--c-text-muted);
+  font-style: italic;
+}
+
+.chat-msg.usuario {
+  background: rgba(255, 120, 0, 0.08);
+  border-left: 2px solid var(--c-orange);
+}
+
+.chat-msg.jarvis {
+  background: rgba(0, 0, 0, 0.3);
+  border-left: 2px solid var(--c-orange-light);
+  color: #fff;
+}
+
+.chat-msg .sender {
+  font-weight: 700;
+  margin-right: 6px;
+  color: var(--c-orange-light);
+}
+
+.chat-input-bar {
+  display: flex;
+  gap: 8px;
+  height: 32px;
+}
+
+#chatInput {
+  flex: 1;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  padding: 0 10px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.8rem;
+  outline: none;
+  user-select: text;
+}
+
+#chatInput:focus {
+  border-color: var(--c-orange);
+  box-shadow: 0 0 8px var(--c-orange-glow);
+}
+
+.hud-btn-send {
+  background: var(--c-orange-dim);
+  border: 1px solid var(--c-orange);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  padding: 0 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.hud-btn-send:hover {
+  background: var(--c-orange);
+  box-shadow: 0 0 12px var(--c-orange-glow);
+}
+
+/* ==========================================================================
+   Modos de Janela Específicos
+   ========================================================================== */
+body.modo-widget .hud-sidebar,
+body.modo-widget .hud-footer {
+  display: none !important;
+}
+
+body.modo-widget .hud-header .hud-subtitle,
+body.modo-widget .hud-header .hud-controls {
+  display: none !important;
+}
+
+body.modo-compacto .hud-sidebar {
+  max-width: 320px;
+}

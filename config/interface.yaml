@@ -1,13 +1,12 @@
-# Configuração da Interface HUD do Jarvis
-cor_base: "laranja"
-matiz_graus: 28  # 20° a 35° para tons de laranja/âmbar (laranja puro: ~28°)
+abrir_ao_ativar: true
+cor_base: azul
 fps: 30
+host: 127.0.0.1
+limite_cpu_adaptativo: 75.0
+matiz_graus: 210
 max_particulas: 1000
 min_particulas: 400
-limite_cpu_adaptativo: 75.0  # Acima deste percentual de CPU, reduz partículas
-modo_janela: "compacto"       # "tela_cheia", "compacto", "widget"
-abrir_ao_ativar: true        # Abrir automaticamente ao dizer "Jarvis"
-porta_servidor: 8765
-host: "127.0.0.1"
-qualidade_glow: true
+modo_janela: widget
 pausar_em_oculto: true
+porta_servidor: 8765
+qualidade_glow: true

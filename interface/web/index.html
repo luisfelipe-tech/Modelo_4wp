@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>J.A.R.V.I.S. - HUD Interface</title>
+  <link rel="stylesheet" href="/static/estilo.css">
+</head>
+<body class="hud-body">
+  <div class="hud-container">
+    
+    <!-- Barra Superior -->
+    <header class="hud-header">
+      <div class="hud-brand">
+        <span class="hud-logo-icon">⚡</span>
+        <span class="hud-title">J.A.R.V.I.S.</span>
+        <span class="hud-subtitle">MARK VII // LINUX MINT</span>
+      </div>
+
+      <div class="hud-status-center">
+        <div class="status-indicator">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="status-text" id="statusTexto">ESPERA</span>
+        </div>
+      </div>
+
+      <div class="hud-controls">
+        <button class="hud-btn-mini" id="btnModoWidget" title="Modo Widget">WIDGET</button>
+        <button class="hud-btn-mini" id="btnModoCompacto" title="Modo Compacto">COMPACTO</button>
+        <button class="hud-btn-mini" id="btnModoTelaCheia" title="Modo Tela Cheia">TELA CHEIA</button>
+      </div>
+    </header>
+
+    <!-- Área Principal de Visualização -->
+    <main class="hud-main">
+      
+      <!-- Orbe Central Animada -->
+      <section class="hud-orb-section">
+        <div class="canvas-wrapper">
+          <canvas id="orbeCanvas"></canvas>
+          <div class="orb-telemetry-overlay">
+            <div class="telemetry-item left">
+              <span class="tel-label">MIC IN:</span>
+              <div class="tel-bar-wrapper">
+                <div class="tel-bar" id="micLevelBar"></div>
+              </div>
+            </div>
+            <div class="telemetry-item right">
+              <span class="tel-label">TTS OUT:</span>
+              <div class="tel-bar-wrapper">
+                <div class="tel-bar" id="ttsLevelBar"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Painel Lateral HUD -->
+      <aside class="hud-sidebar" id="hudSidebar">
+        
+        <!-- Cartão de Sistema -->
+        <div class="hud-card system-card">
+          <div class="card-header">
+            <span class="card-title">DIAGNÓSTICO DO SISTEMA</span>
+            <span class="card-badge" id="cpuBadge">CPU: 0%</span>
+          </div>
+          <div class="system-bars">
+            <div class="meter-group">
+              <div class="meter-labels">
+                <span>CPU USAGE</span>
+                <span id="cpuText">0%</span>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill" id="cpuFill"></div>
+              </div>
+            </div>
+            <div class="meter-group">
+              <div class="meter-labels">
+                <span>RAM ALLOC</span>
+                <span id="ramText">0%</span>
+              </div>
+              <div class="meter-track">
+                <div class="meter-fill" id="ramFill"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cartão de Tarefa / Modo Consultivo -->
+        <div class="hud-card task-card" id="taskCard">
+          <div class="card-header">
+            <span class="card-title">FLUXO OPERACIONAL</span>
+            <span class="card-status" id="taskStatus">OCIOSO</span>
+          </div>
+          <div class="task-body">
+            <div class="task-title" id="taskNome">Aguardando comando operacional...</div>
+            <div class="task-progress-bar">
+              <div class="progress-fill" id="taskProgressFill" style="width: 0%;"></div>
+            </div>
+            <div class="task-time-row">
+              <span id="taskEstTime">EST: --</span>
+              <span id="taskElapsedTime">DEC: --</span>
+            </div>
+            <ul class="task-steps-list" id="taskStepsList">
+              <!-- Etapas dinâmicas injetadas via JS -->
+            </ul>
+          </div>
+        </div>
+
+        <!-- Opções de Decisão Consultiva -->
+        <div class="hud-card options-card" id="optionsCard" style="display: none;">
+          <div class="card-header">
+            <span class="card-title">PONTO DE DECISÃO REQUERIDO</span>
+          </div>
+          <p class="options-desc">Selecione uma das opções abaixo ou responda por voz:</p>
+          <div class="options-container" id="optionsContainer">
+            <!-- Botões de opções injetados via JS -->
+          </div>
+          <button class="hud-btn-danger" id="btnCancelarTudo">CANCELAR TUDO</button>
+        </div>
+
+        <!-- Cartão de Inteligência e Modelo -->
+        <div class="hud-card ai-card">
+          <div class="card-header">
+            <span class="card-title">MOTOR DE INTELIGÊNCIA</span>
+          </div>
+          <div class="ai-info-row">
+            <span class="ai-label">MODELO:</span>
+            <span class="ai-val" id="aiModelo">qwen2.5:3b (Local Ollama)</span>
+          </div>
+          <div class="ai-info-row">
+            <span class="ai-label">CONSUMO HOJE:</span>
+            <span class="ai-val" id="aiConsumo">0 req / 0 tokens</span>
+          </div>
+        </div>
+
+      </aside>
+    </main>
+
+    <!-- Rodapé: Chat Embutido -->
+    <footer class="hud-footer">
+      <div class="chat-feed" id="chatFeed">
+        <div class="chat-msg system">
+          <span class="sender">SISTEMA:</span>
+          <span class="text">J.A.R.V.I.S. HUD ativo. Todos os subsistemas operacionais.</span>
+        </div>
+      </div>
+      <form class="chat-input-bar" id="chatForm">
+        <input 
+          type="text" 
+          id="chatInput" 
+          placeholder="Digite um comando para o Jarvis ou fale ao microfone..." 
+          autocomplete="off"
+        />
+        <button type="submit" class="hud-btn-send">TRANSMITIR</button>
+      </form>
+    </footer>
+
+  </div>
+
+  <!-- Token injetado pelo servidor -->
+  <script>
+    window.JARVIS_TOKEN = "__TOKEN_SESSAO__";
+  </script>
+  <script src="/static/orbe.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

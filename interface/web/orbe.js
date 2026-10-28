@@ -36,7 +36,7 @@ class OrbeJarvis {
       deformacao: 0.12,
       velocidadeAneis: 0.015,
       cadeadoAtivo: 0.0, // 0 = desligado, 1 = cadeado de autenticação fechado
-      corL = 50, // Luminosidade HSL
+      corL: 50, // Luminosidade HSL
     };
 
     // Alvos para interpolação

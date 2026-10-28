@@ -59,7 +59,16 @@ class OrbeJarvis {
     this.animando = true;
     this.ultimoFrameTs = performance.now();
 
+    // Desempenho adaptativo
+    this.cpuAtual = 0;         // % de CPU informada pelo servidor
+    this.INTERVALO_MIN = 1000 / 30; // Limite de 30 fps (~33 ms)
+
     this.inicializar();
+  }
+
+  /** Recebe a % de CPU do servidor e ajusta a qualidade da renderização. */
+  definirCPU(pct) {
+    this.cpuAtual = pct || 0;
   }
 
   inicializar() {
@@ -250,6 +259,14 @@ class OrbeJarvis {
   loop(ts) {
     if (!this.animando) return;
 
+    // Limite de 30 fps: ignora frames mais rápidos que ~33ms
+    const delta = ts - this.ultimoFrameTs;
+    if (delta < this.INTERVALO_MIN) {
+      requestAnimationFrame((t) => this.loop(t));
+      return;
+    }
+    this.ultimoFrameTs = ts;
+
     this.tempo += 0.016;
     this.atualizarParametros();
 
@@ -313,7 +330,14 @@ class OrbeJarvis {
     const l = this.params.corL;
 
     // Ordenar partículas por Z para profundidade (opcional para performance leve)
-    for (let i = 0; i < this.particulas.length; i++) {
+    // Qualidade adaptativa: reduz partículas renderizadas conforme a CPU
+    const limiteParticulas = this.cpuAtual > 70
+      ? Math.floor(this.particulas.length * 0.4)
+      : this.cpuAtual > 50
+        ? Math.floor(this.particulas.length * 0.7)
+        : this.particulas.length;
+
+    for (let i = 0; i < limiteParticulas; i++) {
       const p = this.particulas[i];
 
       // Ruído procedural trigonométrico rápido para deformação da superfície

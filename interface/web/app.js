@@ -143,6 +143,8 @@ document.addEventListener('DOMContentLoaded', () => {
           cpuFill.style.width = `${cpu}%`;
           ramText.textContent = `${ram}%`;
           ramFill.style.width = `${ram}%`;
+          // Passa CPU para a orbe ajustar qualidade de renderização
+          orbe.definirCPU(cpu);
         }
         break;
 

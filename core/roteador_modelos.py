@@ -15,6 +15,7 @@ from dotenv import dotenv_values
 
 from core.auditoria import auditoria
 from core.config_loader import ConfigManager
+from core.eventos import barramento
 from core.rate_limit import RateLimitTracker
 
 PROJETO_DIR = Path(__file__).resolve().parent.parent
@@ -136,6 +137,20 @@ class RoteadorModelos:
 
             # Tenta chamada
             try:
+                barramento.publicar("modelo_em_uso", {"provedor": prov_nome, "modelo": modelo})
+                # Publica cotas do dia para o HUD
+                try:
+                    dados_uso = self.rate_tracker._carregar_dados()
+                    hoje = self.rate_tracker._data_hoje_utc()
+                    chave = self.rate_tracker._chave(prov_nome, modelo)
+                    info_dia = dados_uso.get(hoje, {}).get(chave, {})
+                    barramento.publicar("uso_do_dia", {
+                        "provedor": prov_nome,
+                        "requisicoes": info_dia.get("requisicoes", 0),
+                        "tokens": info_dia.get("total_tokens", 0),
+                    })
+                except Exception:
+                    pass
                 self.rate_tracker.registrar_requisicao_feita(prov_nome)
                 sucesso, resultado, headers, status = self._fazer_requisicao(
                     base_url=p_info.get("base_url"),

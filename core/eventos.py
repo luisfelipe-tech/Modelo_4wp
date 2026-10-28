@@ -67,19 +67,32 @@ class BarramentoEventos:
 
     def _sanitizar_dados(self, tipo: str, dados: Any) -> Any:
         """Garante que senhas, credenciais e dados binários pesados não trafeguem."""
+        import re as _re
+        palavras_chave_senha = [
+            "senha", "password", "pin", "código secreto",
+            "código de acesso", "sua senha",
+        ]
+
         if isinstance(dados, dict):
             copia = {}
             for k, v in dados.items():
                 k_low = str(k).lower()
                 if any(s in k_low for s in ["senha", "password", "salt", "hash", "secret", "token_auth"]):
                     copia[k] = "[PROTEGIDO]"
+                elif isinstance(v, str) and (tipo == "mensagem" or k_low in ["texto", "conteudo", "mensagem"]):
+                    if any(kw in v.lower() for kw in palavras_chave_senha):
+                        copia[k] = _re.sub(r"\b\d{4,}\b", "[PROTEGIDO]", v)
+                    else:
+                        copia[k] = v
                 else:
                     copia[k] = v
             return copia
         elif isinstance(dados, str) and tipo == "mensagem":
-            # Se for evento de mensagem, não permitir que texto de senha passe
-            if any(s in dados.lower() for s in ["senha é", "senha:", "password:"]):
-                return "[SENHA OMITIDA POR SEGURANÇA]"
+            # Se for evento de mensagem em texto livre, remover sequências numéricas
+            # que apareçam em contexto de senha (ex.: "A senha digitada foi 12345")
+            if any(kw in dados.lower() for kw in palavras_chave_senha):
+                # Substitui blocos de 4+ dígitos por [PROTEGIDO]
+                return _re.sub(r"\b\d{4,}\b", "[PROTEGIDO]", dados)
         return dados
 
 

@@ -47,6 +47,10 @@ class AgenteExecucao:
 
         # 0. Interrupção / Cancelamento
         if any(c in texto_norm for c in ["para", "espera", "cancela", "cancelar tudo", "cancela tudo", "abortar"]):
+            from core.eventos import barramento
+            barramento.publicar("opcoes", None)
+            barramento.publicar("tarefa", None)
+            barramento.publicar("estado", "espera")
             if self.plano_pendente:
                 self.plano_pendente = None
                 self.etapa_atual = 0
@@ -99,6 +103,22 @@ class AgenteExecucao:
         }
         self.plano_pendente = plano
 
+        from core.eventos import barramento
+        barramento.publicar("tarefa", {
+            "nome": texto,
+            "etapa_atual": 0,
+            "total_etapas": len(plano["etapas"]),
+            "progresso": 10,
+            "tempo_estimado": tempo_str,
+            "tempo_decorrido": "0s",
+            "status_etapas": [
+                {"descricao": plano["etapas"][0], "status": "pendente"},
+                {"descricao": plano["etapas"][1], "status": "pendente"},
+            ],
+        })
+        barramento.publicar("opcoes", plano["opcoes"])
+        barramento.publicar("estado", "aguardando_decisao")
+
         resposta_chat = (
             f"Compreendi a sua solicitação, {t}.\n\n"
             f"📋 **Plano de Execução** (Tempo estimado: {tempo_str}):\n"
@@ -128,6 +148,10 @@ class AgenteExecucao:
         self.plano_pendente = None
         t_inicio = self.relogio()
 
+        from core.eventos import barramento
+        barramento.publicar("opcoes", None)
+        barramento.publicar("estado", "pensando")
+
         # Simulação narrada por etapas
         tempo_real_s = 2.4
         self.estimador.registrar_execucao(
@@ -136,6 +160,20 @@ class AgenteExecucao:
             tempo_real_s=tempo_real_s,
             descricao=plano["pedido"],
         )
+
+        barramento.publicar("tarefa", {
+            "nome": plano["pedido"],
+            "etapa_atual": 2,
+            "total_etapas": 2,
+            "progresso": 100,
+            "tempo_estimado": self.estimador.formatar_estimativa(plano["tempo_estimado_s"]),
+            "tempo_decorrido": f"{round(tempo_real_s, 1)}s",
+            "status_etapas": [
+                {"descricao": plano["etapas"][0], "status": "concluida"},
+                {"descricao": plano["etapas"][1], "status": "concluida"},
+            ],
+        })
+        barramento.publicar("estado", "espera")
 
         auditoria.registrar(
             "tarefa_consultiva_concluida",

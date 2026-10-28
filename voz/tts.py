@@ -118,6 +118,7 @@ class GeradorAudioPredefinido:
                 self.sintetizar_ou_simular(texto, p)
 
         saudacoes = [
+            ("ola_senhor.wav", "Olá, senhor. O que vamos fazer hoje?"),
             ("bom_dia_1.wav", "Bom dia, senhor. O que faremos hoje?"),
             ("bom_dia_2.wav", "Bom dia, senhor. Pronto para mais um dia de trabalho?"),
             ("boa_tarde_1.wav", "Boa tarde, senhor. O que faremos hoje?"),
@@ -149,7 +150,12 @@ class SintetizadorVoz:
             self.tocador.tocar_arquivo(escolhido, bloqueante=True)
 
     def falar_saudacao_periodo(self, periodo: str) -> None:
-        """Toca a saudação pré-gravada do período (manha, tarde, noite)."""
+        """Toca a saudação pré-gravada do período (manha, tarde, noite) ou geral."""
+        p_ola = AUDIO_DIR / "ola_senhor.wav"
+        if p_ola.exists():
+            self.tocador.tocar_arquivo(p_ola, bloqueante=True)
+            return
+
         padrao = f"{periodo}_*.wav"
         if periodo == "manha":
             padrao = "bom_dia_*.wav"
@@ -157,6 +163,8 @@ class SintetizadorVoz:
         if arquivos:
             escolhido = random.choice(arquivos)
             self.tocador.tocar_arquivo(escolhido, bloqueante=True)
+        else:
+            self.falar_dinamico("Olá, senhor. O que vamos fazer hoje?")
 
     def falar_despedida(self) -> None:
         """Toca 'Às ordens, senhor.' ao encerrar o modo conversa."""
@@ -175,20 +183,30 @@ class SintetizadorVoz:
         frases = re.split(r"(?<=[.!?])\s+", texto.strip())
         texto_curto = " ".join(frases[:2]).strip()
 
-        if shutil.which("espeak-ng"):
-            cmd = ["espeak-ng", "-v", "pt-br", "-s", "155", texto_curto]
-            if bloqueante:
-                subprocess.run(cmd, check=False)
+        from core.eventos import barramento
+        barramento.publicar("estado", "falando")
+        # Amplitude estimada pelo comprimento do texto (proxy de volume sem processar áudio)
+        amplitude = min(1.0, 0.4 + len(texto_curto) / 200.0)
+        barramento.publicar("nivel_voz_jarvis", amplitude)
+
+        try:
+            if shutil.which("espeak-ng"):
+                cmd = ["espeak-ng", "-v", "pt-br", "-s", "155", texto_curto]
+                if bloqueante:
+                    subprocess.run(cmd, check=False)
+                else:
+                    self.tocador.interromper()
+                    self.tocador._processo_atual = subprocess.Popen(
+                        cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                    )
             else:
-                self.tocador.interromper()
-                self.tocador._processo_atual = subprocess.Popen(
-                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
-        else:
-            # Fallback sonoro
-            p = AUDIO_DIR / "sim_senhor_1.wav"
-            if p.exists():
-                self.tocador.tocar_arquivo(p, bloqueante=bloqueante)
+                # Fallback sonoro
+                p = AUDIO_DIR / "sim_senhor_1.wav"
+                if p.exists():
+                    self.tocador.tocar_arquivo(p, bloqueante=bloqueante)
+        finally:
+            barramento.publicar("nivel_voz_jarvis", 0.0)
+            barramento.publicar("estado", "espera")
 
     def interromper(self) -> None:
         self.tocador.interromper()

@@ -74,12 +74,30 @@ def test_modo_consultivo_cancelamento():
     assert agente.plano_pendente is None
 
 
-def test_ferramentas_basicas_lembretes_e_hora():
-    msg_hora = FerramentasBasicas.data_e_hora()
+def test_ferramentas_basicas_lembretes_e_hora(tmp_path, monkeypatch):
+    import ferramentas.basicas as fb
+    arq_tmp = tmp_path / "lembretes_teste.json"
+    monkeypatch.setenv("JARVIS_LEMBRETES_PATH", str(arq_tmp))
+    monkeypatch.setattr(fb, "LEMBRETES_FILE", arq_tmp)
+
+    prod_path = fb.CONFIG_DIR / "lembretes.json"
+    conteudo_antes = prod_path.read_text(encoding="utf-8") if prod_path.exists() else None
+
+    msg_hora = fb.FerramentasBasicas.data_e_hora()
     assert "Hoje é" in msg_hora
 
-    msg_salvo = FerramentasBasicas.salvar_lembrete("Comprar café para o laboratório")
+    msg_salvo = fb.FerramentasBasicas.salvar_lembrete("Comprar café para o laboratório isolado")
     assert "salvo" in msg_salvo.lower()
 
-    lista = FerramentasBasicas.listar_lembretes()
-    assert "Comprar café" in lista
+    lista = fb.FerramentasBasicas.listar_lembretes()
+    assert "Comprar café para o laboratório isolado" in lista
+
+    # Arquivo temporário gravado com sucesso
+    assert arq_tmp.exists()
+    assert "Comprar café para o laboratório isolado" in arq_tmp.read_text(encoding="utf-8")
+
+    # Arquivo de produção permaneceu absolutamente inalterado
+    if prod_path.exists():
+        conteudo_depois = prod_path.read_text(encoding="utf-8")
+        assert conteudo_depois == conteudo_antes
+        assert "Comprar café para o laboratório isolado" not in conteudo_depois

@@ -24,7 +24,16 @@ PASTAS_PERMITIDAS = [
 ]
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
-LEMBRETES_FILE = CONFIG_DIR / "lembretes.json"
+
+
+def obter_caminho_lembretes() -> Path:
+    caminho_env = os.environ.get("JARVIS_LEMBRETES_PATH")
+    if caminho_env:
+        return Path(caminho_env)
+    return CONFIG_DIR / "lembretes.json"
+
+
+LEMBRETES_FILE = obter_caminho_lembretes()
 
 
 def _caminho_seguro(caminho_str: str) -> Path:
@@ -108,11 +117,12 @@ class FerramentasBasicas:
 
     @staticmethod
     def salvar_lembrete(texto: str) -> str:
-        LEMBRETES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        arq = obter_caminho_lembretes()
+        arq.parent.mkdir(parents=True, exist_ok=True)
         lembretes = []
-        if LEMBRETES_FILE.exists():
+        if arq.exists():
             try:
-                lembretes = json.loads(LEMBRETES_FILE.read_text(encoding="utf-8"))
+                lembretes = json.loads(arq.read_text(encoding="utf-8"))
             except Exception:
                 lembretes = []
         novo = {
@@ -121,15 +131,16 @@ class FerramentasBasicas:
             "texto": texto,
         }
         lembretes.append(novo)
-        LEMBRETES_FILE.write_text(json.dumps(lembretes, indent=2, ensure_ascii=False), encoding="utf-8")
+        arq.write_text(json.dumps(lembretes, indent=2, ensure_ascii=False), encoding="utf-8")
         return f"Lembrete salvo: '{texto}'"
 
     @staticmethod
     def listar_lembretes() -> str:
-        if not LEMBRETES_FILE.exists():
+        arq = obter_caminho_lembretes()
+        if not arq.exists():
             return "Nenhum lembrete registrado."
         try:
-            lembretes = json.loads(LEMBRETES_FILE.read_text(encoding="utf-8"))
+            lembretes = json.loads(arq.read_text(encoding="utf-8"))
             if not lembretes:
                 return "Nenhum lembrete registrado."
             linhas = [f"- [{l.get('id')}] ({l.get('data')}): {l.get('texto')}" for l in lembretes]

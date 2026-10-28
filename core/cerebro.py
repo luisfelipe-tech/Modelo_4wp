@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from core.agente import AgenteExecucao
 from core.auditoria import auditoria
 from core.config_loader import ConfigManager
 from core.rate_limit import RateLimitTracker
@@ -28,16 +29,19 @@ class JarvisCerebro:
         rate_tracker: Optional[RateLimitTracker] = None,
         transcritor: Optional[TranscritorVoz] = None,
         sintetizador: Optional[SintetizadorVoz] = None,
-        agente_execucao: Optional[Any] = None,
+        agente_execucao: Optional[AgenteExecucao] = None,
         autenticador: Optional[Any] = None,
     ):
         self.config_mgr = config_mgr or ConfigManager()
         self.rate_tracker = rate_tracker or RateLimitTracker()
         self.executor_fixos = executor_fixos or ExecutorComandosFixos(self.config_mgr)
         self.roteador_llm = roteador_llm or RoteadorModelos(self.config_mgr, self.rate_tracker)
+        self.agente_execucao = agente_execucao or AgenteExecucao(
+            config_mgr=self.config_mgr,
+            roteador_llm=self.roteador_llm,
+        )
         self.transcritor = transcritor or TranscritorVoz(self.config_mgr)
         self.sintetizador = sintetizador or SintetizadorVoz(self.config_mgr)
-        self.agente_execucao = agente_execucao
         self.autenticador = autenticador
 
         # Estado da sessão em memória

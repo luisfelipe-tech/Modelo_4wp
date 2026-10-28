@@ -12,6 +12,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from core.agente import AgenteExecucao
 from core.auditoria import auditoria
 from core.config_loader import ConfigManager
+from core.eventos import barramento
 from core.gerador_ferramentas import GeradorFerramentas
 from core.personalizacao import GerenciadorPersonalizacao
 from core.rate_limit import RateLimitTracker
@@ -99,6 +100,10 @@ class JarvisCerebro:
         if not texto_limpo:
             return ""
 
+        # Notifica o HUD sobre a mensagem de entrada se originada fora do HUD
+        if canal not in ["hud", "hud_chat"]:
+            barramento.publicar("mensagem", {"origem": "usuario", "texto": texto_limpo, "canal": canal})
+
         t = self.obter_tratamento()
 
         # 1. Tratar ação pendente de confirmação
@@ -147,6 +152,10 @@ class JarvisCerebro:
                     "exige_senha": res_fixo.exige_senha,
                     "canal": canal,
                 }
+                # Notifica o HUD: ação crítica aguarda confirmação (e senha, se necessário)
+                estado_espera = "aguardando_senha" if res_fixo.exige_senha else "aguardando_decisao"
+                barramento.publicar("estado", estado_espera)
+                barramento.publicar("mensagem", {"origem": "jarvis", "texto": res_fixo.resposta, "canal": canal})
                 return res_fixo.resposta
             return res_fixo.resposta
 

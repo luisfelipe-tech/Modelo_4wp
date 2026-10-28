@@ -1,35 +1,46 @@
 """
 main.py - Ponto de entrada principal do assistente J.A.R.V.I.S.
-Permite inicializar a interface web local (Gradio), modo de escuta por voz contínua,
-ou o assistente de chaves.
+Inicia por padrão a interface HUD estilo Homem de Ferro com a Orbe animada,
+escuta por voz em segundo plano, ou opções legadas/demonstração.
 """
 from __future__ import annotations
 
 import argparse
+import asyncio
+import secrets
 import sys
+import threading
 from pathlib import Path
 
 from core.cerebro import JarvisCerebro
 from core.config_loader import ConfigManager
-from interfaces.chat_web import iniciar_servidor_web
 
 
 def main():
-    parser = argparse.ArgumentParser(description="J.A.R.V.I.S. - Assistente Pessoal")
-    parser.add_argument("--chat", action="store_true", help="Inicia somente o chat web local")
+    parser = argparse.ArgumentParser(description="J.A.R.V.I.S. - Assistente Pessoal (Linux Mint)")
+    parser.add_argument("--demo-hud", action="store_true", help="Inicia a interface HUD em modo demonstração")
+    parser.add_argument("--gradio", action="store_true", help="Inicia a interface legada Gradio em http://127.0.0.1:7860")
     parser.add_argument("--voz", action="store_true", help="Inicia o modo de voz contínuo no terminal")
-    parser.add_argument("--porta", type=int, default=7860, help="Porta para o chat web (default: 7860)")
+    parser.add_argument("--sem-janela", action="store_true", help="Inicia o servidor HUD sem abrir janela nativa")
+    parser.add_argument("--porta", type=int, default=8765, help="Porta para o servidor HUD (default: 8765)")
     parser.add_argument("--sem-voz", action="store_true", help="Desativa escuta em background")
 
     args = parser.parse_args()
 
     print("==========================================================")
-    print("⚡ Inicializando J.A.R.V.I.S. - Sistema Pessoal Ativo")
+    print("⚡ Inicializando J.A.R.V.I.S. - MARK VII HUD Ativo")
     print("==========================================================")
+
+    # 1. Modo Demonstração do HUD
+    if args.demo_hud:
+        from interface.demo import iniciar_demo
+        iniciar_demo(porta=args.porta)
+        return
 
     config_mgr = ConfigManager()
     cerebro = JarvisCerebro(config_mgr=config_mgr)
 
+    # 2. Modo Voz Contínuo no terminal
     if args.voz:
         print("[Jarvis] Iniciando modo de voz contínuo no terminal...")
         from voz.sessao import SessaoVoz
@@ -37,18 +48,59 @@ def main():
         sessao.iniciar_loop()
         return
 
-    # Padrão: Inicia a interface web (Gradio)
-    print(f"[Jarvis] Interface web disponível em: http://127.0.0.1:{args.porta}")
+    # 3. Modo Gradio (Legado)
+    if args.gradio:
+        print("[Jarvis] Iniciando interface Gradio...")
+        from interfaces.chat_web import iniciar_servidor_web
+        if not args.sem_voz:
+            try:
+                from voz.sessao import SessaoVoz
+                sessao = SessaoVoz(cerebro=cerebro)
+                sessao.iniciar_em_background()
+            except Exception as e:
+                print(f"[Jarvis] Escuta não pôde ser iniciada em segundo plano: {e}")
+        iniciar_servidor_web(cerebro, porta=7860, bloquear=True)
+        return
+
+    # 4. Modo Principal Padrão: Interface HUD com Orbe Laranja + Servidor FastAPI/WebSocket
+    import uvicorn
+    from interface.janela import GerenciadorJanela
+    from interface.servidor import ServidorHUD
+
+    token = secrets.token_urlsafe(24)
+    servidor_hud = ServidorHUD(token_sessao=token, cerebro=cerebro)
+
+    # Inicia escuta de voz em background
     if not args.sem_voz:
         try:
             from voz.sessao import SessaoVoz
             sessao = SessaoVoz(cerebro=cerebro)
             sessao.iniciar_em_background()
-            print("[Jarvis] Escuta por voz em segundo plano ativada.")
+            print("[Jarvis] Escuta vocal ativa em segundo plano.")
         except Exception as e:
-            print(f"[Jarvis] Escuta por voz não pôde ser iniciada em segundo plano ({e}). Operando apenas via chat.")
+            print(f"[Jarvis] Escuta por voz em segundo plano desativada: {e}")
 
-    iniciar_servidor_web(cerebro, porta=args.porta, bloquear=True)
+    url_hud = f"http://127.0.0.1:{args.porta}/?token={token}"
+    print(f"[Jarvis] HUD disponível em: {url_hud}")
+
+    # Abrir janela se não for --sem-janela
+    if not args.sem_janela:
+        janela = GerenciadorJanela(url=url_hud, config_mgr=config_mgr)
+        threading.Thread(target=janela.abrir, daemon=True).start()
+
+    # Iniciar servidor Uvicorn no loop de eventos
+    config_uvicorn = uvicorn.Config(
+        app=servidor_hud.app,
+        host="127.0.0.1",
+        port=args.porta,
+        log_level="warning",
+    )
+    server = uvicorn.Server(config_uvicorn)
+
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    servidor_hud.iniciar_transmissao_eventos(loop)
+    loop.run_until_complete(server.serve())
 
 
 if __name__ == "__main__":

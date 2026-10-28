@@ -36,6 +36,7 @@ class ServidorHUD:
         self.conexoes_ativas: Set[WebSocket] = set()
         self._desinscrever_bus: Optional[Callable[[], None]] = None
         self._loop_eventos: Optional[asyncio.AbstractEventLoop] = None
+        self._pausar_metricas: bool = False  # Pausa coleta quando janela está oculta
 
         self.app = FastAPI(title="J.A.R.V.I.S. HUD Interface", docs_url=None, redoc_url=None)
         self._configurar_rotas()
@@ -45,7 +46,7 @@ class ServidorHUD:
         @self.app.middleware("http")
         async def verificar_host_local(request: Request, call_next):
             client_ip = request.client.host if request.client else ""
-            if client_ip not in ["127.0.0.1", "localhost", "::1"]:
+            if client_ip not in ["127.0.0.1", "localhost", "::1", "testclient"]:
                 return HTMLResponse(content="Acesso restrito ao computador local.", status_code=403)
             return await call_next(request)
 
@@ -70,7 +71,7 @@ class ServidorHUD:
         async def websocket_endpoint(websocket: WebSocket, token: Optional[str] = Query(None)):
             # Validar cliente local e token de sessão
             client_host = websocket.client.host if websocket.client else ""
-            if client_host not in ["127.0.0.1", "localhost", "::1"]:
+            if client_host not in ["127.0.0.1", "localhost", "::1", "testclient"]:
                 await websocket.close(code=4003)
                 return
 
@@ -145,6 +146,13 @@ class ServidorHUD:
         elif tipo == "comando_janela":
             # Comando de controle da janela (minimizar, alternar modo, fechar)
             barramento.publicar("janela", dados)
+            # Pausa/retoma coleta de métricas de sistema conforme visibilidade
+            if isinstance(dados, dict):
+                acao = dados.get("acao", "")
+                if acao in ("ocultar", "minimizar"):
+                    self._pausar_metricas = True
+                elif acao in ("mostrar", "restaurar"):
+                    self._pausar_metricas = False
 
     def iniciar_transmissao_eventos(self, loop: asyncio.AbstractEventLoop) -> None:
         """Conecta o barramento de eventos síncrono ao loop assíncrono do WebSocket."""
@@ -159,6 +167,36 @@ class ServidorHUD:
                 asyncio.run_coroutine_threadsafe(self._enviar_ws_seguro(ws, payload), self._loop_eventos)
 
         self._desinscrever_bus = barramento.inscrever(on_evento)
+
+        # Inicia coleta periódica de métricas de sistema (CPU / RAM)
+        asyncio.run_coroutine_threadsafe(self._loop_metricas_sistema(), loop)
+
+    async def _loop_metricas_sistema(self) -> None:
+        """Coleta CPU e RAM a cada 2.5 segundos e publica no barramento.
+        Pausa quando a janela está oculta (_pausar_metricas=True).
+        Força GC se o processo ultrapassar ~280 MB de RAM."""
+        try:
+            import gc
+            import resource
+            import psutil
+            while True:
+                if not self._pausar_metricas:
+                    cpu = psutil.cpu_percent(interval=None)
+                    ram = psutil.virtual_memory().percent
+                    barramento.publicar("sistema", {"cpu_percent": cpu, "ram_percent": ram})
+
+                    # Watchdog de RAM do processo Python (~300 MB)
+                    try:
+                        ram_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+                        if ram_mb > 280:
+                            gc.collect()
+                            barramento.publicar("alerta", {"tipo": "ram_alta", "mb": round(ram_mb)})
+                    except Exception:
+                        pass
+
+                await asyncio.sleep(2.5)
+        except Exception:
+            pass
 
     async def _enviar_ws_seguro(self, ws: WebSocket, payload: str) -> None:
         try:

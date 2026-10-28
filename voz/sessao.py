@@ -265,10 +265,11 @@ class SessaoVoz:
             self.processar_fala_usuario(audio_comando, texto_previamente_transcrito=comando_imediato)
 
     def iniciar_loop(self) -> None:
-        """Loop de escuta contínua no terminal."""
+        """Loop de escuta contínua no terminal / microfone."""
         self._rodando = True
-        print(f"[Jarvis] Escuta de voz ativa. Diga 'Jarvis' para ativar. (Ctrl+C para encerrar)")
-        
+        print(f"[Jarvis] Escuta de voz ativa. Diga 'Jarvis' ou 'Está me ouvindo Jarvis' para ativar.")
+
+        chunk_segundos = 2.0
         while self._rodando:
             if self.estado == "mudo":
                 time.sleep(0.5)
@@ -282,8 +283,28 @@ class SessaoVoz:
                     self.em_modo_conversa = False
                     self.definir_estado("ouvindo")
                     self.sintetizador.falar_despedida()
+                    continue
 
-            time.sleep(0.2)
+                # No modo conversa, ouve continuamente as falas
+                audio_fala = self._ouvir_segundos(3.0)
+                if len(audio_fala) > 0:
+                    rms = float(np.sqrt(np.mean(audio_fala**2)))
+                    if rms > 0.015:
+                        self.processar_fala_usuario(audio_fala)
+                continue
+
+            # Modo normal (espera por wake word)
+            audio = self._ouvir_segundos(chunk_segundos)
+            if not self._rodando:
+                break
+
+            if len(audio) > 0:
+                rms = float(np.sqrt(np.mean(audio**2)))
+                if rms > 0.01:
+                    barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
+                    detectado, comando = self.detector.detectar_no_audio(audio)
+                    if detectado:
+                        self.lidar_com_ativacao_wake_word(comando_imediato=comando)
 
     def _saudar_ao_iniciar(self) -> None:
         """Fala a saudação de boas-vindas ao iniciar o sistema (uma vez por sessão/dia)."""

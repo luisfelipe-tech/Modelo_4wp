@@ -1,0 +1,48 @@
+"""
+tests/test_eventos.py - Testes unitários do barramento de eventos pub/sub e segurança.
+"""
+import pytest
+
+from core.eventos import BarramentoEventos
+
+
+def test_barramento_pub_sub():
+    bus = BarramentoEventos()
+    recebidos = []
+
+    desinscrever = bus.inscrever(lambda tipo, dados: recebidos.append((tipo, dados)))
+    bus.publicar("estado", "ouvindo")
+    bus.publicar("nivel_voz_usuario", 0.45)
+
+    assert len(recebidos) == 2
+    assert recebidos[0] == ("estado", "ouvindo")
+    assert recebidos[1] == ("nivel_voz_usuario", 0.45)
+
+    desinscrever()
+    bus.publicar("estado", "falando")
+    # Não deve ter recebido após desinscrição
+    assert len(recebidos) == 2
+
+
+def test_barramento_sanitizacao_seguranca():
+    bus = BarramentoEventos()
+    recebidos = []
+
+    bus.inscrever(lambda tipo, dados: recebidos.append((tipo, dados)))
+
+    # Tentativa de publicar payload com campos de senha
+    payload = {"usuario": "Felipe", "senha": "secret123", "hash": "abc456", "acao": "login"}
+    bus.publicar("autenticacao", payload)
+
+    assert len(recebidos) == 1
+    _, dados = recebidos[0]
+    assert dados["senha"] == "[PROTEGIDO]"
+    assert dados["hash"] == "[PROTEGIDO]"
+    assert dados["usuario"] == "Felipe"
+
+
+def test_barramento_snapshot():
+    bus = BarramentoEventos()
+    bus.publicar("estado", "pensando")
+    snapshot = bus.obter_snapshot()
+    assert snapshot["estado"] == "pensando"

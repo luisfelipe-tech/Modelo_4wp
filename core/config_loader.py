@@ -82,3 +82,9 @@ class ConfigManager:
 
     def salvar_macros(self, macros: Dict[str, Any]) -> None:
         self.salvar_json("macros.json", macros)
+
+    def obter_interface(self) -> Dict[str, Any]:
+        return self.carregar_yaml("interface.yaml", {"cor_base": "laranja", "matiz_graus": 28, "modo_janela": "compacto"})
+
+    def salvar_interface(self, dados: Dict[str, Any]) -> None:
+        self.salvar_yaml("interface.yaml", dados)

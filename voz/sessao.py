@@ -199,29 +199,24 @@ class SessaoVoz:
             return f"Não foi possível redefinir o cadastro sem confirmação de senha, {t}."
 
         # AUTENTICAÇÃO BIOMÉTRICA DE VOZ (conforme Seção 4)
-        if not self.autenticador.existe_perfil():
-            # Primeira execução: cadastro de voz
-            self.definir_estado("aguardando senha")
-            cadastrado = self.autenticador.cadastrar()
-            if not cadastrado:
+        usuario_ativo = "Felipe"
+        if self.autenticador and self.autenticador.existe_perfil():
+            res_auth = self.autenticador.autenticar(audio)
+            auditoria.registrar(
+                "autenticacao_voz",
+                {"motivo": res_auth.motivo, "metodo": res_auth.metodo, "score": res_auth.score},
+                usuario=res_auth.usuario or "Felipe",
+                sucesso=res_auth.autenticado,
+            )
+
+            if not res_auth.autenticado:
                 self.definir_estado("ouvindo")
-                return "Cadastro não concluído."
+                return "Acesso não autorizado."
+            usuario_ativo = res_auth.usuario or "Felipe"
 
-        res_auth = self.autenticador.autenticar(audio)
-        auditoria.registrar(
-            "autenticacao_voz",
-            {"motivo": res_auth.motivo, "metodo": res_auth.metodo, "score": res_auth.score},
-            usuario=res_auth.usuario or "Felipe",
-            sucesso=res_auth.autenticado,
-        )
-
-        if not res_auth.autenticado:
-            self.definir_estado("ouvindo")
-            return "Acesso não autorizado."
-
-        # Usuário autenticado -> executa no cérebro
+        # Executa no cérebro
         resposta = self.cerebro.processar_texto(
-            texto, canal="voz", usuario=res_auth.usuario or "Felipe"
+            texto, canal="voz", usuario=usuario_ativo
         )
         self.sintetizador.falar_dinamico(resposta, bloqueante=False)
 

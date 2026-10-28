@@ -33,23 +33,41 @@ class DetectorWakeWord:
 
     def detectar_no_texto(self, texto: str) -> tuple[bool, str]:
         """
-        Verifica se o texto contém 'Jarvis' no início ou no meio.
+        Verifica se o texto contém 'Jarvis' no início ou no meio, incluindo frases de ativação
+        como 'está me ouvindo Jarvis', 'me ouve Jarvis', 'Jarvis você está aí', etc.
         Retorna (detectado: bool, comando_restante: str).
         """
         if not texto:
             return False, ""
 
         texto_limpo = texto.strip()
-        padrao = r"^(?:ei\s+|ola\s+)?jarvis[,.]?\s*(.*)$"
+
+        # 1. Padrões de ativação conversacional direta ("está me ouvindo jarvis", "me ouve jarvis", etc.)
+        padroes_conversacionais = [
+            r"^(?:voc[eê]\s+)?est[aá]\s+me\s+ouvindo\s*[,.]?\s*jarvis\b[,.]?\s*(.*)$",
+            r"^me\s+ouve\s*[,.]?\s*jarvis\b[,.]?\s*(.*)$",
+            r"^jarvis\s*[,.]?\s*(?:voc[eê]\s+)?est[aá]\s+me\s+ouvindo\b[,.]?\s*(.*)$",
+            r"^jarvis\s*[,.]?\s*(?:voc[eê]\s+)?est[aá]\s+a[ií]\b[,.]?\s*(.*)$",
+            r"^(?:oi|ol[aá]|ei)\s+jarvis\b[,.]?\s*(.*)$",
+        ]
+        for padrao in padroes_conversacionais:
+            m = re.match(padrao, texto_limpo, re.IGNORECASE)
+            if m:
+                comando = m.group(1).strip() if m.lastindex else ""
+                return True, comando
+
+        # 2. Padrão inicial simples
+        padrao = r"^(?:ei\s+|ol[aá]\s+)?jarvis[,.]?\s*(.*)$"
         m = re.match(padrao, texto_limpo, re.IGNORECASE)
         if m:
             comando = m.group(1).strip()
             return True, comando
 
-        # Também detecta se jarvis está na frase
+        # 3. Também detecta se jarvis está na frase
         if re.search(r"\bjarvis\b", texto_limpo, re.IGNORECASE):
             # Remove a palavra 'jarvis' e entrega o resto
             resto = re.sub(r"\bjarvis\b[,.]?", "", texto_limpo, flags=re.IGNORECASE).strip()
+            resto = re.sub(r"^est[aá]\s+me\s+ouvindo\s*", "", resto, flags=re.IGNORECASE).strip()
             return True, resto
 
         return False, ""

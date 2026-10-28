@@ -19,6 +19,7 @@ from autenticacao_voz import AutenticadorVoz, ConfigAuth, ResultadoAuth, SR
 from core.auditoria import auditoria
 from core.cerebro import JarvisCerebro
 from core.config_loader import ConfigManager
+from core.eventos import barramento
 from voz.stt import TranscritorVoz
 from voz.tts import SintetizadorVoz
 from voz.wake_word import DetectorWakeWord
@@ -97,6 +98,15 @@ class SessaoVoz:
 
     def definir_estado(self, novo_estado: str) -> None:
         self.estado = novo_estado
+        mapeamento = {
+            "ouvindo": "ouvindo",
+            "mudo": "mudo",
+            "processando": "pensando",
+            "em conversa": "ouvindo",
+            "aguardando senha": "aguardando_senha",
+            "autenticando": "autenticando",
+        }
+        barramento.publicar("estado", mapeamento.get(novo_estado, novo_estado))
 
     def verificar_abertura_sessao(self) -> bool:
         """
@@ -136,8 +146,16 @@ class SessaoVoz:
             self.definir_estado("em conversa" if self.em_modo_conversa else "ouvindo")
             return ""
 
+        # Notifica nível de amplitude do microfone ao HUD
+        if len(audio) > 0:
+            rms = float(np.sqrt(np.mean(audio**2)))
+            barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
+
         texto_norm = texto.lower().strip()
         t = self.cerebro.obter_tratamento()
+
+        # Publica mensagem no chat do HUD
+        barramento.publicar("mensagem", {"origem": "usuario", "texto": texto, "canal": "voz"})
 
         # Se estiver em modo mudo, apenas comandos para voltar a ouvir são processados
         if self.estado == "mudo":
@@ -218,6 +236,16 @@ class SessaoVoz:
         2. Senão: responde 'Sim, senhor' imediatamente (< 300ms).
         3. Se houver comando imediato na mesma frase, processa sem pedir repetição.
         """
+        barramento.publicar("estado", "ativacao")
+
+        # Abre/mostra a interface se configurado
+        try:
+            cfg_iface = self.config_mgr.obter_interface()
+            if cfg_iface.get("abrir_ao_ativar", True):
+                barramento.publicar("janela", {"acao": "mostrar"})
+        except Exception:
+            pass
+
         self.detector.pausar()
         periodo = self.obter_periodo_do_dia()
 
@@ -257,8 +285,36 @@ class SessaoVoz:
 
             time.sleep(0.2)
 
+    def _saudar_ao_iniciar(self) -> None:
+        """Fala a saudação de boas-vindas ao iniciar o sistema (uma vez por sessão/dia)."""
+        import datetime
+        from pathlib import Path
+        time.sleep(2.0)
+
+        flag_path = Path("/tmp/.jarvis_saudacao_boot")
+        hoje = datetime.date.today().isoformat()
+
+        if flag_path.exists():
+            try:
+                if flag_path.read_text(encoding="utf-8").strip() == hoje:
+                    return
+            except Exception:
+                pass
+
+        try:
+            flag_path.write_text(hoje, encoding="utf-8")
+        except Exception:
+            pass
+
+        periodo = self.obter_periodo_do_dia()
+        barramento.publicar("estado", "ativacao")
+        barramento.publicar("janela", {"acao": "mostrar"})
+        self.sintetizador.falar_saudacao_periodo(periodo)
+        barramento.publicar("estado", "espera")
+
     def iniciar_em_background(self) -> None:
         if self._thread_escuta is None or not self._thread_escuta.is_alive():
+            threading.Thread(target=self._saudar_ao_iniciar, daemon=True).start()
             self._thread_escuta = threading.Thread(target=self.iniciar_loop, daemon=True)
             self._thread_escuta.start()
 

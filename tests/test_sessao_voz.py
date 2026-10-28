@@ -28,6 +28,19 @@ def test_detector_wake_word_frases():
     ok, cmd = detector.detectar_no_texto("boa tarde a todos")
     assert ok is False
 
+    # Novas ativações conversacionais
+    ok, cmd = detector.detectar_no_texto("está me ouvindo Jarvis")
+    assert ok is True
+
+    ok, cmd = detector.detectar_no_texto("você está me ouvindo Jarvis")
+    assert ok is True
+
+    ok, cmd = detector.detectar_no_texto("me ouve Jarvis")
+    assert ok is True
+
+    ok, cmd = detector.detectar_no_texto("Jarvis, você está aí")
+    assert ok is True
+
 
 def test_abertura_sessao_saudacao_e_modo_conversa():
     mock_sintetizador = MagicMock()

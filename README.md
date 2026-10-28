@@ -74,14 +74,20 @@ Ative o ambiente virtual e execute o ponto de entrada principal:
 ```bash
 source .venv/bin/activate
 
-# Modo Completo: Chat Web Gradio + Escuta de Voz em Background (Recomendado)
+# Modo Completo: Interface HUD + Escuta de Voz (padrão recomendado)
 python main.py
 
-# Apenas Chat Web (disponível em http://localhost:7860):
-python main.py --chat
+# Demo visual da orbe — avalia a interface sem precisar de voz ou IA:
+python main.py --demo-hud
 
-# Modo Voz Contínuo direto no Terminal:
+# Apenas voz no terminal (sem interface gráfica):
 python main.py --voz
+
+# Interface gráfica HUD sem abrir janela nativa (usa o navegador):
+python main.py --sem-janela
+
+# Modo legado Gradio (disponível em http://localhost:7860):
+python main.py --gradio
 ```
 
 ### Opcional: Início automático no login (Systemd)
@@ -95,7 +101,57 @@ systemctl --user enable --now jarvis.service
 
 ---
 
-## 🗣️ 6. Exemplos de Comandos
+## 🌐 6. Interface HUD — A Orbe do Jarvis
+
+A interface gráfica padrão exibe uma **orbe animada em laranja** inspirada no filme, que reage aos estados da conversa em tempo real.
+
+### Visão geral
+
+| Elemento | Descrição |
+|---|---|
+| **Orbe central** | Esfera de partículas 3D em Canvas 2D. Nunca estática — sempre respirando e viva. |
+| **Painel lateral** | Telemetria em tempo real: estado, tarefa em andamento, modelo em uso, consumo CPU/RAM. |
+| **Chat embutido** | Digite comandos no rodapé — entra no mesmo pipeline de voz e segurança. |
+| **Opções clicáveis** | No modo consultivo, as opções aparecem como botões; clique para escolher. |
+
+### Estados da orbe (todos em laranja)
+
+| Estado | Comportamento visual |
+|---|---|
+| **Espera** | Respiração lenta, brilho suave, partículas à deriva. |
+| **Ativação** | Expansão rápida, pulso de luz brilhante. |
+| **Ouvindo** | Partículas reagem ao volume do microfone em tempo real. |
+| **Autenticando** | Rotação mais rápida, ícone de cadeado sobreposto na orbe. |
+| **Processando** | Espiral de partículas, brilho médio pulsante. |
+| **Falando** | Partículas reagem à amplitude do áudio do TTS. |
+| **Mudo** | Brilho muito baixo, quase estático. |
+| **Alerta** | Pulso de âmbar vivo, expansão e contração. |
+
+### Comandos de voz da janela
+
+| Comando | Ação |
+|---|---|
+| *"Jarvis, modo tela cheia"* | Interface em tela cheia |
+| *"Jarvis, modo compacto"* | Painel lateral reduzido |
+| *"Jarvis, modo widget"* | Orbe mínima sempre no topo |
+| *"Jarvis, esconda a interface"* | Oculta a janela |
+| *"Jarvis, mostre a interface"* | Restaura a janela |
+| *"Jarvis, mude a cor para azul"* | Altera o matiz da orbe |
+
+### Configuração da interface
+
+Edite `config/interface.yaml` para ajustar o comportamento:
+
+```yaml
+cor_base: laranja          # paleta padrão
+matiz_graus: 28            # matiz HSL (20-35 = laranja puro)
+max_particulas: 900        # 600-1500 (reduza se a CPU esquentar)
+fps_alvo: 60               # frames por segundo alvo
+limite_cpu_adaptativo: true # reduz partículas automaticamente se CPU > 80%
+porta: 8765                # porta do servidor local WebSocket
+```
+
+---
 
 ### Comandos Imediatos do Sistema (Sem gastar tokens / Sem LLM)
 - *"Jarvis, aumenta o volume em 15%"*

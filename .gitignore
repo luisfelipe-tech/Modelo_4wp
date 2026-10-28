@@ -1,0 +1,23 @@
+# Virtualenv e cache Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Configurações sensíveis e logs
+.env
+logs/
+*.log
+tempos_tarefas.json
+logs/tempos_tarefas.json
+logs/auditoria.log
+
+# Diretório de dados locais e autenticação
+.jarvis/
+
+# Arquivos temporários e áudios gravados
+*.tmp
+*.wav
+assets/audio/*.wav
+!assets/audio/.gitkeep

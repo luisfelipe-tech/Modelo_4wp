@@ -1,0 +1,13 @@
+# Configuração de voz e escuta
+palavra_ativacao: "jarvis"
+sensibilidade: 0.6
+stt_modelo: "base"
+tts_voz: "pt_BR-faber-medium"
+interromper_fala: true
+audio_assets_dir: "assets/audio"
+silencio_espera_s: 5.0
+fallback_openwakeword: true
+recorder_samplerate: 16000
+recorder_channels: 1
+recorder_device: null
+recorder_block_duration_ms: 30

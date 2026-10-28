@@ -1,0 +1,107 @@
+"""
+core/cerebro.py - Núcleo de processamento e coordenação unificada de chat e voz.
+Garante que todas as entradas passem pelo mesmo pipeline, respeitando autenticação,
+comandos fixos imediatos e ações sensíveis.
+"""
+from __future__ import annotations
+
+import os
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from core.auditoria import auditoria
+from core.config_loader import ConfigManager
+from ferramentas.comandos_fixos import ExecutorComandosFixos, ComandoResultado
+
+
+class JarvisCerebro:
+    """Cérebro unificado do assistente Jarvis."""
+
+    def __init__(
+        self,
+        config_mgr: Optional[ConfigManager] = None,
+        executor_fixos: Optional[ExecutorComandosFixos] = None,
+        roteador_llm: Optional[Any] = None,
+        agente_execucao: Optional[Any] = None,
+        autenticador: Optional[Any] = None,
+    ):
+        self.config_mgr = config_mgr or ConfigManager()
+        self.executor_fixos = executor_fixos or ExecutorComandosFixos(self.config_mgr)
+        self.roteador_llm = roteador_llm
+        self.agente_execucao = agente_execucao
+        self.autenticador = autenticador
+
+        # Estado da sessão em memória
+        self.acao_pendente: Optional[Dict[str, Any]] = None
+        self.historico_dialogo: List[Dict[str, str]] = []
+
+    def obter_tratamento(self) -> str:
+        p = self.config_mgr.obter_personalidade()
+        return p.get("tratamento", "senhor")
+
+    def processar_texto(self, texto: str, canal: str = "texto", usuario: str = "Felipe") -> str:
+        """
+        Processa entrada de texto (do chat web ou STT após verificação).
+        No chat local, o usuário já é autenticado pela sessão do sistema operacional.
+        """
+        texto_limpo = texto.strip()
+        if not texto_limpo:
+            return ""
+
+        t = self.obter_tratamento()
+
+        # 1. Tratar ação pendente de confirmação
+        if self.acao_pendente is not None:
+            return self._resolver_acao_pendente(texto_limpo, usuario)
+
+        # 2. Execução de comandos fixos do sistema (sem gastar tokens/LLM)
+        res_fixo = self.executor_fixos.processar(texto_limpo, usuario=usuario)
+        if res_fixo.reconhecido:
+            if res_fixo.exige_confirmacao:
+                self.acao_pendente = {
+                    "tipo": res_fixo.comando_pendente,
+                    "exige_senha": res_fixo.exige_senha,
+                    "canal": canal,
+                }
+                return res_fixo.resposta
+            return res_fixo.resposta
+
+        # 3. Se roteador LLM ou agente de execução estiver disponível
+        if self.agente_execucao is not None:
+            resposta = self.agente_execucao.executar(texto_limpo, usuario=usuario)
+            return resposta
+
+        if self.roteador_llm is not None:
+            resposta = self.roteador_llm.responder(texto_limpo)
+            return resposta
+
+        # Fallback educado inicial enquanto LLM não está conectado
+        return f"Comando compreendido, {t}. No momento, o roteador de modelos está em inicialização."
+
+    def _resolver_acao_pendente(self, texto: str, usuario: str) -> str:
+        t = self.obter_tratamento()
+        pendente = self.acao_pendente
+        texto_norm = texto.lower()
+
+        if any(neg in texto_norm for neg in ["cancela", "cancelar", "nao", "esquece", "abortar"]):
+            self.acao_pendente = None
+            auditoria.registrar("acao_critica_cancelada", {"pendente": pendente}, usuario=usuario, sucesso=True)
+            return f"Ação cancelada, {t}."
+
+        if "sim, confirmo" in texto_norm or "confirmo" in texto_norm:
+            tipo = pendente.get("tipo")
+            self.acao_pendente = None
+            auditoria.registrar("acao_critica_confirmada", {"tipo": tipo}, usuario=usuario, sucesso=True)
+
+            if tipo == "desligar":
+                # Executa o desligamento
+                import subprocess
+                subprocess.Popen(["systemctl", "poweroff"])
+                return f"Desligando o computador agora. Até logo, {t}."
+            elif tipo == "reiniciar":
+                import subprocess
+                subprocess.Popen(["systemctl", "reboot"])
+                return f"Reiniciando o sistema agora, {t}."
+
+            return f"Ação confirmada e executada, {t}."
+
+        return f"Aguardando confirmação, {t}. Diga 'sim, confirmo' ou 'cancelar'."

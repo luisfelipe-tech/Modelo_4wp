@@ -1,0 +1,5 @@
+# Configuração de modo de execução e sessão
+modo: "auto"  # "auto", "direto", "consultivo"
+silencio_conversa_s: 120
+intervalo_reabertura_h: 3.0
+resumo_dia_ativo: false

@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from core.agente import AgenteExecucao
 from core.auditoria import auditoria
 from core.config_loader import ConfigManager
+from core.personalizacao import GerenciadorPersonalizacao
 from core.rate_limit import RateLimitTracker
 from core.roteador_modelos import RoteadorModelos
 from ferramentas.comandos_fixos import ExecutorComandosFixos, ComandoResultado
@@ -27,6 +28,7 @@ class JarvisCerebro:
         executor_fixos: Optional[ExecutorComandosFixos] = None,
         roteador_llm: Optional[RoteadorModelos] = None,
         rate_tracker: Optional[RateLimitTracker] = None,
+        personalizacao: Optional[GerenciadorPersonalizacao] = None,
         transcritor: Optional[TranscritorVoz] = None,
         sintetizador: Optional[SintetizadorVoz] = None,
         agente_execucao: Optional[AgenteExecucao] = None,
@@ -34,6 +36,7 @@ class JarvisCerebro:
     ):
         self.config_mgr = config_mgr or ConfigManager()
         self.rate_tracker = rate_tracker or RateLimitTracker()
+        self.personalizacao = personalizacao or GerenciadorPersonalizacao(self.config_mgr)
         self.executor_fixos = executor_fixos or ExecutorComandosFixos(self.config_mgr)
         self.roteador_llm = roteador_llm or RoteadorModelos(self.config_mgr, self.rate_tracker)
         self.agente_execucao = agente_execucao or AgenteExecucao(
@@ -98,7 +101,21 @@ class JarvisCerebro:
         if self.acao_pendente is not None:
             return self._resolver_acao_pendente(texto_limpo, usuario)
 
-        # 2. Execução de comandos fixos do sistema (sem gastar tokens/LLM)
+        # 2. Personalização por voz: Regras, Macros e Tratamento
+        res_personalizacao = self.personalizacao.processar_personalizacao(texto_limpo, usuario=usuario)
+        if res_personalizacao is not None:
+            return res_personalizacao
+
+        # 3. Acionamento de Macro (Nível 2)
+        passos_macro = self.personalizacao.obter_comandos_macro(texto_limpo)
+        if passos_macro:
+            respostas_macro = []
+            for passo in passos_macro:
+                resp_p = self.processar_texto(passo, canal=canal, usuario=usuario)
+                respostas_macro.append(resp_p)
+            return f"Macro executada com sucesso, {t}:\n" + "\n".join(respostas_macro)
+
+        # 4. Execução de comandos fixos do sistema (sem gastar tokens/LLM)
         texto_norm = texto_limpo.lower()
         if "quanto ja usei hoje" in texto_norm or "quanto usei hoje" in texto_norm:
             return self.rate_tracker.obter_resumo_uso_hoje()

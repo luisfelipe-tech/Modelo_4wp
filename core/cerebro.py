@@ -10,6 +10,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.auditoria import auditoria
 from core.config_loader import ConfigManager
+from core.rate_limit import RateLimitTracker
+from core.roteador_modelos import RoteadorModelos
 from ferramentas.comandos_fixos import ExecutorComandosFixos, ComandoResultado
 
 
@@ -20,13 +22,15 @@ class JarvisCerebro:
         self,
         config_mgr: Optional[ConfigManager] = None,
         executor_fixos: Optional[ExecutorComandosFixos] = None,
-        roteador_llm: Optional[Any] = None,
+        roteador_llm: Optional[RoteadorModelos] = None,
+        rate_tracker: Optional[RateLimitTracker] = None,
         agente_execucao: Optional[Any] = None,
         autenticador: Optional[Any] = None,
     ):
         self.config_mgr = config_mgr or ConfigManager()
+        self.rate_tracker = rate_tracker or RateLimitTracker()
         self.executor_fixos = executor_fixos or ExecutorComandosFixos(self.config_mgr)
-        self.roteador_llm = roteador_llm
+        self.roteador_llm = roteador_llm or RoteadorModelos(self.config_mgr, self.rate_tracker)
         self.agente_execucao = agente_execucao
         self.autenticador = autenticador
 
@@ -54,6 +58,13 @@ class JarvisCerebro:
             return self._resolver_acao_pendente(texto_limpo, usuario)
 
         # 2. Execução de comandos fixos do sistema (sem gastar tokens/LLM)
+        texto_norm = texto_limpo.lower()
+        if "quanto ja usei hoje" in texto_norm or "quanto usei hoje" in texto_norm:
+            return self.rate_tracker.obter_resumo_uso_hoje()
+
+        if "configurar chave" in texto_norm:
+            return "Para configurar chaves de API com segurança, execute no terminal: python -m jarvis.configurar_chaves"
+
         res_fixo = self.executor_fixos.processar(texto_limpo, usuario=usuario)
         if res_fixo.reconhecido:
             if res_fixo.exige_confirmacao:

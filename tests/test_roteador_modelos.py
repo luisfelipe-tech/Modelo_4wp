@@ -1,0 +1,103 @@
+"""
+tests/test_roteador_modelos.py - Testes do roteador de modelos, fallback, rate limits e sem chaves.
+"""
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from core.rate_limit import RateLimitTracker
+from core.roteador_modelos import RoteadorModelos, RespostaLLM
+from core.cerebro import JarvisCerebro
+
+
+@pytest.fixture
+def rate_tracker(tmp_path):
+    return RateLimitTracker(caminho_arquivo=tmp_path / "uso_modelos.json")
+
+
+def test_classificacao_categoria():
+    roteador = RoteadorModelos()
+    assert roteador.classificar_categoria("crie uma funcao python para calcular fibonacci") == "codigo"
+    assert roteador.classificar_categoria("por que o ceu e azul? explique detalhadamente") == "raciocinio"
+    assert roteador.classificar_categoria("ola, bom dia jarvis") == "conversa"
+    assert roteador.classificar_categoria("verifique as noticias de hoje") == "comando_simples"
+
+
+def test_leitura_cabecalhos_rate_limit(rate_tracker):
+    # Simula resposta com headers de limite
+    headers_429 = {"retry-after": "45"}
+    rate_tracker.processar_cabecalhos("groq", "llama-3.3-70b-versatile", headers_429, status_code=429)
+
+    bloqueado, tempo = rate_tracker.esta_bloqueado("groq", "llama-3.3-70b-versatile")
+    assert bloqueado is True
+    assert 40 <= tempo <= 50
+
+
+def test_consumo_diario_persistido(rate_tracker):
+    rate_tracker.registrar_consumo("gemini", "gemini-2.5-flash", tokens_prompt=120, tokens_resposta=80)
+    rate_tracker.registrar_consumo("gemini", "gemini-2.5-flash", tokens_prompt=50, tokens_resposta=30)
+
+    resumo = rate_tracker.obter_resumo_uso_hoje()
+    assert "gemini:gemini-2.5-flash" in resumo
+    assert "2 requisições" in resumo
+    assert "280 tokens" in resumo
+
+
+def test_fallback_automatico_em_erro_429(tmp_path, rate_tracker):
+    # Mock do cliente HTTP
+    mock_http = MagicMock()
+
+    # Primeira chamada (Groq) retorna 429; Segunda chamada (Gemini) retorna 200
+    resp_429 = MagicMock()
+    resp_429.status_code = 429
+    resp_429.headers = {"retry-after": "30"}
+    resp_429.json.return_value = {}
+
+    resp_200 = MagicMock()
+    resp_200.status_code = 200
+    resp_200.headers = {}
+    resp_200.json.return_value = {
+        "choices": [{"message": {"content": "Olá, senhor! Resposta do Gemini."}}],
+        "usage": {"prompt_tokens": 15, "completion_tokens": 10},
+    }
+
+    mock_http.post.side_effect = [resp_429, resp_200]
+
+    roteador = RoteadorModelos(rate_tracker=rate_tracker, http_client=mock_http)
+    # Injeta chaves no env simulado
+    with patch.object(roteador, "_obter_env_atualizado", return_value={"GROQ_API_KEY": "fake-groq", "GEMINI_API_KEY": "fake-gemini"}):
+        res = roteador.enviar_com_fallback("Como vai?", "conversa")
+        assert res.sucesso is True
+        assert res.provedor == "gemini"
+        assert "Resposta do Gemini" in res.conteudo
+
+
+def test_sem_chaves_faz_fallback_direto_ollama(rate_tracker):
+    mock_http = MagicMock()
+    resp_ollama = MagicMock()
+    resp_ollama.status_code = 200
+    resp_ollama.headers = {}
+    resp_ollama.json.return_value = {
+        "choices": [{"message": {"content": "Resposta local via Ollama."}}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 8},
+    }
+    mock_http.post.return_value = resp_ollama
+
+    roteador = RoteadorModelos(rate_tracker=rate_tracker, http_client=mock_http)
+    # Sem nenhuma chave no .env
+    with patch.object(roteador, "_obter_env_atualizado", return_value={}):
+        res = roteador.enviar_com_fallback("Teste offline", "conversa")
+        assert res.sucesso is True
+        assert res.provedor == "ollama"
+        assert "Resposta local via Ollama" in res.conteudo
+
+
+def test_cerebro_consulta_uso_hoje(tmp_path):
+    tracker = RateLimitTracker(caminho_arquivo=tmp_path / "uso.json")
+    tracker.registrar_consumo("ollama", "qwen2.5:3b", 100, 50)
+    cerebro = JarvisCerebro(rate_tracker=tracker)
+
+    resposta = cerebro.processar_texto("Jarvis, quanto ja usei hoje?")
+    assert "ollama:qwen2.5:3b" in resposta
+    assert "150 tokens" in resposta

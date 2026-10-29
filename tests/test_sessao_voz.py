@@ -272,3 +272,51 @@ def test_resposta_cancelada_durante_o_cerebro_nao_e_falada():
 
     assert resposta == ""
     sintetizador.falar_dinamico.assert_not_called()
+
+
+def test_estado_ouvindo_exige_captura_de_microfone_ativa(monkeypatch):
+    bus = BarramentoEventos()
+    eventos = []
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    monkeypatch.setattr("voz.sessao.barramento", bus)
+    sessao = SessaoVoz(sintetizador=MagicMock(), autenticador=MagicMock())
+
+    sessao.definir_estado("ouvindo")
+    assert eventos[-1] == ("estado", "espera")
+
+    sessao._captura_microfone_ativa = True
+    sessao._publicar_estado_captura()
+    assert eventos[-1] == ("estado", "ouvindo")
+
+
+def test_estado_falando_exige_inicio_real_de_reproducao(monkeypatch):
+    bus = BarramentoEventos()
+    eventos = []
+    reproduzindo = {"iniciado": False}
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados, reproduzindo["iniciado"])))
+    monkeypatch.setattr("voz.sessao.barramento", bus)
+    cerebro = MagicMock()
+    cerebro.processar_texto.return_value = "Resposta real de teste."
+    sintetizador = MagicMock()
+    sintetizador.tocador = SimpleNamespace(ultimo_inicio_reproducao=None)
+
+    def iniciar_reproducao(*_args, **_kwargs):
+        reproduzindo["iniciado"] = True
+        sintetizador.tocador.ultimo_inicio_reproducao = time.perf_counter()
+
+    sintetizador.falar_dinamico.side_effect = iniciar_reproducao
+    autenticador = MagicMock()
+    autenticador.existe_perfil.return_value = False
+    sessao = SessaoVoz(
+        cerebro=cerebro,
+        sintetizador=sintetizador,
+        autenticador=autenticador,
+        transcritor=TranscritorVoz(transcritor_custom=lambda _audio: "teste"),
+    )
+
+    sessao.processar_fala_usuario(
+        np.ones(1600, dtype=np.float32) * 0.1,
+        texto_previamente_transcrito="teste",
+    )
+
+    assert any(tipo == "estado" and dados == "falando" and ativo for tipo, dados, ativo in eventos)

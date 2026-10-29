@@ -27,3 +27,10 @@
 - Suíte completa: 155 aprovados, 0 falhas, 3 rodadas seguidas, sem erro de PortAudio.
 - Ajustes pós-Codex: fixture `_sem_audio_real` em tests/test_sessao_voz.py; asserções de test_piper_tts e test_integracao_completa atualizadas ao novo TTS.
 - Pendente: estados reais (ouvindo/falando) e teste de servidor "resposta antiga não aparece depois da nova".
+
+## Fase 1 — Lote B: HUD e estados reais
+- Servidor ignora texto idêntico recebido dentro de 500 ms; testes de resposta antiga usam asyncio.Event sem threads de trabalho.
+- Cada mensagem do HUD ganhou botão de cópia via Clipboard API com feedback temporário.
+- Painel Sistema mostra as etapas e durações reais do evento `latencia`.
+- Estado `ouvindo` depende da captura ativa; `falando` depende do início confirmado de reprodução.
+- Validação focada: 21 aprovados; execução integral de `test_interface_hud.py` travou no primeiro teste de TestClient e foi interrompida.

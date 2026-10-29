@@ -88,6 +88,8 @@ class SessaoVoz:
 
         self._thread_escuta: Optional[threading.Thread] = None
         self._rodando: bool = False
+        self._captura_microfone_ativa = False
+        self._reproducao_tts_confirmada = False
 
     def obter_periodo_do_dia(self) -> str:
         h = datetime.now().hour
@@ -99,6 +101,8 @@ class SessaoVoz:
 
     def definir_estado(self, novo_estado: str) -> None:
         self.estado = novo_estado
+        if novo_estado not in {"fala", "falando"}:
+            self._reproducao_tts_confirmada = False
         mapeamento = {
             "repouso": "espera",
             "espera": "espera",
@@ -121,7 +125,18 @@ class SessaoVoz:
             "autenticando": "autenticando",
             "erro": "erro",
         }
-        barramento.publicar("estado", mapeamento.get(novo_estado, novo_estado))
+        estado_visual = mapeamento.get(novo_estado, novo_estado)
+        if estado_visual == "ouvindo" and not self._captura_microfone_ativa:
+            estado_visual = "espera"
+        if estado_visual == "falando" and not self._reproducao_tts_confirmada:
+            estado_visual = "pensando"
+        barramento.publicar("estado", estado_visual)
+
+    def _publicar_estado_captura(self) -> None:
+        """Atualiza o HUD quando a captura real abre ou fecha."""
+        estado = self.estado
+        if estado in {"ouvindo", "escuta", "em conversa"}:
+            barramento.publicar("estado", "ouvindo" if self._captura_microfone_ativa else "espera")
 
     def _interromper_fala_por_entrada(self, motivo: str) -> bool:
         """Para TTS ativo em resposta à fala detectada pelo microfone."""
@@ -175,12 +190,17 @@ class SessaoVoz:
         """Grava áudio do microfone por N segundos."""
         try:
             import sounddevice as sd
+            self._captura_microfone_ativa = True
+            self._publicar_estado_captura()
             audio = sd.rec(int(segundos * SR), samplerate=SR, channels=1, dtype="float32")
             sd.wait()
             return audio[:, 0]
         except Exception as e:
             self._avisar_microfone(e)
             return np.zeros(int(segundos * SR), dtype=np.float32)
+        finally:
+            self._captura_microfone_ativa = False
+            self._publicar_estado_captura()
 
     def _ouvir_ate_silencio(
         self,
@@ -213,6 +233,8 @@ class SessaoVoz:
 
         try:
             with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=bloco) as fluxo:
+                self._captura_microfone_ativa = True
+                self._publicar_estado_captura()
                 while total_s < max_s and self._rodando_ou_manual():
                     dados, _ = fluxo.read(bloco)
                     b = np.asarray(dados[:, 0], dtype=np.float32).copy()
@@ -240,7 +262,11 @@ class SessaoVoz:
                             if mudo_s >= silencio_s:
                                 self._fim_fala_perf_counter = time.perf_counter()
                                 break
+                self._captura_microfone_ativa = False
+                self._publicar_estado_captura()
         except Exception as e:
+            self._captura_microfone_ativa = False
+            self._publicar_estado_captura()
             self._avisar_microfone(e)
             return np.zeros(int(1.0 * SR), dtype=np.float32)
 
@@ -429,11 +455,19 @@ class SessaoVoz:
             latencias["transcricao_ate_resposta_ms"] = round(
                 (resposta_pronta - transcricao_pronta) * 1000.0, 2
             )
-        self.definir_estado("falando")
+        inicio_tts_anterior = getattr(
+            getattr(self.sintetizador, "tocador", None), "ultimo_inicio_reproducao", None
+        )
         self.sintetizador.falar_dinamico(
             resposta, bloqueante=False, cancelamento=token_requisicao
         )
         inicio_tts = getattr(getattr(self.sintetizador, "tocador", None), "ultimo_inicio_reproducao", None)
+        self._reproducao_tts_confirmada = (
+            isinstance(inicio_tts, (int, float))
+            and inicio_tts != inicio_tts_anterior
+        )
+        if self._reproducao_tts_confirmada:
+            self.definir_estado("falando")
         if isinstance(inicio_tts, (int, float)):
             latencias["resposta_ate_inicio_tts_ms"] = round(
                 (inicio_tts - resposta_pronta) * 1000.0, 2

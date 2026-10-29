@@ -148,3 +148,14 @@ def test_front_nao_renderiza_mensagem_do_usuario_localmente():
     from pathlib import Path
     js = (Path(__file__).resolve().parent.parent / "interface" / "web" / "app.js").read_text(encoding="utf8")
     assert "adicionarMensagemChat('usuario'" not in js
+
+
+def test_hud_tem_copia_por_mensagem_e_exibe_evento_de_latencia():
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parent.parent / "interface" / "web"
+    js = (web / "app.js").read_text(encoding="utf8")
+    html = (web / "index.html").read_text(encoding="utf8")
+    assert "navigator.clipboard.writeText(String(texto))" in js
+    assert "case 'latencia'" in js
+    assert 'id="latenciaAudio"' in html

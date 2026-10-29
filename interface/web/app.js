@@ -179,6 +179,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         break;
 
+      case 'latencia':
+        atualizarLatenciaAudio(dados);
+        break;
+
       case 'cor':
         if (dados && dados.matiz_graus) {
           orbe.definirMatiz(dados.matiz_graus);
@@ -229,6 +233,23 @@ document.addEventListener('DOMContentLoaded', () => {
       erro: 'ATENÇÃO',
     };
     if (statusTexto) statusTexto.textContent = titulos[estado] || estado.toUpperCase();
+  }
+
+  function atualizarLatenciaAudio(dados) {
+    const painel = document.getElementById('latenciaAudio');
+    if (!painel || !dados || typeof dados !== 'object') return;
+    const nomes = {
+      fim_fala_ate_transcricao_ms: 'Fim da fala → transcrição',
+      transcricao_ms: 'Transcrição',
+      transcricao_ate_resposta_ms: 'Transcrição → resposta',
+      cerebro_ms: 'Cérebro',
+      resposta_ate_inicio_tts_ms: 'Resposta → início do TTS',
+      fim_fala_ate_inicio_tts_ms: 'Fim da fala → início do TTS',
+    };
+    const linhas = Object.entries(nomes)
+      .filter(([chave]) => Number.isFinite(Number(dados[chave])))
+      .map(([chave, nome]) => `${nome}: ${Number(dados[chave]).toFixed(2)} ms`);
+    painel.textContent = linhas.length ? linhas.join(' · ') : 'Sem etapas de latência disponíveis.';
   }
 
   // =========================================================================
@@ -322,7 +343,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const msgDiv = document.createElement('div');
     msgDiv.className = `chat-msg ${origem}`;
     const remetente = origem === 'usuario' ? 'VOCÊ' : origem === 'system' ? 'SISTEMA' : 'J.A.R.V.I.S.';
-    msgDiv.innerHTML = `<span class="sender">${remetente}:</span> <span class="text">${escapeHTML(texto)}</span>`;
+    const conteudo = document.createElement('span');
+    conteudo.className = 'text';
+    conteudo.textContent = texto;
+    const copiar = document.createElement('button');
+    copiar.type = 'button';
+    copiar.className = 'hud-btn-mini copy-message';
+    copiar.title = 'Copiar mensagem';
+    copiar.setAttribute('aria-label', 'Copiar mensagem');
+    copiar.textContent = 'COPIAR';
+    copiar.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(String(texto));
+        copiar.textContent = 'COPIADO';
+      } catch (_erro) {
+        copiar.textContent = 'ERRO';
+      }
+      window.setTimeout(() => { copiar.textContent = 'COPIAR'; }, 1000);
+    });
+    const cabecalho = document.createElement('span');
+    cabecalho.className = 'sender';
+    cabecalho.textContent = `${remetente}:`;
+    msgDiv.append(cabecalho, document.createTextNode(' '), conteudo, copiar);
     chatFeed.appendChild(msgDiv);
     chatFeed.scrollTop = chatFeed.scrollHeight;
   }

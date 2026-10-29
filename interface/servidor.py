@@ -9,6 +9,7 @@ import inspect
 import json
 import secrets
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 
@@ -43,6 +44,9 @@ class ServidorHUD:
         self._tarefas: Set["asyncio.Task[Any]"] = set()
         self._lock_requisicao_fallback = threading.Lock()
         self._requisicao_fallback: Optional[threading.Event] = None
+        self._lock_duplicata = threading.Lock()
+        self._ultima_mensagem_texto: Optional[str] = None
+        self._ultima_mensagem_ts = 0.0
 
         self.app = FastAPI(title="J.A.R.V.I.S. HUD Interface", docs_url=None, redoc_url=None)
         self._configurar_rotas()
@@ -386,8 +390,20 @@ class ServidorHUD:
         if tipo not in {"texto", "opcao_clicada", "cancelar"}:
             await self._tratar_mensagem_cliente_com_token(msg, websocket, None)
             return
-        if tipo == "texto" and not str(msg.get("dados") or "").strip():
-            return
+        if tipo == "texto":
+            texto = str(msg.get("dados") or "").strip()
+            if not texto:
+                return
+            agora = time.monotonic()
+            with self._lock_duplicata:
+                duplicada = (
+                    texto == self._ultima_mensagem_texto
+                    and agora - self._ultima_mensagem_ts < 0.5
+                )
+                self._ultima_mensagem_texto = texto
+                self._ultima_mensagem_ts = agora
+            if duplicada:
+                return
 
         token, central = self._iniciar_requisicao("hud")
         try:

@@ -3,6 +3,7 @@ tests/test_chat_web.py - Testa a interface web e a integração do chat de texto
 """
 from types import SimpleNamespace
 from unittest.mock import MagicMock
+import asyncio
 
 from core.cerebro import JarvisCerebro
 from core.eventos import BarramentoEventos
@@ -52,3 +53,65 @@ def test_entrada_hud_publica_evento_ao_cancelar_requisicao_anterior(monkeypatch)
 
     assert primeira.is_set()
     assert any(tipo == "interrompido" and dados["requisicao"] for tipo, dados in eventos)
+
+
+def test_servidor_ignora_texto_duplicado_em_menos_de_500ms(monkeypatch):
+    import interface.servidor as modulo_servidor
+
+    monkeypatch.setattr(modulo_servidor.time, "monotonic", lambda: 10.0)
+    server = ServidorHUD()
+    mensagens = []
+
+    async def processar(_msg, _websocket, _token):
+        mensagens.append("processada")
+
+    monkeypatch.setattr(server, "_tratar_mensagem_cliente_com_token", processar)
+    monkeypatch.setattr(server, "_iniciar_requisicao", lambda _origem: (asyncio.Event(), False))
+    monkeypatch.setattr(server, "_finalizar_requisicao", lambda *_args: None)
+
+    async def executar():
+        await server._tratar_mensagem_cliente({"tipo": "texto", "dados": " Olá "}, None)
+        await server._tratar_mensagem_cliente({"tipo": "texto", "dados": "Olá"}, None)
+
+    asyncio.run(executar())
+    assert mensagens == ["processada"]
+
+
+def test_resposta_antiga_nao_e_publicada_depois_da_nova(monkeypatch):
+    import interface.servidor as modulo_servidor
+
+    bus = BarramentoEventos()
+    eventos = []
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    monkeypatch.setattr(modulo_servidor, "barramento", bus)
+    server = ServidorHUD(cerebro=SimpleNamespace())
+    entrou_antiga = asyncio.Event()
+    liberar_antiga = asyncio.Event()
+
+    async def processar(texto, _canal, _cancelamento=None):
+        if texto == "antiga":
+            entrou_antiga.set()
+            await liberar_antiga.wait()
+            return "resposta antiga"
+        return "resposta nova"
+
+    monkeypatch.setattr(server, "_processar_no_cerebro", processar)
+    monkeypatch.setattr(server, "_falar_resposta", lambda *_args: None)
+
+    async def executar():
+        tarefa_antiga = asyncio.create_task(
+            server._tratar_mensagem_cliente({"tipo": "texto", "dados": "antiga"}, None)
+        )
+        await entrou_antiga.wait()
+        await server._tratar_mensagem_cliente(
+            {"tipo": "texto", "dados": "nova"}, None
+        )
+        liberar_antiga.set()
+        await tarefa_antiga
+
+    asyncio.run(executar())
+    respostas = [
+        dados["texto"] for tipo, dados in eventos
+        if tipo == "mensagem" and dados.get("origem") == "jarvis"
+    ]
+    assert respostas == ["resposta nova"]

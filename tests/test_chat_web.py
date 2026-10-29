@@ -11,6 +11,17 @@ from interfaces.chat_web import criar_interface_gradio
 from interface.servidor import ServidorHUD
 
 
+class MemoriaConversaFalsa:
+    def listar_conversas(self, limite=1):
+        return [{"id": 1, "titulo": "Teste"}]
+
+    def obter_mensagens(self, *_args, **_kwargs):
+        return []
+
+    def adicionar_mensagem(self, *_args, **_kwargs):
+        return None
+
+
 def test_gradio_interface_criacao():
     cerebro = JarvisCerebro()
     app = criar_interface_gradio(cerebro)
@@ -59,7 +70,7 @@ def test_servidor_ignora_texto_duplicado_em_menos_de_500ms(monkeypatch):
     import interface.servidor as modulo_servidor
 
     monkeypatch.setattr(modulo_servidor.time, "monotonic", lambda: 10.0)
-    server = ServidorHUD()
+    server = ServidorHUD(gerenciador_memoria=MemoriaConversaFalsa())
     mensagens = []
 
     async def processar(_msg, _websocket, _token):
@@ -84,11 +95,11 @@ def test_resposta_antiga_nao_e_publicada_depois_da_nova(monkeypatch):
     eventos = []
     bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
     monkeypatch.setattr(modulo_servidor, "barramento", bus)
-    server = ServidorHUD(cerebro=SimpleNamespace())
+    server = ServidorHUD(cerebro=SimpleNamespace(), gerenciador_memoria=MemoriaConversaFalsa())
     entrou_antiga = asyncio.Event()
     liberar_antiga = asyncio.Event()
 
-    async def processar(texto, _canal, _cancelamento=None):
+    async def processar(texto, _canal, _cancelamento=None, _contexto=None):
         if texto == "antiga":
             entrou_antiga.set()
             await liberar_antiga.wait()
@@ -115,3 +126,12 @@ def test_resposta_antiga_nao_e_publicada_depois_da_nova(monkeypatch):
         if tipo == "mensagem" and dados.get("origem") == "jarvis"
     ]
     assert respostas == ["resposta nova"]
+
+
+def test_fala_por_voz_nao_e_republicada_pelo_cerebro():
+    """A sessão de voz já publica a fala do usuário; o cérebro não pode duplicá-la."""
+    import inspect
+    from core.cerebro import JarvisCerebro
+
+    fonte = inspect.getsource(JarvisCerebro.processar_texto)
+    assert 'canal not in ["hud", "hud_chat", "voz"]' in fonte

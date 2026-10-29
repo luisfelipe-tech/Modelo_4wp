@@ -320,3 +320,175 @@ def test_estado_falando_exige_inicio_real_de_reproducao(monkeypatch):
     )
 
     assert any(tipo == "estado" and dados == "falando" and ativo for tipo, dados, ativo in eventos)
+
+
+def test_voz_hud_voz_usa_tokens_novos_e_fala_todas_as_respostas(monkeypatch):
+    import asyncio
+    import interface.servidor as modulo_servidor
+    from interface.servidor import ServidorHUD
+
+    class CerebroFalso:
+        def __init__(self, sintetizador):
+            self.sintetizador = sintetizador
+            self.atual = None
+            self.chamadas = []
+
+        def iniciar_requisicao(self):
+            cancelada = self.atual is not None and not self.atual.is_set()
+            if cancelada:
+                self.atual.set()
+            self.atual = threading.Event()
+            return self.atual, cancelada
+
+        def finalizar_requisicao(self, token):
+            if self.atual is token:
+                self.atual = None
+
+        def obter_tratamento(self):
+            return "senhor"
+
+        def processar_texto(self, texto, canal="texto", usuario="Felipe", cancelamento=None):
+            self.chamadas.append((texto, canal, cancelamento))
+            return f"Resposta {len(self.chamadas)}"
+
+    class MemoriaFalsa:
+        def __init__(self):
+            self.mensagens = []
+
+        def listar_conversas(self, limite=1):
+            return [{"id": 7, "titulo": "Teste"}]
+
+        def obter_mensagens(self, *_args, **_kwargs):
+            return []
+
+        def adicionar_mensagem(self, conversa_id, papel, texto):
+            self.mensagens.append((conversa_id, papel, texto))
+
+    sintetizador = MagicMock()
+    sintetizador.esta_tocando = False
+    sintetizador.interromper.return_value = False
+    sintetizador.tocador = SimpleNamespace(ultimo_inicio_reproducao=None)
+    falas = []
+
+    def falar(texto, **_kwargs):
+        falas.append(texto)
+        sintetizador.tocador.ultimo_inicio_reproducao = time.perf_counter()
+
+    sintetizador.falar_dinamico.side_effect = falar
+    cerebro = CerebroFalso(sintetizador)
+    autenticador = MagicMock()
+    autenticador.existe_perfil.return_value = False
+    sessao = SessaoVoz(
+        cerebro=cerebro,
+        sintetizador=sintetizador,
+        autenticador=autenticador,
+        transcritor=MagicMock(),
+        detector=MagicMock(),
+    )
+    bus = BarramentoEventos()
+    eventos = []
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    monkeypatch.setattr("voz.sessao.barramento", bus)
+    monkeypatch.setattr(modulo_servidor, "barramento", bus)
+    servidor = ServidorHUD(cerebro=cerebro, gerenciador_memoria=MemoriaFalsa())
+
+    async def processar_no_cerebro(texto, canal, cancelamento=None, contexto_conversa=None):
+        return cerebro.processar_texto(texto, canal=canal, cancelamento=cancelamento)
+
+    monkeypatch.setattr(servidor, "_processar_no_cerebro", processar_no_cerebro)
+
+    class ThreadImediata:
+        def __init__(self, target, daemon=True):
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    monkeypatch.setattr(modulo_servidor.threading, "Thread", ThreadImediata)
+
+    sessao.processar_fala_usuario(
+        np.ones(1600, dtype=np.float32) * 0.1,
+        texto_previamente_transcrito="primeira fala",
+    )
+    asyncio.run(servidor._tratar_mensagem_cliente(
+        {"tipo": "texto", "dados": "mensagem digitada"}, None
+    ))
+    sessao.processar_fala_usuario(
+        np.ones(1600, dtype=np.float32) * 0.1,
+        texto_previamente_transcrito="segunda fala",
+    )
+
+    assert [c[0] for c in cerebro.chamadas] == [
+        "primeira fala", "mensagem digitada", "segunda fala"
+    ]
+    assert [fala for fala in falas] == ["Resposta 1", "Resposta 2", "Resposta 3"]
+    assert cerebro.atual is None
+    mensagens_voz = [
+        dados for tipo, dados in eventos
+        if tipo == "mensagem" and isinstance(dados, dict)
+        and dados.get("origem") == "usuario" and dados.get("canal") == "voz"
+    ]
+    assert len(mensagens_voz) == 2
+
+
+def test_modo_continuo_volta_a_capturar_sem_timeout(monkeypatch):
+    cerebro = SimpleNamespace(
+        obter_tratamento=lambda: "senhor",
+        processar_texto=lambda *_args, **_kwargs: "Resposta",
+    )
+    sessao = SessaoVoz(
+        cerebro=cerebro,
+        sintetizador=MagicMock(),
+        autenticador=MagicMock(),
+        transcritor=MagicMock(),
+        detector=MagicMock(),
+    )
+    sessao.em_modo_conversa = True
+    sessao.estado = "em conversa"
+    sessao._rodando = True
+    chamadas_captura = []
+    audio_fala = np.ones(1600, dtype=np.float32) * 0.1
+
+    def capturar(**kwargs):
+        chamadas_captura.append(kwargs)
+        if len(chamadas_captura) == 2:
+            sessao._rodando = False
+            return np.zeros(0, dtype=np.float32)
+        return audio_fala
+
+    processar = MagicMock(return_value="Resposta falada")
+    monkeypatch.setattr(sessao, "_ouvir_ate_silencio", capturar)
+    monkeypatch.setattr(sessao, "processar_fala_usuario", processar)
+
+    sessao.iniciar_loop()
+
+    assert processar.call_count == 1
+    assert len(chamadas_captura) == 2
+    assert chamadas_captura[0]["max_s"] == float("inf")
+    assert sessao.em_modo_conversa is True
+
+
+def test_ativacao_comum_tambem_inicia_modo_conversa_continuo():
+    cerebro = SimpleNamespace(
+        obter_tratamento=lambda: "senhor",
+        processar_texto=lambda *_args, **_kwargs: "Resposta",
+    )
+    sintetizador = MagicMock()
+    cfg = MagicMock()
+    cfg.obter_interface.return_value = {"abrir_ao_ativar": False}
+    cfg.obter_modo.return_value = {"intervalo_reabertura_h": 3}
+    sessao = SessaoVoz(
+        cerebro=cerebro,
+        config_mgr=cfg,
+        sintetizador=sintetizador,
+        autenticador=MagicMock(),
+        transcritor=MagicMock(),
+        detector=MagicMock(),
+        relogio=lambda: 1001.0,
+    )
+    sessao.ultima_sessao_ts = 1000.0
+
+    sessao.lidar_com_ativacao_wake_word()
+
+    sintetizador.falar_sim_senhor_instantaneo.assert_called_once_with(bloqueante=True)
+    assert sessao.em_modo_conversa is True

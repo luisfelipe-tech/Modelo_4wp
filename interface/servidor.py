@@ -342,13 +342,20 @@ class ServidorHUD:
         sintetizador = getattr(self.cerebro, "sintetizador", None)
         if sintetizador is None or not texto:
             return
+        sessao_voz = getattr(self.cerebro, "sessao_voz", None)
 
         def falar_se_ativa() -> None:
             if cancelamento is not None and cancelamento.is_set():
                 return
-            sintetizador.falar_dinamico(
-                texto, bloqueante=True, cancelamento=cancelamento
-            )
+            if sessao_voz is not None:
+                sessao_voz._tts_da_sessao_ativo = True
+            try:
+                sintetizador.falar_dinamico(
+                    texto, bloqueante=True, cancelamento=cancelamento
+                )
+            finally:
+                if sessao_voz is not None:
+                    sessao_voz._tts_da_sessao_ativo = False
 
         threading.Thread(
             target=falar_se_ativa, daemon=True

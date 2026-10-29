@@ -74,6 +74,10 @@ class SessaoVoz:
             sintetizador=self.sintetizador,
             autenticador=self.autenticador,
         )
+        try:
+            self.cerebro.sessao_voz = self
+        except Exception:
+            pass
 
         self.detector = detector or DetectorWakeWord(
             self.config_mgr, transcritor_rapido=self.transcritor.transcrever
@@ -90,6 +94,7 @@ class SessaoVoz:
         self._rodando: bool = False
         self._captura_microfone_ativa = False
         self._reproducao_tts_confirmada = False
+        self._tts_da_sessao_ativo = False
 
     def obter_periodo_do_dia(self) -> str:
         h = datetime.now().hour
@@ -242,8 +247,14 @@ class SessaoVoz:
                     rms = float(np.sqrt(np.mean(b ** 2)))
                     barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
 
-                    if rms > limiar and getattr(self.sintetizador, "esta_tocando", False) is True:
-                        self._interromper_fala_por_entrada("voz_detectada")
+                    if getattr(self.sintetizador, "esta_tocando", False) is True:
+                        if self._tts_da_sessao_ativo:
+                            pre_roll.clear()
+                            blocos.clear()
+                            falou, mudo_s = False, 0.0
+                            continue
+                        if rms > limiar:
+                            self._interromper_fala_por_entrada("voz_detectada")
 
                     if not falou:
                         pre_roll.append(b)
@@ -458,26 +469,39 @@ class SessaoVoz:
         inicio_tts_anterior = getattr(
             getattr(self.sintetizador, "tocador", None), "ultimo_inicio_reproducao", None
         )
-        self.sintetizador.falar_dinamico(
-            resposta, bloqueante=False, cancelamento=token_requisicao
-        )
-        inicio_tts = getattr(getattr(self.sintetizador, "tocador", None), "ultimo_inicio_reproducao", None)
-        self._reproducao_tts_confirmada = (
-            isinstance(inicio_tts, (int, float))
-            and inicio_tts != inicio_tts_anterior
-        )
-        if self._reproducao_tts_confirmada:
-            self.definir_estado("falando")
-        if isinstance(inicio_tts, (int, float)):
-            latencias["resposta_ate_inicio_tts_ms"] = round(
-                (inicio_tts - resposta_pronta) * 1000.0, 2
+        self._tts_da_sessao_ativo = True
+        try:
+            self.sintetizador.falar_dinamico(
+                resposta, bloqueante=False, cancelamento=token_requisicao
             )
-            if fim_fala is not None:
-                latencias["fim_fala_ate_inicio_tts_ms"] = round(
-                    (inicio_tts - fim_fala) * 1000.0, 2
+            inicio_tts = getattr(
+                getattr(self.sintetizador, "tocador", None),
+                "ultimo_inicio_reproducao", None,
+            )
+            self._reproducao_tts_confirmada = (
+                isinstance(inicio_tts, (int, float))
+                and inicio_tts != inicio_tts_anterior
+            )
+            if self._reproducao_tts_confirmada:
+                self.definir_estado("falando")
+            if isinstance(inicio_tts, (int, float)):
+                latencias["resposta_ate_inicio_tts_ms"] = round(
+                    (inicio_tts - resposta_pronta) * 1000.0, 2
                 )
-        if latencias:
-            barramento.publicar("latencia", latencias)
+                if fim_fala is not None:
+                    latencias["fim_fala_ate_inicio_tts_ms"] = round(
+                        (inicio_tts - fim_fala) * 1000.0, 2
+                    )
+            if latencias:
+                barramento.publicar("latencia", latencias)
+
+            # Aguarda o fim da fala para retomar a captura sem transcrever a própria voz.
+            while getattr(self.sintetizador, "esta_tocando", False) is True:
+                if token_requisicao is not None and token_requisicao.is_set():
+                    break
+                time.sleep(0.02)
+        finally:
+            self._tts_da_sessao_ativo = False
 
         self.ultimo_comando_ts = self.relogio()
         self.definir_estado("em conversa" if self.em_modo_conversa else "espera")
@@ -517,6 +541,9 @@ class SessaoVoz:
             self.sintetizador.falar_sim_senhor_instantaneo(bloqueante=True)
             self.definir_estado("ouvindo")
 
+        # Qualquer ativação explícita inicia conversa contínua, não apenas a saudação inicial.
+        self.em_modo_conversa = True
+
         self.detector.retomar()
 
         if comando_imediato:
@@ -529,7 +556,9 @@ class SessaoVoz:
 
         # Só "Jarvis": espera o comando em seguida (no modo conversa o loop já escuta sozinho).
         if not self.em_modo_conversa:
-            audio_cmd = self._ouvir_ate_silencio(max_s=10.0, silencio_s=1.0, espera_inicio_s=5.0)
+            audio_cmd = self._ouvir_ate_silencio(
+                max_s=float("inf"), silencio_s=1.0, espera_inicio_s=5.0
+            )
             if len(audio_cmd) > 0 and float(np.sqrt(np.mean(audio_cmd ** 2))) > 0.0035:
                 self.processar_fala_usuario(audio_cmd)
             else:
@@ -546,18 +575,11 @@ class SessaoVoz:
                 time.sleep(0.5)
                 continue
 
-            # Se estiver em modo conversa, verifica timeout de silêncio (2 min)
             if self.em_modo_conversa:
-                silencio = self.relogio() - self.ultimo_comando_ts
-                cfg_silencio = self.config_mgr.obter_modo().get("silencio_conversa_s", 120)
-                if self.ultimo_comando_ts > 0 and silencio > cfg_silencio:
-                    self.em_modo_conversa = False
-                    self.definir_estado("ouvindo")
-                    self.sintetizador.falar_despedida()
-                    continue
-
                 # No modo conversa, ouve continuamente as falas (até a pessoa terminar a frase)
-                audio_fala = self._ouvir_ate_silencio(max_s=10.0, silencio_s=1.0, espera_inicio_s=3.0)
+                audio_fala = self._ouvir_ate_silencio(
+                    max_s=float("inf"), silencio_s=1.0, espera_inicio_s=3.0
+                )
                 if len(audio_fala) > 0:
                     rms = float(np.sqrt(np.mean(audio_fala**2)))
                     if rms > 0.004:
@@ -565,6 +587,8 @@ class SessaoVoz:
                 continue
 
             # Modo normal (espera por wake word)
+            while self._rodando and getattr(self.sintetizador, "esta_tocando", False) is True:
+                time.sleep(0.02)
             audio = self._ouvir_segundos(chunk_segundos)
             if not self._rodando:
                 break

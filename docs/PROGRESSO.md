@@ -34,3 +34,9 @@
 - Painel Sistema mostra as etapas e durações reais do evento `latencia`.
 - Estado `ouvindo` depende da captura ativa; `falando` depende do início confirmado de reprodução.
 - Validação focada: 21 aprovados; execução integral de `test_interface_hud.py` travou no primeiro teste de TestClient e foi interrompida.
+
+## Validação do Lote B (terminal normal)
+- Suíte completa: 160 aprovados, 0 falhas, 3 rodadas seguidas, sem erro de PortAudio.
+- Ajuste pós-Codex: test_estados_completos_hud simula captura ativa e reprodução confirmada.
+- Testes de TestClient (que travam no sandbox) validados só no terminal normal.
+- Pendente: teste ao vivo (Sim senhor, estado ouvindo, linha de latência, botão copiar).

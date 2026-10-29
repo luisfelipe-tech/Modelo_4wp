@@ -40,3 +40,10 @@
 - Ajuste pós-Codex: test_estados_completos_hud simula captura ativa e reprodução confirmada.
 - Testes de TestClient (que travam no sandbox) validados só no terminal normal.
 - Pendente: teste ao vivo (Sim senhor, estado ouvindo, linha de latência, botão copiar).
+
+## Fase 2 — Conversas e contexto persistente
+- Migração idempotente adiciona `conversas` e `mensagens` com chave estrangeira em cascata e `PRAGMA foreign_keys=ON` por conexão.
+- Histórico oferece CRUD, leitura ordenada e busca FTS5 com fallback LIKE; tabela `memorias` permanece sem gravação automática.
+- Servidor retoma a conversa mais recente, permite iniciar outra, grava cada entrada/resposta uma vez e envia até 12 mensagens anteriores ao cérebro.
+- Cérebro inclui o contexto recente no texto enviado ao agente, sem tratar conteúdo histórico como novos comandos.
+- Testes focados: 10 aprovados, 0 falhas; persistência validada com bancos temporários.

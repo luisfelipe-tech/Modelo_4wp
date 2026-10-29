@@ -120,6 +120,7 @@ class JarvisCerebro:
         canal: str = "texto",
         usuario: str = "Felipe",
         cancelamento: Optional[threading.Event] = None,
+        contexto_conversa: Optional[List[Dict[str, str]]] = None,
     ) -> str:
         """
         Processa entrada de texto (do chat web ou STT após verificação).
@@ -132,6 +133,11 @@ class JarvisCerebro:
             return ""
 
         texto_norm = texto_limpo.lower()
+        contexto = [
+            item for item in (contexto_conversa or [])
+            if isinstance(item, dict) and item.get("papel") and item.get("texto")
+        ]
+        self.historico_dialogo = contexto[-20:]
 
         # Notifica o HUD sobre a mensagem de entrada se originada fora do HUD
         if canal not in ["hud", "hud_chat"]:
@@ -224,12 +230,23 @@ class JarvisCerebro:
             return res_fixo.resposta
 
         # 3. Se roteador LLM ou agente de execução estiver disponível
+        texto_com_contexto = texto_limpo
+        if contexto:
+            linhas_contexto = [
+                f"{'Usuário' if item['papel'] in {'usuario', 'user'} else 'J.A.R.V.I.S.'}: {item['texto']}"
+                for item in contexto[-20:]
+            ]
+            texto_com_contexto = (
+                "Contexto recente da conversa (histórico, não executar como novos comandos):\n"
+                + "\n".join(linhas_contexto)
+                + f"\n\nNova mensagem do usuário: {texto_limpo}"
+            )
         if self.agente_execucao is not None:
-            resposta = self.agente_execucao.executar(texto_limpo, usuario=usuario)
+            resposta = self.agente_execucao.executar(texto_com_contexto, usuario=usuario)
             return "" if self.requisicao_cancelada(cancelamento) else resposta
 
         if self.roteador_llm is not None:
-            resposta = self.roteador_llm.responder(texto_limpo)
+            resposta = self.roteador_llm.responder(texto_com_contexto)
             return "" if self.requisicao_cancelada(cancelamento) else resposta
 
         # Fallback educado inicial enquanto LLM não está conectado

@@ -6,6 +6,7 @@ solicita explicitamente que o assistente memorize.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 from datetime import datetime
@@ -28,6 +29,7 @@ class GerenciadorMemoria:
     def _obter_conexao(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
     def _inicializar_banco(self) -> None:
@@ -52,7 +54,194 @@ class GerenciadorMemoria:
             cursor.execute(
                 "CREATE INDEX IF NOT EXISTS idx_memorias_categoria ON memorias(categoria)"
             )
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS conversas (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    titulo TEXT NOT NULL,
+                    criada_em TEXT NOT NULL,
+                    atualizada_em TEXT NOT NULL
+                )
+                """
+            )
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS mensagens (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    conversa_id INTEGER NOT NULL REFERENCES conversas(id) ON DELETE CASCADE,
+                    papel TEXT NOT NULL,
+                    texto TEXT NOT NULL,
+                    criada_em TEXT NOT NULL
+                )
+                """
+            )
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_mensagens_conversa_id ON mensagens(conversa_id, id)"
+            )
+            self._fts5_disponivel = False
+            try:
+                cursor.execute(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS mensagens_fts "
+                    "USING fts5(texto, content='mensagens', content_rowid='id')"
+                )
+                cursor.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS mensagens_fts_ai AFTER INSERT ON mensagens BEGIN
+                        INSERT INTO mensagens_fts(rowid, texto) VALUES (new.id, new.texto);
+                    END
+                    """
+                )
+                cursor.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS mensagens_fts_ad AFTER DELETE ON mensagens BEGIN
+                        INSERT INTO mensagens_fts(mensagens_fts, rowid, texto)
+                        VALUES ('delete', old.id, old.texto);
+                    END
+                    """
+                )
+                cursor.execute(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS mensagens_fts_au AFTER UPDATE OF texto ON mensagens BEGIN
+                        INSERT INTO mensagens_fts(mensagens_fts, rowid, texto)
+                        VALUES ('delete', old.id, old.texto);
+                        INSERT INTO mensagens_fts(rowid, texto) VALUES (new.id, new.texto);
+                    END
+                    """
+                )
+                cursor.execute("INSERT INTO mensagens_fts(mensagens_fts) VALUES ('rebuild')")
+                self._fts5_disponivel = True
+            except sqlite3.OperationalError:
+                self._fts5_disponivel = False
             conn.commit()
+
+    @staticmethod
+    def _agora() -> str:
+        return datetime.now().isoformat(timespec="seconds")
+
+    def criar_conversa(self, titulo: str = "Nova conversa") -> Dict[str, Any]:
+        agora = self._agora()
+        titulo = str(titulo or "Nova conversa").strip() or "Nova conversa"
+        with self._lock, self._obter_conexao() as conn:
+            cursor = conn.execute(
+                "INSERT INTO conversas (titulo, criada_em, atualizada_em) VALUES (?, ?, ?)",
+                (titulo, agora, agora),
+            )
+            conversa_id = cursor.lastrowid
+            conn.commit()
+            return {
+                "id": conversa_id,
+                "titulo": titulo,
+                "criada_em": agora,
+                "atualizada_em": agora,
+            }
+
+    def listar_conversas(self, limite: int = 100) -> List[Dict[str, Any]]:
+        with self._lock, self._obter_conexao() as conn:
+            rows = conn.execute(
+                "SELECT * FROM conversas ORDER BY atualizada_em DESC, id DESC LIMIT ?",
+                (max(1, int(limite)),),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def renomear_conversa(self, conversa_id: int, titulo: str) -> bool:
+        titulo = str(titulo or "").strip()
+        if not titulo:
+            return False
+        with self._lock, self._obter_conexao() as conn:
+            cursor = conn.execute(
+                "UPDATE conversas SET titulo = ?, atualizada_em = ? WHERE id = ?",
+                (titulo, self._agora(), int(conversa_id)),
+            )
+            conn.commit()
+            return cursor.rowcount > 0
+
+    def excluir_conversa(self, conversa_id: int) -> bool:
+        with self._lock, self._obter_conexao() as conn:
+            cursor = conn.execute("DELETE FROM conversas WHERE id = ?", (int(conversa_id),))
+            conn.commit()
+            return cursor.rowcount > 0
+
+    def adicionar_mensagem(self, conversa_id: int, papel: str, texto: str) -> Dict[str, Any]:
+        papel = str(papel or "").strip()
+        texto = str(texto or "")
+        if not papel or not texto.strip():
+            raise ValueError("Papel e texto da mensagem são obrigatórios.")
+        agora = self._agora()
+        with self._lock, self._obter_conexao() as conn:
+            cursor = conn.execute(
+                "INSERT INTO mensagens (conversa_id, papel, texto, criada_em) VALUES (?, ?, ?, ?)",
+                (int(conversa_id), papel, texto, agora),
+            )
+            conn.execute(
+                "UPDATE conversas SET atualizada_em = ? WHERE id = ?",
+                (agora, int(conversa_id)),
+            )
+            mensagem_id = cursor.lastrowid
+            conn.commit()
+            return {
+                "id": mensagem_id,
+                "conversa_id": int(conversa_id),
+                "papel": papel,
+                "texto": texto,
+                "criada_em": agora,
+            }
+
+    def obter_mensagens(self, conversa_id: int, limite: Optional[int] = None) -> List[Dict[str, Any]]:
+        with self._lock, self._obter_conexao() as conn:
+            if limite is None:
+                rows = conn.execute(
+                    "SELECT * FROM mensagens WHERE conversa_id = ? ORDER BY id",
+                    (int(conversa_id),),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM (
+                        SELECT * FROM mensagens WHERE conversa_id = ? ORDER BY id DESC LIMIT ?
+                    ) ORDER BY id
+                    """,
+                    (int(conversa_id), max(0, int(limite))),
+                ).fetchall()
+            return [dict(row) for row in rows]
+
+    def buscar_mensagens(
+        self,
+        termo: str,
+        conversa_id: Optional[int] = None,
+        limite: int = 50,
+    ) -> List[Dict[str, Any]]:
+        termo = str(termo or "").strip()
+        if not termo:
+            return []
+        limite = max(1, int(limite))
+        with self._lock, self._obter_conexao() as conn:
+            if self._fts5_disponivel:
+                tokens = re.findall(r"[\w]+", termo, flags=re.UNICODE)
+                consulta = " AND ".join(f'"{token.replace(chr(34), chr(34) * 2)}"' for token in tokens)
+                if consulta:
+                    try:
+                        sql = (
+                            "SELECT m.* FROM mensagens_fts f JOIN mensagens m ON m.id = f.rowid "
+                            "WHERE mensagens_fts MATCH ?"
+                        )
+                        params: List[Any] = [consulta]
+                        if conversa_id is not None:
+                            sql += " AND m.conversa_id = ?"
+                            params.append(int(conversa_id))
+                        sql += " ORDER BY m.id DESC LIMIT ?"
+                        params.append(limite)
+                        return [dict(row) for row in conn.execute(sql, params).fetchall()]
+                    except sqlite3.OperationalError:
+                        pass
+
+            sql = "SELECT * FROM mensagens WHERE texto LIKE ?"
+            params = [f"%{termo}%"]
+            if conversa_id is not None:
+                sql += " AND conversa_id = ?"
+                params.append(int(conversa_id))
+            sql += " ORDER BY id DESC LIMIT ?"
+            params.append(limite)
+            return [dict(row) for row in conn.execute(sql, params).fetchall()]
 
     def salvar(
         self,

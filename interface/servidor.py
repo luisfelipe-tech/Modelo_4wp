@@ -33,10 +33,19 @@ class ServidorHUD:
         token_sessao: Optional[str] = None,
         cerebro: Optional[Any] = None,
         despachante_mensagem: Optional[Callable[[str], str]] = None,
+        gerenciador_memoria: Optional[Any] = None,
     ):
         self.token_sessao = token_sessao or secrets.token_urlsafe(24)
         self.cerebro = cerebro
         self.despachante_mensagem = despachante_mensagem
+        if gerenciador_memoria is None:
+            from core.memoria import memoria_persistencia
+            gerenciador_memoria = memoria_persistencia
+        self.memoria = gerenciador_memoria
+        conversas = self.memoria.listar_conversas(limite=1)
+        conversa_atual = conversas[0] if conversas else self.memoria.criar_conversa()
+        self._conversa_atual_id = int(conversa_atual["id"])
+        self._lock_conversa = threading.Lock()
         self.conexoes_ativas: Set[WebSocket] = set()
         self._desinscrever_bus: Optional[Callable[[], None]] = None
         self._loop_eventos: Optional[asyncio.AbstractEventLoop] = None
@@ -178,6 +187,36 @@ class ServidorHUD:
             from core.memoria import memoria_persistencia
             sucesso = memoria_persistencia.excluir(memoria_id)
             return {"sucesso": sucesso}
+
+        @self.app.get("/api/conversas")
+        async def api_listar_conversas():
+            return self.memoria.listar_conversas()
+
+        @self.app.post("/api/conversas")
+        async def api_criar_conversa(dados: Dict[str, Any]):
+            conversa = self.memoria.criar_conversa(dados.get("titulo", "Nova conversa"))
+            with self._lock_conversa:
+                self._conversa_atual_id = int(conversa["id"])
+            return conversa
+
+        @self.app.put("/api/conversas/{conversa_id}")
+        async def api_renomear_conversa(conversa_id: int, dados: Dict[str, Any]):
+            sucesso = self.memoria.renomear_conversa(conversa_id, dados.get("titulo", ""))
+            return {"sucesso": sucesso}
+
+        @self.app.delete("/api/conversas/{conversa_id}")
+        async def api_excluir_conversa(conversa_id: int):
+            sucesso = self.memoria.excluir_conversa(conversa_id)
+            with self._lock_conversa:
+                if sucesso and self._conversa_atual_id == conversa_id:
+                    conversas = self.memoria.listar_conversas(limite=1)
+                    atual = conversas[0] if conversas else self.memoria.criar_conversa()
+                    self._conversa_atual_id = int(atual["id"])
+            return {"sucesso": sucesso}
+
+        @self.app.get("/api/conversas/{conversa_id}/mensagens")
+        async def api_obter_mensagens(conversa_id: int):
+            return self.memoria.obter_mensagens(conversa_id)
 
         @self.app.get("/api/memorias/exportar")
         async def api_exportar_memorias():
@@ -355,6 +394,7 @@ class ServidorHUD:
         texto: str,
         canal: str,
         cancelamento: Optional[threading.Event] = None,
+        contexto_conversa: Optional[List[Dict[str, str]]] = None,
     ) -> str:
         """Roda o cérebro (síncrono, pode demorar com LLM/internet) numa thread, sem travar o HUD."""
         loop = asyncio.get_running_loop()
@@ -367,11 +407,32 @@ class ServidorHUD:
                 parametros = inspect.signature(metodo).parameters
             except (TypeError, ValueError):
                 parametros = {}
+            argumentos: Dict[str, Any] = {"canal": canal}
             if "cancelamento" in parametros:
-                return metodo(texto, canal=canal, cancelamento=cancelamento)
+                argumentos["cancelamento"] = cancelamento
+            if "contexto_conversa" in parametros:
+                argumentos["contexto_conversa"] = contexto_conversa
+            if argumentos.keys() != {"canal"}:
+                return metodo(texto, **argumentos)
             return metodo(texto, canal=canal)
 
         return await loop.run_in_executor(None, processar)
+
+    def _obter_contexto_conversa(
+        self, limite: int = 12, conversa_id: Optional[int] = None
+    ) -> List[Dict[str, str]]:
+        if conversa_id is None:
+            with self._lock_conversa:
+                conversa_id = self._conversa_atual_id
+        return self.memoria.obter_mensagens(conversa_id, limite=limite)
+
+    def _gravar_mensagem_conversa(
+        self, papel: str, texto: str, conversa_id: Optional[int] = None
+    ) -> None:
+        if conversa_id is None:
+            with self._lock_conversa:
+                conversa_id = self._conversa_atual_id
+        self.memoria.adicionar_mensagem(conversa_id, papel, texto)
 
     async def _tratar_mensagem_cliente_seguro(self, msg: Dict[str, Any], websocket: WebSocket) -> None:
         try:
@@ -429,16 +490,22 @@ class ServidorHUD:
             texto_usuario = str(dados or "").strip()
             if not texto_usuario:
                 return
+            with self._lock_conversa:
+                conversa_id = self._conversa_atual_id
 
             # Publica evento de mensagem do usuário
             if cancelamento is not None and cancelamento.is_set():
                 return
             barramento.publicar("mensagem", {"origem": "usuario", "texto": texto_usuario, "canal": "hud"})
+            contexto_conversa = self._obter_contexto_conversa(conversa_id=conversa_id)
+            self._gravar_mensagem_conversa("usuario", texto_usuario, conversa_id)
 
             # Executa no cérebro
             resposta = ""
             if self.cerebro:
-                resposta = await self._processar_no_cerebro(texto_usuario, "hud_chat", cancelamento)
+                resposta = await self._processar_no_cerebro(
+                    texto_usuario, "hud_chat", cancelamento, contexto_conversa
+                )
             elif self.despachante_mensagem:
                 resposta = self.despachante_mensagem(texto_usuario)
             else:
@@ -446,6 +513,7 @@ class ServidorHUD:
 
             if cancelamento is not None and cancelamento.is_set():
                 return
+            self._gravar_mensagem_conversa("assistente", resposta, conversa_id)
             barramento.publicar("mensagem", {"origem": "jarvis", "texto": resposta, "canal": "hud"})
             self._falar_resposta(resposta, cancelamento)
 
@@ -454,11 +522,19 @@ class ServidorHUD:
             escolha = str(dados or "").strip()
             if cancelamento is not None and cancelamento.is_set():
                 return
-            barramento.publicar("mensagem", {"origem": "usuario", "texto": f"Opção selecionada: {escolha}", "canal": "hud"})
+            with self._lock_conversa:
+                conversa_id = self._conversa_atual_id
+            mensagem_usuario = f"Opção selecionada: {escolha}"
+            contexto_conversa = self._obter_contexto_conversa(conversa_id=conversa_id)
+            self._gravar_mensagem_conversa("usuario", mensagem_usuario, conversa_id)
+            barramento.publicar("mensagem", {"origem": "usuario", "texto": mensagem_usuario, "canal": "hud"})
             if self.cerebro:
-                resp = await self._processar_no_cerebro(escolha, "hud_click", cancelamento)
+                resp = await self._processar_no_cerebro(
+                    escolha, "hud_click", cancelamento, contexto_conversa
+                )
                 if cancelamento is not None and cancelamento.is_set():
                     return
+                self._gravar_mensagem_conversa("assistente", resp, conversa_id)
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": resp, "canal": "hud"})
                 self._falar_resposta(resp, cancelamento)
 
@@ -466,11 +542,19 @@ class ServidorHUD:
             # Botão 'cancelar tudo'
             if cancelamento is not None and cancelamento.is_set():
                 return
-            barramento.publicar("mensagem", {"origem": "usuario", "texto": "Cancelar tudo", "canal": "hud"})
+            with self._lock_conversa:
+                conversa_id = self._conversa_atual_id
+            mensagem_usuario = "Cancelar tudo"
+            contexto_conversa = self._obter_contexto_conversa(conversa_id=conversa_id)
+            self._gravar_mensagem_conversa("usuario", mensagem_usuario, conversa_id)
+            barramento.publicar("mensagem", {"origem": "usuario", "texto": mensagem_usuario, "canal": "hud"})
             if self.cerebro:
-                resp = await self._processar_no_cerebro("cancela tudo", "hud_click", cancelamento)
+                resp = await self._processar_no_cerebro(
+                    "cancela tudo", "hud_click", cancelamento, contexto_conversa
+                )
                 if cancelamento is not None and cancelamento.is_set():
                     return
+                self._gravar_mensagem_conversa("assistente", resp, conversa_id)
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": resp, "canal": "hud"})
                 self._falar_resposta(resp, cancelamento)
 

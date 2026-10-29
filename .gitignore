@@ -24,6 +24,7 @@ assets/audio/*.wav
 
 # Modelo de voz do Piper (baixado por baixar_voz.py)
 modelos_voz/
+Minha-voz/
 
 # Bancos de dados locais SQLite
 data/*.db

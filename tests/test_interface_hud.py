@@ -141,3 +141,10 @@ def test_senha_nao_trafega_no_websocket():
         assert "99887766" not in dados_str, (
             f"Senha encontrada no barramento (tipo={tipo}): {dados_str[:200]}"
         )
+
+
+def test_front_nao_renderiza_mensagem_do_usuario_localmente():
+    """Regressão: o servidor já publica a mensagem do usuário; o front não pode duplicá-la."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "interface" / "web" / "app.js").read_text(encoding="utf8")
+    assert "adicionarMensagemChat('usuario'" not in js

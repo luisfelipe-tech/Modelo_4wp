@@ -301,15 +301,21 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     const texto = chatInput.value.trim();
     if (!texto) return;
-    adicionarMensagemChat('usuario', texto);
-    enviarMensagemWS('texto', texto);
-    chatInput.value = '';
+    // O servidor é a fonte única: ele publica a mensagem do usuário via evento 'mensagem'.
+    // Não renderizar aqui, senão a mensagem aparece duas vezes.
+    if (enviarMensagemWS('texto', texto)) {
+      chatInput.value = '';
+    } else {
+      adicionarMensagemChat('system', 'Sem conexão com o núcleo. Mensagem não enviada.');
+    }
   });
 
   function enviarMensagemWS(tipo, dados) {
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ tipo, dados }));
+      return true;
     }
+    return false;
   }
 
   function adicionarMensagemChat(origem, texto) {

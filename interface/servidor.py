@@ -71,17 +71,14 @@ class ServidorHUD:
 
         # 2. Servir a página principal injetando o token de sessão
         @self.app.get("/", response_class=HTMLResponse)
-        async def index(token: Optional[str] = None):
-            # Se o token for passado e for incorreto, recusa
-            if token is not None and token != self.token_sessao:
-                raise HTTPException(status_code=403, detail="Token de sessão inválido.")
-
+        async def index():
             index_path = WEB_DIR / "index.html"
             if not index_path.exists():
                 return HTMLResponse("<h1>J.A.R.V.I.S. HUD em inicialização...</h1>")
 
             conteudo = index_path.read_text(encoding="utf-8")
-            # Injeta token de sessão no HTML para o WebSocket usar sem expor na URL
+            # Links com token antigo também carregam a sessão atual; o token do
+            # WebSocket é sempre injetado aqui e a rota só aceita clientes locais.
             conteudo = conteudo.replace("__TOKEN_SESSAO__", self.token_sessao)
             return HTMLResponse(content=conteudo)
 

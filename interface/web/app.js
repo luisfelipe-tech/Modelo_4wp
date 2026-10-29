@@ -110,10 +110,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (ws !== socket) return;
       if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer);
       wsHeartbeatTimer = null;
+      if (event.code === 4003) {
+        // Token antigo após reiniciar o servidor: recarrega o HTML local,
+        // que injeta o token novo, em vez de reconectar para sempre com o antigo.
+        setTimeout(() => window.location.reload(), 250);
+        return;
+      }
       if (statusDot) statusDot.classList.add('conectando');
       if (statusTexto) statusTexto.textContent = 'CONECTANDO...';
       if (!wsReconnectTimer) {

@@ -22,10 +22,16 @@ def test_estados_completos_hud():
     cancelar = barramento.inscrever(escutar)
     try:
         sessao.definir_estado("repouso")
+        sessao._captura_microfone_ativa = True  # captura real aberta
         sessao.definir_estado("escuta")
+        sessao._captura_microfone_ativa = False
         sessao.definir_estado("transcricao")
         sessao.definir_estado("processamento")
         sessao.definir_estado("execucao")
+        sessao.definir_estado("fala")
+        assert "falando" not in estados_publicados  # sem reprodução confirmada
+        sessao.estado = "fala"
+        sessao._reproducao_tts_confirmada = True  # reprodução realmente iniciada
         sessao.definir_estado("fala")
         sessao.definir_estado("erro")
 

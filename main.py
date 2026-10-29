@@ -8,12 +8,32 @@ from __future__ import annotations
 import argparse
 import asyncio
 import secrets
+import socket
 import sys
 import threading
+import urllib.request
 from pathlib import Path
 
 from core.cerebro import JarvisCerebro
 from core.config_loader import ConfigManager
+
+
+def _estado_hud_existente(porta: int) -> str:
+    """Retorna livre, jarvis ou ocupada sem iniciar áudio nem ler dados sensíveis."""
+    try:
+        with socket.create_connection(("127.0.0.1", porta), timeout=0.3):
+            pass
+    except OSError:
+        return "livre"
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/", timeout=1.0) as resposta:
+            pagina = resposta.read(65536)
+        if b"J.A.R.V.I.S. - HUD Interface" in pagina:
+            return "jarvis"
+    except Exception:
+        pass
+    return "ocupada"
 
 
 def main():
@@ -36,6 +56,21 @@ def main():
         from interface.demo import iniciar_demo
         iniciar_demo(porta=args.porta)
         return
+
+    if not args.voz and not args.gradio:
+        estado_hud = _estado_hud_existente(args.porta)
+        if estado_hud == "jarvis":
+            url_hud = f"http://127.0.0.1:{args.porta}/"
+            print(f"[Jarvis] Já existe uma sessão ativa; reutilizando {url_hud}.")
+            if not args.sem_janela:
+                from interface.janela import GerenciadorJanela
+                GerenciadorJanela(url=url_hud).abrir()
+            return
+        if estado_hud == "ocupada":
+            raise SystemExit(
+                f"[Jarvis] A porta {args.porta} já está ocupada por outro serviço. "
+                "Encerre esse serviço ou inicie com --porta 8766."
+            )
 
     config_mgr = ConfigManager()
     cerebro = JarvisCerebro(config_mgr=config_mgr)

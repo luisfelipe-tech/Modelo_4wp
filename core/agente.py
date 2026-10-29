@@ -5,6 +5,7 @@ confirmação de ações protegidas, controle de etapas e estimativa de tempo.
 from __future__ import annotations
 
 import re
+import inspect
 import time
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -63,7 +64,27 @@ class AgenteExecucao:
     def obter_tratamento(self) -> str:
         return self.config_mgr.obter_personalidade().get("tratamento", "senhor")
 
-    def executar(self, texto: str, usuario: str = "Felipe") -> str:
+    def _responder_roteador(
+        self, mensagem: str, usuario: str, historico: Optional[List[Dict[str, str]]]
+    ) -> str:
+        responder = self.roteador.responder
+        argumentos: Dict[str, Any] = {"usuario": usuario}
+        if historico:
+            try:
+                parametros = inspect.signature(responder).parameters
+                aceita_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parametros.values())
+                if "historico" in parametros or aceita_kwargs:
+                    argumentos["historico"] = historico
+            except (TypeError, ValueError):
+                pass
+        return responder(mensagem, **argumentos)
+
+    def executar(
+        self,
+        texto: str,
+        usuario: str = "Felipe",
+        historico: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """Ponto de entrada do agente."""
         t = self.obter_tratamento()
         texto_norm = texto.lower().strip()
@@ -89,7 +110,7 @@ class AgenteExecucao:
 
         # 2. Resposta a plano pendente no modo consultivo
         if self.plano_pendente:
-            return self._tratar_resposta_plano(texto, usuario)
+            return self._tratar_resposta_plano(texto, usuario, historico)
 
         # 3. Classificar modo da tarefa (direto ou consultivo)
         modo = self.classificador.classificar(texto)
@@ -97,7 +118,7 @@ class AgenteExecucao:
         if modo == "consultivo":
             return self._iniciar_fluxo_consultivo(texto, usuario)
         else:
-            return self._executar_modo_direto(texto, usuario)
+            return self._executar_modo_direto(texto, usuario, historico)
 
     def _iniciar_fluxo_consultivo(self, texto: str, usuario: str) -> str:
         """
@@ -154,7 +175,12 @@ class AgenteExecucao:
         )
         return resposta_chat
 
-    def _tratar_resposta_plano(self, resposta_usuario: str, usuario: str) -> str:
+    def _tratar_resposta_plano(
+        self,
+        resposta_usuario: str,
+        usuario: str,
+        historico: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """Executa após a confirmação/escolha da opção pelo usuário."""
         t = self.obter_tratamento()
         palavras = set(normalizar(resposta_usuario).split())
@@ -175,7 +201,7 @@ class AgenteExecucao:
         barramento.publicar("estado", "pensando")
 
         # Executa de verdade o pedido original (antes isto só imprimia "concluído")
-        resultado = self._executar_modo_direto(plano["pedido"], usuario)
+        resultado = self._executar_modo_direto(plano["pedido"], usuario, historico)
         tempo_real_s = max(0.1, self.relogio() - t_inicio)
         self.estimador.registrar_execucao(
             "tarefa_complexa",
@@ -212,7 +238,13 @@ class AgenteExecucao:
             f"(estimado: {self.estimador.formatar_estimativa(plano['tempo_estimado_s'])})."
         )
 
-    def _pesquisar_e_resumir(self, consulta: str, texto_original: str, usuario: str) -> str:
+    def _pesquisar_e_resumir(
+        self,
+        consulta: str,
+        texto_original: str,
+        usuario: str,
+        historico: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """Busca na web e, se houver LLM, resume o resultado em até 2 frases."""
         t = self.obter_tratamento()
         from core.eventos import barramento
@@ -244,12 +276,23 @@ class AgenteExecucao:
                 "acima. Se eles não responderem ao pedido, diga isso."
             )
             try:
-                return self.roteador.responder(prompt, usuario=usuario)
+                resumo = self._responder_roteador(prompt, usuario, historico)
+                if "provedores de inteligencia" in normalizar(resumo):
+                    return (
+                        f"Encontrei resultados na internet sobre '{consulta}', {t}, mas não há "
+                        f"uma API de linguagem disponível para resumir. Resultados encontrados:\n{resultado}"
+                    )
+                return resumo
             except Exception as e:
                 print(f"[Jarvis] Resumo da busca falhou ({e}); devolvendo o resultado bruto.")
         return f"Encontrei isto sobre '{consulta}', {t}:\n{resultado}"
 
-    def _executar_modo_direto(self, texto: str, usuario: str) -> str:
+    def _executar_modo_direto(
+        self,
+        texto: str,
+        usuario: str,
+        historico: Optional[List[Dict[str, str]]] = None,
+    ) -> str:
         """Executa diretamente e responde em uma frase concisa."""
         t = self.obter_tratamento()
         texto_norm = texto.lower()
@@ -257,7 +300,9 @@ class AgenteExecucao:
         # Pesquisa na web ("pesquise X", "procure X na internet", "busque X")
         m_pesquisa = _PESQUISA.match(normalizar(texto))
         if m_pesquisa:
-            return self._pesquisar_e_resumir(m_pesquisa.group("consulta").strip(), texto, usuario)
+            return self._pesquisar_e_resumir(
+                m_pesquisa.group("consulta").strip(), texto, usuario, historico
+            )
 
         # Consultas de data e hora
         if "horas" in texto_norm or "que dia" in texto_norm or "data de hoje" in texto_norm:
@@ -273,6 +318,6 @@ class AgenteExecucao:
 
         # Se houver roteador LLM configurado, despacha para ele
         if self.roteador:
-            return self.roteador.responder(texto, usuario=usuario)
+            return self._responder_roteador(texto, usuario, historico)
 
         return f"Feito, {t}."

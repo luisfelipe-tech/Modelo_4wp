@@ -5,6 +5,7 @@ modo conversa, saudação por horário e autenticação contínua.
 from __future__ import annotations
 
 import os
+import inspect
 import queue
 import re
 import threading
@@ -20,6 +21,7 @@ from core.auditoria import auditoria
 from core.cerebro import JarvisCerebro
 from core.config_loader import ConfigManager
 from core.eventos import barramento
+from core.memoria import memoria_persistencia
 from voz.stt import TranscritorVoz
 from voz.tts import SintetizadorVoz
 from voz.wake_word import DetectorWakeWord
@@ -98,6 +100,33 @@ class SessaoVoz:
         self._reproducao_tts_confirmada = False
         self._tts_da_sessao_ativo = False
         self._ultimo_log_audio = 0.0
+        self._memoria_conversas = memoria_persistencia
+        try:
+            conversas = self._memoria_conversas.listar_conversas(limite=1)
+            conversa = conversas[0] if conversas else self._memoria_conversas.criar_conversa()
+            self._conversa_atual_id = int(conversa["id"])
+        except Exception:
+            self._conversa_atual_id = None
+
+    def _obter_contexto_conversa(self) -> List[Dict[str, str]]:
+        if self._conversa_atual_id is None:
+            return []
+        try:
+            return self._memoria_conversas.obter_mensagens(
+                self._conversa_atual_id, limite=12
+            )
+        except Exception:
+            return []
+
+    def _salvar_mensagem_conversa(self, papel: str, texto: str) -> None:
+        if self._conversa_atual_id is None or not texto or not texto.strip():
+            return
+        try:
+            self._memoria_conversas.adicionar_mensagem(
+                self._conversa_atual_id, papel, texto
+            )
+        except Exception as e:
+            print(f"[Jarvis] Não consegui persistir a conversa ({type(e).__name__}).")
 
     @staticmethod
     def _debug_audio(mensagem: str) -> None:
@@ -444,6 +473,11 @@ class SessaoVoz:
         texto_norm = texto.lower().strip()
         t = self.cerebro.obter_tratamento()
 
+        def registrar_turno_local(resposta: str) -> str:
+            self._salvar_mensagem_conversa("usuario", texto)
+            self._salvar_mensagem_conversa("assistente", resposta)
+            return resposta
+
         # Publica mensagem no chat do HUD
         barramento.publicar("mensagem", {"origem": "usuario", "texto": texto, "canal": "voz"})
 
@@ -453,7 +487,7 @@ class SessaoVoz:
                 self.definir_estado("ouvindo")
                 msg = f"Escuta reativada, {t}."
                 self.sintetizador.falar_dinamico(msg)
-                return msg
+                return registrar_turno_local(msg)
             return ""
 
         # Comandos de controle de escuta
@@ -461,20 +495,20 @@ class SessaoVoz:
             self.definir_estado("mudo")
             msg = f"Microfone pausado, {t}. Retome via chat ou atalho."
             self.sintetizador.falar_dinamico(msg)
-            return msg
+            return registrar_turno_local(msg)
 
         if any(p in texto_norm for p in ["volta a ouvir", "volte a ouvir", "desmutar"]):
             self.definir_estado("ouvindo")
             msg = f"Escuta reativada, {t}."
             self.sintetizador.falar_dinamico(msg)
-            return msg
+            return registrar_turno_local(msg)
 
         # Verificação de encerramento do modo conversa
         if self.em_modo_conversa and any(d in texto_norm for d in FRASES_DISPENSA):
             self.em_modo_conversa = False
             self.definir_estado("ouvindo")
             self.sintetizador.falar_despedida()
-            return "Às ordens, senhor."
+            return registrar_turno_local("Às ordens, senhor.")
 
         # Re-cadastro de voz por comando falado
         if "refaca o meu cadastro de voz" in texto_norm or "recadastrar voz" in texto_norm:
@@ -484,9 +518,9 @@ class SessaoVoz:
                 self.autenticador.resetar()
                 self.autenticador.cadastrar()
                 self.definir_estado("ouvindo")
-                return f"Cadastro de voz renovado com sucesso, {t}."
+                return registrar_turno_local(f"Cadastro de voz renovado com sucesso, {t}.")
             self.definir_estado("ouvindo")
-            return f"Não foi possível redefinir o cadastro sem confirmação de senha, {t}."
+            return registrar_turno_local(f"Não foi possível redefinir o cadastro sem confirmação de senha, {t}.")
 
         # AUTENTICAÇÃO BIOMÉTRICA DE VOZ (conforme Seção 4)
         usuario_ativo = "Felipe"
@@ -510,21 +544,26 @@ class SessaoVoz:
             return ""
 
         # Executa no cérebro
+        contexto_conversa = self._obter_contexto_conversa()
+        self._salvar_mensagem_conversa("usuario", texto)
         self.definir_estado("pensando")
         inicio_cerebro = time.perf_counter()
-        if token_requisicao is None:
-            resposta = self.cerebro.processar_texto(
-                texto, canal="voz", usuario=usuario_ativo
-            )
-        else:
-            resposta = self.cerebro.processar_texto(
-                texto,
-                canal="voz",
-                usuario=usuario_ativo,
-                cancelamento=token_requisicao,
-            )
+        processar_texto = self.cerebro.processar_texto
+        argumentos: Dict[str, Any] = {"canal": "voz", "usuario": usuario_ativo}
+        try:
+            parametros = inspect.signature(processar_texto).parameters
+            aceita_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parametros.values())
+            if "contexto_conversa" in parametros or aceita_kwargs:
+                argumentos["contexto_conversa"] = contexto_conversa
+            if token_requisicao is not None and ("cancelamento" in parametros or aceita_kwargs):
+                argumentos["cancelamento"] = token_requisicao
+        except (TypeError, ValueError):
+            if token_requisicao is not None:
+                argumentos["cancelamento"] = token_requisicao
+        resposta = processar_texto(texto, **argumentos)
         if token_requisicao is not None and token_requisicao.is_set():
             return ""
+        self._salvar_mensagem_conversa("assistente", resposta)
         resposta_pronta = time.perf_counter()
         latencias["cerebro_ms"] = round((resposta_pronta - inicio_cerebro) * 1000.0, 2)
         if transcricao_pronta is not None:

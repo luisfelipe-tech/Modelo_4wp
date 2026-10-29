@@ -44,6 +44,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // WebSocket
   let ws = null;
+  let wsReconnectTimer = null;
+  let wsHeartbeatTimer = null;
+  let wsReconnectDelay = 1000;
   const token = window.JARVIS_TOKEN || '';
 
   // =========================================================================
@@ -79,17 +82,26 @@ document.addEventListener('DOMContentLoaded', () => {
   // 2. CONEXÃO WEBSOCKET EM TEMPO REAL
   // =========================================================================
   function conectarWS() {
+    if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) return;
     const protocolo = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = `${protocolo}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
 
-    ws = new WebSocket(url);
+    const socket = new WebSocket(url);
+    ws = socket;
 
-    ws.onopen = () => {
-      adicionarMensagemChat('system', 'Conexão neural com o núcleo estabelecida.');
-      atualizarEstadoVisual('espera');
+    socket.onopen = () => {
+      if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+      wsReconnectTimer = null;
+      wsReconnectDelay = Math.max(1000, wsReconnectDelay / 2);
+      if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer);
+      wsHeartbeatTimer = setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ tipo: 'ping' }));
+      }, 20000);
+      if (statusDot) statusDot.classList.remove('conectando', 'desconectado');
+      if (statusTexto) statusTexto.textContent = 'CONECTADO';
     };
 
-    ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
       try {
         const pacote = JSON.parse(event.data);
         processarPacoteWS(pacote);
@@ -98,20 +110,39 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
-    ws.onclose = () => {
-      adicionarMensagemChat('system', 'Conexão interrompida. Reconectando...');
-      atualizarEstadoVisual('mudo');
-      setTimeout(conectarWS, 2000);
+    socket.onclose = () => {
+      if (ws !== socket) return;
+      if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer);
+      wsHeartbeatTimer = null;
+      if (statusDot) statusDot.classList.add('conectando');
+      if (statusTexto) statusTexto.textContent = 'CONECTANDO...';
+      if (!wsReconnectTimer) {
+        wsReconnectTimer = setTimeout(() => {
+          wsReconnectTimer = null;
+          wsReconnectDelay = Math.min(30000, wsReconnectDelay * 2);
+          conectarWS();
+        }, wsReconnectDelay);
+      }
     };
 
-    ws.onerror = () => {
-      ws.close();
+    socket.onerror = () => {
+      socket.close();
     };
   }
 
   function processarPacoteWS(pacote) {
     const tipo = pacote.tipo;
     const dados = pacote.dados;
+
+    if (tipo === 'historico_conversa') {
+      chatFeed.replaceChildren();
+      for (const item of (Array.isArray(dados) ? dados : [])) {
+        const origem = ['usuario', 'user'].includes(item.papel) ? 'usuario' : 'jarvis';
+        adicionarMensagemChat(origem, item.texto || '');
+      }
+      return;
+    }
+    if (tipo === 'pong') return;
 
     if (tipo === 'snapshot') {
       for (const [k, v] of Object.entries(dados)) {
@@ -929,9 +960,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const resp = await fetch('/api/diagnosticos/llm', { method: 'POST' });
       if (resp.ok) {
         const dados = await resp.json();
+        const statusProvedores = (dados.provedores || []).map((p) => {
+          const credencial = p.tipo === 'local'
+            ? 'local'
+            : p.credencial_configurada ? 'chave configurada' : 'sem chave';
+          return `${escapeHTML(p.provedor)}: ${credencial}`;
+        }).join(' | ');
         box.innerHTML = `
           <div><strong>Conexão IA:</strong> ${dados.sucesso ? '✅ Operacional' : '❌ Indisponível'}</div>
           <div>Provedor: <strong>${dados.provedor}</strong> | Modelo: <strong>${dados.modelo}</strong></div>
+          <div>Provedores: ${statusProvedores || 'nenhum configurado'}</div>
           <div style="margin-top: 4px; color: var(--c-orange-light);">"${dados.resposta || dados.mensagem_erro}"</div>
         `;
       }

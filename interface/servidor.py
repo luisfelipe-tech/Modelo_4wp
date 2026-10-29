@@ -101,16 +101,25 @@ class ServidorHUD:
             await websocket.accept()
             self.conexoes_ativas.add(websocket)
 
-            # Envia snapshot de estado inicial
-            snapshot = barramento.obter_snapshot()
-            await websocket.send_text(json.dumps({"tipo": "snapshot", "dados": snapshot}))
-
             try:
+                # Estado e mensagens persistidas são reenviados após cada reconexão.
+                snapshot = barramento.obter_snapshot()
+                await websocket.send_text(json.dumps({"tipo": "snapshot", "dados": snapshot}))
+                with self._lock_conversa:
+                    conversa_id = self._conversa_atual_id
+                await websocket.send_text(json.dumps({
+                    "tipo": "historico_conversa",
+                    "dados": self.memoria.obter_mensagens(conversa_id, limite=100),
+                }, ensure_ascii=False))
+
                 while True:
                     texto = await websocket.receive_text()
                     try:
                         msg = json.loads(texto)
                     except json.JSONDecodeError:
+                        continue
+                    if msg.get("tipo") == "ping":
+                        await websocket.send_text(json.dumps({"tipo": "pong"}))
                         continue
                     # Cada mensagem roda numa tarefa própria: uma resposta lenta (LLM, internet)
                     # não impede de receber o próximo clique, como "Cancelar tudo".
@@ -197,6 +206,9 @@ class ServidorHUD:
             conversa = self.memoria.criar_conversa(dados.get("titulo", "Nova conversa"))
             with self._lock_conversa:
                 self._conversa_atual_id = int(conversa["id"])
+            sessao_voz = getattr(self.cerebro, "sessao_voz", None)
+            if sessao_voz is not None:
+                sessao_voz._conversa_atual_id = int(conversa["id"])
             return conversa
 
         @self.app.put("/api/conversas/{conversa_id}")
@@ -212,6 +224,9 @@ class ServidorHUD:
                     conversas = self.memoria.listar_conversas(limite=1)
                     atual = conversas[0] if conversas else self.memoria.criar_conversa()
                     self._conversa_atual_id = int(atual["id"])
+                    sessao_voz = getattr(self.cerebro, "sessao_voz", None)
+                    if sessao_voz is not None:
+                        sessao_voz._conversa_atual_id = int(atual["id"])
             return {"sucesso": sucesso}
 
         @self.app.get("/api/conversas/{conversa_id}/mensagens")
@@ -329,6 +344,7 @@ class ServidorHUD:
                         "modelo": res.modelo,
                         "resposta": res.conteudo,
                         "mensagem_erro": res.mensagem_erro,
+                        "provedores": roteador.obter_status_provedores(),
                     }
                 return {"sucesso": False, "mensagem_erro": "Roteador não inicializado."}
             return await loop.run_in_executor(None, _testar)

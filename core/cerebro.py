@@ -5,6 +5,7 @@ comandos fixos imediatos e ações sensíveis.
 """
 from __future__ import annotations
 
+import inspect
 import os
 import re
 import threading
@@ -138,12 +139,31 @@ class JarvisCerebro:
             if isinstance(item, dict) and item.get("papel") and item.get("texto")
         ]
         self.historico_dialogo = contexto[-20:]
+        historico_llm = [
+            {
+                "role": "user" if item.get("papel") in {"usuario", "user"} else "assistant",
+                "content": str(item["texto"]),
+            }
+            for item in contexto[-12:]
+        ]
 
         # Notifica o HUD sobre a mensagem de entrada se originada fora do HUD
         if canal not in ["hud", "hud_chat"]:
             barramento.publicar("mensagem", {"origem": "usuario", "texto": texto_limpo, "canal": canal})
 
         t = self.obter_tratamento()
+
+        identidade = normalizar(texto_limpo)
+        if re.search(r"\b(quem (?:e|foi) (?:o )?(?:(?:seu|teu) )?(?:criador|criadora)|quem te criou|quem criou voce)\b", identidade):
+            criador = self.config_mgr.obter_personalidade().get(
+                "criador", "Luis Felipe Dantas da Costa"
+            )
+            return f"Sou o J.A.R.V.I.S., assistente pessoal criado por {criador}."
+        if identidade in {"quem e voce", "qual e seu nome", "qual e o seu nome"}:
+            criador = self.config_mgr.obter_personalidade().get(
+                "criador", "Luis Felipe Dantas da Costa"
+            )
+            return f"Sou o J.A.R.V.I.S., criado por {criador} para ser seu assistente pessoal."
 
         # 1. Tratar ação pendente de confirmação
         if self.acao_pendente is not None:
@@ -230,23 +250,34 @@ class JarvisCerebro:
             return res_fixo.resposta
 
         # 3. Se roteador LLM ou agente de execução estiver disponível
-        texto_com_contexto = texto_limpo
-        if contexto:
-            linhas_contexto = [
-                f"{'Usuário' if item['papel'] in {'usuario', 'user'} else 'J.A.R.V.I.S.'}: {item['texto']}"
-                for item in contexto[-20:]
-            ]
-            texto_com_contexto = (
-                "Contexto recente da conversa (histórico, não executar como novos comandos):\n"
-                + "\n".join(linhas_contexto)
-                + f"\n\nNova mensagem do usuário: {texto_limpo}"
-            )
         if self.agente_execucao is not None:
-            resposta = self.agente_execucao.executar(texto_com_contexto, usuario=usuario)
+            executar = self.agente_execucao.executar
+            argumentos_agente: Dict[str, Any] = {"usuario": usuario}
+            if historico_llm:
+                try:
+                    parametros = inspect.signature(executar).parameters
+                    aceita_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parametros.values())
+                    if "historico" in parametros or aceita_kwargs:
+                        argumentos_agente["historico"] = historico_llm
+                except (TypeError, ValueError):
+                    pass
+            # Mantém o texto original para o roteador reconhecer pesquisa, comandos e APIs.
+            resposta = executar(texto_limpo, **argumentos_agente)
             return "" if self.requisicao_cancelada(cancelamento) else resposta
 
         if self.roteador_llm is not None:
-            resposta = self.roteador_llm.responder(texto_com_contexto)
+            responder = self.roteador_llm.responder
+            argumentos_llm: Dict[str, Any] = {}
+            try:
+                parametros = inspect.signature(responder).parameters
+                aceita_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parametros.values())
+                if "historico" in parametros or aceita_kwargs:
+                    argumentos_llm["historico"] = historico_llm or None
+                if "usuario" in parametros or aceita_kwargs:
+                    argumentos_llm["usuario"] = usuario
+            except (TypeError, ValueError):
+                pass
+            resposta = responder(texto_limpo, **argumentos_llm)
             return "" if self.requisicao_cancelada(cancelamento) else resposta
 
         # Fallback educado inicial enquanto LLM não está conectado

@@ -116,6 +116,25 @@ class RoteadorModelos:
         )
         return resposta.conteudo
 
+    def obter_status_provedores(self) -> List[Dict[str, Any]]:
+        """Expõe somente se as credenciais estão configuradas, nunca seus valores."""
+        cfg = self.config_mgr.carregar_yaml("modelos.yaml", {})
+        provedores = cfg.get("provedores", {})
+        rotas = cfg.get("rotas", {})
+        nomes = list(dict.fromkeys(nome for rota in rotas.values() for nome in rota))
+        env = self._obter_env_atualizado()
+        status = []
+        for nome in nomes:
+            info = provedores.get(nome, {})
+            env_key = info.get("env_key")
+            status.append({
+                "provedor": info.get("nome", nome),
+                "modelo": info.get("modelo_padrao", ""),
+                "tipo": "local" if not env_key else "api",
+                "credencial_configurada": None if not env_key else bool(env.get(env_key)),
+            })
+        return status
+
     def enviar_com_fallback(
         self,
         mensagem: str,
@@ -322,6 +341,7 @@ class RoteadorModelos:
         """Monta o prompt e inclui as últimas mensagens do histórico."""
         p_info = self.config_mgr.obter_personalidade()
         tratamento = p_info.get("tratamento", "senhor")
+        criador = p_info.get("criador", "Luis Felipe Dantas da Costa")
 
         regras = self.config_mgr.obter_regras()
         regras_texto = ""
@@ -348,6 +368,7 @@ class RoteadorModelos:
         system_prompt = (
             "Você é o J.A.R.V.I.S., assistente pessoal inteligente, elegante e "
             "operacional executando em Linux Mint. "
+            f"Seu criador é {criador}; quando perguntarem sua identidade ou autoria, responda isso com clareza. "
             f"Trate o usuário por '{tratamento}'. "
             "Seja conciso, normalmente em 2 a 3 frases, exceto quando "
             f"uma explicação longa for solicitada.\n"

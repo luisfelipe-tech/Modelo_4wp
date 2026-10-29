@@ -492,3 +492,55 @@ def test_ativacao_comum_tambem_inicia_modo_conversa_continuo():
 
     sintetizador.falar_sim_senhor_instantaneo.assert_called_once_with(bloqueante=True)
     assert sessao.em_modo_conversa is True
+
+
+def test_excecao_no_tts_limpa_flag_e_captura_volta(monkeypatch):
+    sintetizador = MagicMock()
+    sintetizador.esta_tocando = False
+    sintetizador.falar_dinamico.side_effect = RuntimeError("tts falhou")
+    cerebro = SimpleNamespace(obter_tratamento=lambda: "senhor", processar_texto=lambda *_a, **_k: "resposta")
+    transcritor = TranscritorVoz(transcritor_custom=lambda _audio: "comando")
+    sessao = SessaoVoz(cerebro=cerebro, sintetizador=sintetizador, transcritor=transcritor,
+                       autenticador=MagicMock(existe_perfil=MagicMock(return_value=False)))
+
+    with pytest.raises(RuntimeError):
+        sessao.processar_fala_usuario(np.ones(1600, dtype=np.float32), texto_previamente_transcrito="comando")
+    assert sessao._tts_da_sessao_ativo is False
+
+    blocos = iter([np.full(1600, 0.1, dtype=np.float32), np.zeros(1600, dtype=np.float32)])
+    fluxo = MagicMock()
+    fluxo.__enter__.return_value.read.side_effect = lambda _n: (next(blocos)[:, None], None)
+    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(InputStream=MagicMock(return_value=fluxo)))
+    assert len(sessao._ouvir_ate_silencio(max_s=1, silencio_s=0.1, espera_inicio_s=0.1, limiar=0.01)) > 0
+
+
+def test_interrupcao_permite_entregar_proxima_fala_ao_stt(monkeypatch):
+    sintetizador = MagicMock()
+    sintetizador.esta_tocando = True
+    sintetizador.interromper.side_effect = lambda **_kw: setattr(sintetizador, "esta_tocando", False) or True
+    blocos = iter([np.full(1600, 0.1, dtype=np.float32), np.zeros(1600, dtype=np.float32)])
+    fluxo = MagicMock()
+    fluxo.__enter__.return_value.read.side_effect = lambda _n: (next(blocos)[:, None], None)
+    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(InputStream=MagicMock(return_value=fluxo)))
+    stt = MagicMock()
+    stt.transcrever.return_value = "próxima fala"
+    cerebro = SimpleNamespace(obter_tratamento=lambda: "senhor", processar_texto=lambda *_a, **_k: "ok")
+    sessao = SessaoVoz(cerebro=cerebro, sintetizador=sintetizador, transcritor=stt,
+                       autenticador=MagicMock(existe_perfil=MagicMock(return_value=False)))
+    audio = sessao._ouvir_ate_silencio(max_s=1, silencio_s=0.1, espera_inicio_s=0.1, limiar=0.01)
+    sessao.processar_fala_usuario(audio)
+    stt.transcrever.assert_called_once()
+
+
+def test_timeout_tts_limpa_flags_e_retorna(monkeypatch):
+    import voz.sessao as modulo_sessao
+    monkeypatch.setattr(modulo_sessao, "TEMPO_MAXIMO_TTS_SESSAO_S", 0.01)
+    sintetizador = MagicMock()
+    sintetizador.esta_tocando = True
+    cerebro = SimpleNamespace(obter_tratamento=lambda: "senhor", processar_texto=lambda *_a, **_k: "ok")
+    sessao = SessaoVoz(cerebro=cerebro, sintetizador=sintetizador,
+                       transcritor=TranscritorVoz(transcritor_custom=lambda _audio: "comando"),
+                       autenticador=MagicMock(existe_perfil=MagicMock(return_value=False)))
+    sessao.processar_fala_usuario(np.ones(1600, dtype=np.float32), texto_previamente_transcrito="comando")
+    sintetizador.interromper.assert_called_once_with(forcar=True)
+    assert sessao._tts_da_sessao_ativo is False

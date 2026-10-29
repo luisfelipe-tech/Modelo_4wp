@@ -36,6 +36,8 @@ FRASES_DISPENSA = [
     "por enquanto e so",
 ]
 
+TEMPO_MAXIMO_TTS_SESSAO_S = 30.0
+
 
 class SessaoVoz:
     """Orquestrador da escuta ativa, estados de voz e autenticação biométrica."""
@@ -94,6 +96,33 @@ class SessaoVoz:
         self._rodando: bool = False
         self._captura_microfone_ativa = False
         self._reproducao_tts_confirmada = False
+        self._tts_da_sessao_ativo = False
+        self._ultimo_log_audio = 0.0
+
+    @staticmethod
+    def _debug_audio(mensagem: str) -> None:
+        if os.environ.get("JARVIS_DEBUG_AUDIO") == "1":
+            import sys
+            print(f"[Jarvis][audio] {mensagem}", file=sys.stderr, flush=True)
+
+    def _limpar_estado_tts_preso(self) -> None:
+        """Interrompe e limpa marcadores internos se a reprodução exceder o limite."""
+        try:
+            self.sintetizador.interromper(forcar=True)
+        except Exception:
+            pass
+        tocador = getattr(self.sintetizador, "tocador", None)
+        if tocador is not None:
+            reproducao = getattr(tocador, "_reproducao_ativa", None)
+            if hasattr(reproducao, "clear"):
+                reproducao.clear()
+            if hasattr(tocador, "_interrupcao_protegida"):
+                tocador._interrupcao_protegida = False
+        falas = getattr(self.sintetizador, "_falas_em_andamento", None)
+        if hasattr(falas, "clear"):
+            falas.clear()
+        if hasattr(self.sintetizador, "_fala_protegida"):
+            self.sintetizador._fala_protegida = False
         self._tts_da_sessao_ativo = False
 
     def obter_periodo_do_dia(self) -> str:
@@ -235,6 +264,7 @@ class SessaoVoz:
         pre_roll: deque = deque(maxlen=4)
         blocos: list = []
         falou, mudo_s, total_s = False, 0.0, 0.0
+        inicio_tts_preso: Optional[float] = None
 
         try:
             with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=bloco) as fluxo:
@@ -247,14 +277,43 @@ class SessaoVoz:
                     rms = float(np.sqrt(np.mean(b ** 2)))
                     barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
 
-                    if getattr(self.sintetizador, "esta_tocando", False) is True:
+                    tocando = getattr(self.sintetizador, "esta_tocando", False) is True
+                    if tocando and inicio_tts_preso is None:
+                        inicio_tts_preso = time.monotonic()
+                    if tocando and inicio_tts_preso is not None and time.monotonic() - inicio_tts_preso >= TEMPO_MAXIMO_TTS_SESSAO_S:
+                        print("[Jarvis] Aviso: timeout de descarte TTS; limpando estado e retomando captura.")
+                        self._limpar_estado_tts_preso()
+                        tocando = False
+                        inicio_tts_preso = None
+                    if not tocando:
+                        inicio_tts_preso = None
+                    if tocando:
                         if self._tts_da_sessao_ativo:
                             pre_roll.clear()
                             blocos.clear()
                             falou, mudo_s = False, 0.0
+                            if time.monotonic() - self._ultimo_log_audio >= 1.0:
+                                self._debug_audio(
+                                    f"estado={self.estado} rms={rms:.6f} limiar={limiar:.6f} "
+                                    f"esta_tocando=True _tts_da_sessao_ativo=True "
+                                    f"_captura_microfone_ativa={self._captura_microfone_ativa} "
+                                    f"buffer_fala={sum(len(x) for x in blocos)} descarte=tts_da_sessao_ativo"
+                                )
+                                self._ultimo_log_audio = time.monotonic()
                             continue
                         if rms > limiar:
                             self._interromper_fala_por_entrada("voz_detectada")
+
+                    agora = time.monotonic()
+                    if agora - self._ultimo_log_audio >= 1.0:
+                        tocando = getattr(self.sintetizador, "esta_tocando", False) is True
+                        self._debug_audio(
+                            f"estado={self.estado} rms={rms:.6f} limiar={limiar:.6f} "
+                            f"esta_tocando={tocando} _tts_da_sessao_ativo={self._tts_da_sessao_ativo} "
+                            f"_captura_microfone_ativa={self._captura_microfone_ativa} "
+                            f"buffer_fala={sum(len(x) for x in blocos)} descarte=nenhum"
+                        )
+                        self._ultimo_log_audio = agora
 
                     if not falou:
                         pre_roll.append(b)
@@ -280,6 +339,9 @@ class SessaoVoz:
             self._publicar_estado_captura()
             self._avisar_microfone(e)
             return np.zeros(int(1.0 * SR), dtype=np.float32)
+        finally:
+            self._captura_microfone_ativa = False
+            self._publicar_estado_captura()
 
         return np.concatenate(blocos) if blocos else np.zeros(0, dtype=np.float32)
 
@@ -347,7 +409,10 @@ class SessaoVoz:
         if not texto_previamente_transcrito:
             self.definir_estado("transcricao")
             inicio_transcricao = time.perf_counter()
+            self._debug_audio("entregando áudio ao STT")
             texto = self.transcritor.transcrever(audio)
+            if not texto or not texto.strip():
+                self._debug_audio("STT devolveu texto vazio")
             transcricao_pronta = time.perf_counter()
             duracao_stt = getattr(self.transcritor, "ultima_latencia_ms", None)
             if not isinstance(duracao_stt, (int, float)):
@@ -496,8 +561,13 @@ class SessaoVoz:
                 barramento.publicar("latencia", latencias)
 
             # Aguarda o fim da fala para retomar a captura sem transcrever a própria voz.
+            inicio_espera_tts = time.monotonic()
             while getattr(self.sintetizador, "esta_tocando", False) is True:
                 if token_requisicao is not None and token_requisicao.is_set():
+                    break
+                if time.monotonic() - inicio_espera_tts >= TEMPO_MAXIMO_TTS_SESSAO_S:
+                    print("[Jarvis] Aviso: timeout aguardando TTS; limpando estado e retomando captura.")
+                    self._limpar_estado_tts_preso()
                     break
                 time.sleep(0.02)
         finally:

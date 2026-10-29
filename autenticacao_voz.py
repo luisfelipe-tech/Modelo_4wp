@@ -328,6 +328,8 @@ class AutenticadorVoz:
         self._p_perfil = self.cfg.pasta / "perfil.json"
         self._p_emb = self.cfg.pasta / "voz.npy"
         self._p_estado = self.cfg.pasta / "estado.json"
+        self._p_historico_voz = self.cfg.pasta / "historico_voz.json"
+        self._audio_senha_confirmada: Optional[np.ndarray] = None
 
     # ---- persistência (arquivos só do dono, permissão 600)
     def _gravar_privado(self, caminho: Path, conteudo: str) -> None:
@@ -347,6 +349,53 @@ class AutenticadorVoz:
         c = np.load(self._p_emb).mean(axis=0)
         return c / (np.linalg.norm(c) + 1e-9)
 
+    def _registrar_amostra_voz(
+        self, audio: np.ndarray, origem: str, score: Optional[float] = None
+    ) -> bool:
+        """Acrescenta uma impressão de voz autorizada e metadados, sem guardar áudio bruto."""
+        if not self.existe_perfil() or duracao_fala_s(audio) < self.cfg.duracao_minima_s:
+            return False
+        nivel_db = nivel_fala_db(audio)
+        if nivel_db <= -45:
+            return False
+
+        embedding = self.embedder(extrair_fala(audio)).astype(np.float64)
+        antigas = np.load(self._p_emb)
+        todas = np.vstack([antigas, embedding.reshape(1, -1)])
+        np.save(self._p_emb, todas)
+        os.chmod(self._p_emb, 0o600)
+        perfil = self._perfil()
+        if perfil is not None:
+            perfil["limiar_alto"] = _limiar_por_amostras(todas, list(range(len(todas))))
+            self._gravar_privado(self._p_perfil, json.dumps(perfil))
+
+        historico = []
+        if self._p_historico_voz.exists():
+            try:
+                historico = json.loads(self._p_historico_voz.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                historico = []
+        historico.append({
+            "data": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "origem": origem,
+            "duracao_s": round(duracao_fala_s(audio), 2),
+            "nivel_db": round(nivel_db, 1),
+            "score": round(float(score), 4) if score is not None else None,
+        })
+        fd = os.open(self._p_historico_voz, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(historico, f, ensure_ascii=False, indent=2)
+        return True
+
+    def historico_amostras_voz(self) -> list[dict]:
+        """Retorna o resumo local das amostras autorizadas usadas no perfil."""
+        if not self._p_historico_voz.exists():
+            return []
+        try:
+            return json.loads(self._p_historico_voz.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+
     def _estado(self) -> dict:
         if self._p_estado.exists():
             return json.loads(self._p_estado.read_text(encoding="utf-8"))
@@ -356,7 +405,7 @@ class AutenticadorVoz:
         self._gravar_privado(self._p_estado, json.dumps(est))
 
     def resetar(self) -> None:
-        for p in (self._p_perfil, self._p_emb, self._p_estado):
+        for p in (self._p_perfil, self._p_emb, self._p_estado, self._p_historico_voz):
             p.unlink(missing_ok=True)
 
     # ---- cadastro (primeira vez)
@@ -548,6 +597,7 @@ class AutenticadorVoz:
         return AvaliacaoVoz("reconhecida", score, nivel)
 
     def autenticar(self, audio: np.ndarray, acao_critica: bool = False) -> ResultadoAuth:
+        self._audio_senha_confirmada = None
         perfil = self._perfil()
         if perfil is None:
             return ResultadoAuth(False, None, "sem_cadastro")
@@ -565,11 +615,23 @@ class AutenticadorVoz:
 
         aval = self.avaliar_voz(audio)
         if aval.situacao == "reconhecida" and not forcar_senha:
+            try:
+                self._registrar_amostra_voz(audio, "voz_reconhecida", aval.score)
+            except Exception:
+                pass  # Persistência de aprendizado não pode bloquear um comando autenticado.
             return ResultadoAuth(True, "voz", "voz_reconhecida", usuario, aval.score)
 
         motivo = "critica" if (aval.situacao == "reconhecida" and forcar_senha) else aval.situacao
         self.falar(MENSAGENS[motivo])
         if self._pedir_senha(perfil):
+            # A senha correta autoriza incorporar a fala rejeitada e a fala da senha.
+            # Guardamos apenas embeddings e métricas, nunca o áudio ou a transcrição.
+            try:
+                self._registrar_amostra_voz(audio, "senha_confirmada", aval.score)
+                if self._audio_senha_confirmada is not None:
+                    self._registrar_amostra_voz(self._audio_senha_confirmada, "senha_confirmada")
+            except Exception:
+                pass  # A senha correta continua válida mesmo se não for possível atualizar o perfil.
             if self.cfg.validade_senha_s > 0:
                 self._liberado_ate = self.relogio() + self.cfg.validade_senha_s
             return ResultadoAuth(True, "senha", f"senha_apos_{motivo}", usuario, aval.score)
@@ -580,8 +642,10 @@ class AutenticadorVoz:
         for tentativa in range(self.cfg.max_tentativas_senha):
             if tentativa > 0:
                 self.falar(MENSAGENS["repetir"])
-            digitos = senha_para_digitos(self.transcrever(self.ouvir(self.cfg.segundos_senha)))
+            audio_senha = self.ouvir(self.cfg.segundos_senha)
+            digitos = senha_para_digitos(self.transcrever(audio_senha))
             if digitos and hmac.compare_digest(_hash_senha(digitos, salt), perfil["hash"]):
+                self._audio_senha_confirmada = np.asarray(audio_senha, dtype=np.float32).copy()
                 self._salvar_estado({"bloqueado_ate": 0.0, "bloqueios": 0})
                 self.falar(MENSAGENS["ok"])
                 return True
@@ -647,8 +711,19 @@ if __name__ == "__main__":
     g.add_argument("--resetar", action="store_true", help="apaga o cadastro")
     g.add_argument("--cadastrar-de-arquivo", metavar="AUDIO", help="cadastra a voz a partir de uma gravação (ogg, mp3, wav...)")
     g.add_argument("--refinar", action="store_true", help="soma amostras ao vivo do microfone ao cadastro existente")
+    g.add_argument("--historico", action="store_true", help="mostra o resumo privado das amostras de voz aprendidas")
     ap.add_argument("--usuario", help="nome do usuário (com --cadastrar-de-arquivo)")
     args = ap.parse_args()
+
+    if args.historico:
+        auth = AutenticadorVoz(print, lambda _s: np.zeros(0, dtype=np.float32), lambda _a: "")
+        historico = auth.historico_amostras_voz()
+        print(f"Amostras de voz aprendidas: {len(historico)}")
+        for item in historico:
+            score = f" score={item['score']:.3f}" if item.get("score") is not None else ""
+            print(f"{item['data']} | {item['origem']} | {item['duracao_s']}s | "
+                  f"{item['nivel_db']} dB{score}")
+        raise SystemExit(0)
 
     if args.cadastrar_de_arquivo:
         # Não precisa de microfone nem de Whisper: só ffmpeg + o modelo de voz (SpeechBrain).

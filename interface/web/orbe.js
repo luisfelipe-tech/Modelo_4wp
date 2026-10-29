@@ -16,6 +16,7 @@ class OrbeJarvis {
     // Estado atual e alvo para interpolação suave (lerp)
     this.estado = 'espera';
     this.estadoAlvo = 'espera';
+    this.faseOrbitaEscuta = 0;
     
     // Níveis de áudio recebidos via telemetria (0.0 a 1.0)
     this.nivelMic = 0.0;
@@ -141,6 +142,7 @@ class OrbeJarvis {
   }
 
   definirEstado(novoEstado) {
+    this.estado = novoEstado;
     this.estadoAlvo = novoEstado;
 
     // Configura os alvos de interpolação baseados no estado
@@ -325,8 +327,10 @@ class OrbeJarvis {
 
     // Respiração orgânica irregular
     const respiracao = Math.sin(this.tempo * 1.2) * 0.04 + Math.sin(this.tempo * 0.45) * 0.02;
+    const falando = this.estado === 'falando' || this.estado === 'fala';
+    const pulsoFala = falando ? 0.035 * (0.5 + 0.5 * Math.sin(this.tempo * 9)) : 0;
     const audioReacao = (this.nivelMicSmooth * 0.4) + (this.nivelTTSSmooth * 0.5);
-    const raioEfetivo = this.raioBase * (this.params.escala + respiracao + audioReacao);
+    const raioEfetivo = this.raioBase * (this.params.escala + respiracao + audioReacao + pulsoFala);
 
     // 1. Desenhar Núcleo Luminoso Central com Glow
     this.desenharNucleo(centroX, centroY, raioEfetivo);
@@ -340,6 +344,10 @@ class OrbeJarvis {
 
     // 4. Desenhar Anéis Orbitais
     this.desenharAneis(centroX, centroY, raioEfetivo);
+
+    if (this.estado === 'ouvindo' || this.estado === 'escuta') {
+      this.desenharOrbitaEscuta(centroX, centroY, raioEfetivo);
+    }
 
     // 5. Se o cadeado de autenticação estiver ativo, desenhar anel de proteção
     if (this.params.cadeadoAtivo > 0.02) {
@@ -483,6 +491,45 @@ class OrbeJarvis {
       this.ctx.stroke();
     }
 
+    this.ctx.restore();
+  }
+
+  desenharOrbitaEscuta(cx, cy, raio) {
+    // Um ponto luminoso percorre uma elipse inclinada em 3D. A velocidade
+    // passa suavemente por zero e inverte o sentido, como um indicador vivo.
+    const velocidade = 0.045 * Math.tanh(Math.sin(this.tempo * 0.55) * 7);
+    this.faseOrbitaEscuta += velocidade;
+    const inclinacao = 0.72 + Math.sin(this.tempo * 0.31) * 0.2;
+    const rx = raio * 1.78;
+    const ry = raio * 0.68;
+    const rotacao = Math.sin(this.tempo * 0.13) * 0.48;
+
+    this.ctx.save();
+    this.ctx.translate(cx, cy);
+    this.ctx.rotate(rotacao);
+    this.ctx.beginPath();
+    this.ctx.ellipse(0, 0, rx, ry * inclinacao, 0, 0, Math.PI * 2);
+    this.ctx.strokeStyle = `hsla(${this.matiz}, 95%, ${this.params.corL + 12}%, 0.22)`;
+    this.ctx.lineWidth = 1.2;
+    this.ctx.stroke();
+
+    const fase = this.faseOrbitaEscuta;
+    const x = Math.cos(fase) * rx;
+    const y = Math.sin(fase) * ry * inclinacao;
+    const profundidade = Math.sin(fase);
+    const tamanho = 3.2 + (profundidade + 1) * 1.5;
+    const alpha = 0.55 + (profundidade + 1) * 0.2;
+    const halo = this.ctx.createRadialGradient(x, y, 0, x, y, tamanho * 3.2);
+    halo.addColorStop(0, `hsla(${this.matiz + 5}, 100%, 82%, ${alpha})`);
+    halo.addColorStop(1, `hsla(${this.matiz}, 100%, 58%, 0)`);
+    this.ctx.fillStyle = halo;
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, tamanho * 3.2, 0, Math.PI * 2);
+    this.ctx.fill();
+    this.ctx.fillStyle = `hsla(${this.matiz + 5}, 100%, 88%, ${alpha})`;
+    this.ctx.beginPath();
+    this.ctx.arc(x, y, tamanho, 0, Math.PI * 2);
+    this.ctx.fill();
     this.ctx.restore();
   }
 }

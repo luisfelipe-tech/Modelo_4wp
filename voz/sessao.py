@@ -639,44 +639,53 @@ class SessaoVoz:
         self._rodando = True
         print(f"[Jarvis] Escuta de voz ativa. Diga 'Jarvis' ou 'Está me ouvindo Jarvis' para ativar.")
 
-        chunk_segundos = 2.0
         while self._rodando:
-            if self.estado == "mudo":
-                time.sleep(0.5)
-                continue
+            try:
+                self._executar_ciclo_escuta()
+            except Exception as e:
+                print(f"[Jarvis] Falha no ciclo de voz ({type(e).__name__}: {e}); retomando a escuta.")
+                self._captura_microfone_ativa = False
+                self._tts_da_sessao_ativo = False
+                self._limpar_estado_tts_preso()
+                self._publicar_estado_captura()
+                time.sleep(0.25)
 
-            if self.em_modo_conversa:
-                # No modo conversa, ouve continuamente as falas (até a pessoa terminar a frase)
-                audio_fala = self._ouvir_ate_silencio(
-                    max_s=float("inf"), silencio_s=1.0, espera_inicio_s=3.0
-                )
-                if len(audio_fala) > 0:
-                    rms = float(np.sqrt(np.mean(audio_fala**2)))
-                    if rms > 0.004:
-                        self.processar_fala_usuario(audio_fala)
-                continue
+    def _executar_ciclo_escuta(self) -> None:
+        if self.estado == "mudo":
+            time.sleep(0.5)
+            return
 
-            # Modo normal (espera por wake word)
-            inicio_espera_tts = time.monotonic()
-            while self._rodando and getattr(self.sintetizador, "esta_tocando", False) is True:
-                if time.monotonic() - inicio_espera_tts >= TEMPO_MAXIMO_TTS_SESSAO_S:
-                    print("[Jarvis] Aviso: timeout aguardando TTS no loop; limpando estado e retomando captura.")
-                    self._limpar_estado_tts_preso()
-                    break
-                time.sleep(0.02)
-            audio = self._ouvir_segundos(chunk_segundos)
-            if not self._rodando:
+        if self.em_modo_conversa:
+            # No modo conversa, ouve continuamente até uma fala terminar.
+            audio_fala = self._ouvir_ate_silencio(
+                max_s=float("inf"), silencio_s=1.0, espera_inicio_s=3.0
+            )
+            if len(audio_fala) > 0:
+                rms = float(np.sqrt(np.mean(audio_fala**2)))
+                if rms > 0.004:
+                    self.processar_fala_usuario(audio_fala)
+            return
+
+        # Modo normal (espera por wake word), limitado para nunca travar a sessão.
+        inicio_espera_tts = time.monotonic()
+        while self._rodando and getattr(self.sintetizador, "esta_tocando", False) is True:
+            if time.monotonic() - inicio_espera_tts >= TEMPO_MAXIMO_TTS_SESSAO_S:
+                print("[Jarvis] Aviso: timeout aguardando TTS no loop; limpando estado e retomando captura.")
+                self._limpar_estado_tts_preso()
                 break
+            time.sleep(0.02)
+        audio = self._ouvir_segundos(2.0)
+        if not self._rodando or len(audio) == 0:
+            return
 
-            if len(audio) > 0:
-                rms = float(np.sqrt(np.mean(audio**2)))
-                if rms > 0.0035:
-                    barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
-                    if getattr(self.sintetizador, "esta_tocando", False) is True:
-                        self._interromper_fala_por_entrada("voz_detectada")
-                    detectado, comando = self.detector.detectar_no_audio(audio)
-                    if detectado:
-                        self.lidar_com_ativacao_wake_word(comando_imediato=comando, audio_ativacao=audio)
+        rms = float(np.sqrt(np.mean(audio**2)))
+        if rms > 0.0035:
+            barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
+            if getattr(self.sintetizador, "esta_tocando", False) is True:
+                self._interromper_fala_por_entrada("voz_detectada")
+            detectado, comando = self.detector.detectar_no_audio(audio)
+            if detectado:
+                self.lidar_com_ativacao_wake_word(comando_imediato=comando, audio_ativacao=audio)
 
     def _saudar_ao_iniciar(self) -> None:
         """Fala a saudação de boas-vindas ao iniciar o sistema (uma vez por sessão/dia)."""
@@ -713,3 +722,8 @@ class SessaoVoz:
 
     def parar(self) -> None:
         self._rodando = False
+        self._captura_microfone_ativa = False
+        try:
+            self.sintetizador.interromper(forcar=True)
+        except Exception:
+            pass

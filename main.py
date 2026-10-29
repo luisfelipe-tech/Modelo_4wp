@@ -52,13 +52,8 @@ def main():
     if args.gradio:
         print("[Jarvis] Iniciando interface Gradio...")
         from interfaces.chat_web import iniciar_servidor_web
-        if not args.sem_voz:
-            try:
-                from voz.sessao import SessaoVoz
-                sessao = SessaoVoz(cerebro=cerebro)
-                sessao.iniciar_em_background()
-            except Exception as e:
-                print(f"[Jarvis] Escuta não pôde ser iniciada em segundo plano: {e}")
+        # O Gradio já captura o microfone em responder_audio. Iniciar também a
+        # sessão contínua faz ambos processarem a mesma fala e duplica a resposta.
         iniciar_servidor_web(cerebro, porta=7860, bloquear=True)
         return
 

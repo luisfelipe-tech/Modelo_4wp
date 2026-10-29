@@ -57,3 +57,13 @@ def test_barramento_publica_medidas_de_latencia():
     bus.publicar("latencia", latencias)
 
     assert recebidos == [("latencia", latencias)]
+
+
+def test_barramento_publica_evento_de_interrupcao():
+    bus = BarramentoEventos()
+    recebidos = []
+    bus.inscrever(lambda tipo, dados: recebidos.append((tipo, dados)))
+
+    bus.publicar("interrompido", {"origem": "hud", "requisicao": True, "fala": True})
+
+    assert recebidos == [("interrompido", {"origem": "hud", "requisicao": True, "fala": True})]

@@ -4,6 +4,7 @@ modo conversa e autenticação integrada.
 """
 from pathlib import Path
 import sys
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -171,3 +172,88 @@ def test_fim_da_fala_e_marcado_apos_silencio_confirmado(monkeypatch):
 
     assert len(audio) > 0
     assert sessao._fim_fala_perf_counter is not None
+
+
+def test_interrupcao_de_tts_por_voz_publica_evento_e_retorna_a_escuta(monkeypatch):
+    bus = BarramentoEventos()
+    eventos = []
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    monkeypatch.setattr("voz.sessao.barramento", bus)
+    sintetizador = MagicMock()
+    sintetizador.interromper.return_value = True
+    sessao = SessaoVoz(sintetizador=sintetizador, autenticador=MagicMock())
+
+    assert sessao._interromper_fala_por_entrada("voz_detectada") is True
+
+    assert sessao.estado == "ouvindo"
+    assert ("interrompido", {"origem": "microfone", "motivo": "voz_detectada", "fala": True}) in eventos
+
+
+def test_voz_detectada_durante_tts_interrompe_no_fluxo_de_captura(monkeypatch):
+    bus = BarramentoEventos()
+    eventos = []
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    monkeypatch.setattr("voz.sessao.barramento", bus)
+    sintetizador = MagicMock()
+    sintetizador.esta_tocando = True
+    sintetizador.interromper.side_effect = lambda: setattr(sintetizador, "esta_tocando", False) or True
+    blocos = iter([
+        np.full(1600, 0.1, dtype=np.float32),
+        np.zeros(1600, dtype=np.float32),
+        np.zeros(1600, dtype=np.float32),
+    ])
+    fluxo = MagicMock()
+    fluxo.__enter__.return_value.read.side_effect = lambda _n: (next(blocos)[:, None], None)
+    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(InputStream=MagicMock(return_value=fluxo)))
+    sessao = SessaoVoz(sintetizador=sintetizador, autenticador=MagicMock())
+
+    sessao._ouvir_ate_silencio(max_s=1.0, silencio_s=0.2, espera_inicio_s=0.1, limiar=0.01)
+
+    sintetizador.interromper.assert_called_once()
+    assert sessao.estado == "ouvindo"
+    assert any(tipo == "interrompido" for tipo, _ in eventos)
+
+
+def test_resposta_cancelada_durante_o_cerebro_nao_e_falada():
+    class CerebroCancelavel:
+        def __init__(self):
+            self.atual = None
+
+        def iniciar_requisicao(self):
+            if self.atual is not None and not self.atual.is_set():
+                self.atual.set()
+                anterior_cancelada = True
+            else:
+                anterior_cancelada = False
+            self.atual = threading.Event()
+            return self.atual, anterior_cancelada
+
+        def finalizar_requisicao(self, token):
+            if self.atual is token:
+                self.atual = None
+
+        def obter_tratamento(self):
+            return "senhor"
+
+        def processar_texto(self, _texto, **kwargs):
+            kwargs["cancelamento"].set()  # outra entrada invalida esta chamada
+            return "resposta antiga"
+
+    cerebro = CerebroCancelavel()
+    sintetizador = MagicMock()
+    autenticador = MagicMock()
+    autenticador.existe_perfil.return_value = False
+    sessao = SessaoVoz(
+        cerebro=cerebro,
+        sintetizador=sintetizador,
+        autenticador=autenticador,
+        transcritor=TranscritorVoz(transcritor_custom=lambda _audio: "consulta"),
+        detector=MagicMock(),
+    )
+
+    resposta = sessao.processar_fala_usuario(
+        np.zeros(1600, dtype=np.float32), texto_previamente_transcrito="consulta"
+    )
+
+    assert resposta == ""
+    sintetizador.falar_dinamico.assert_not_called()

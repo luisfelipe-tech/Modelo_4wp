@@ -2,6 +2,8 @@
 tests/test_tts_stt.py - Testes de TTS, áudios instantâneos e STT.
 """
 from pathlib import Path
+import threading
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -52,6 +54,71 @@ def test_tocador_audio_bloqueante_aguarda_fim(tmp_path):
     mock_sd.play.assert_called_once()
     mock_sd.wait.assert_called_once()
     assert tocador.ultimo_inicio_reproducao is not None
+
+
+def test_tocador_interrompe_reproducao_ativa(tmp_path):
+    arquivo = tmp_path / "fala.wav"
+    arquivo.touch()
+    terminou = threading.Event()
+    play = MagicMock()
+
+    def parar_audio():
+        if play.called:
+            terminou.set()
+
+    mock_sf = SimpleNamespace(read=MagicMock(return_value=(np.zeros((10, 1), dtype=np.float32), 16000)))
+    mock_sd = SimpleNamespace(
+        stop=MagicMock(side_effect=parar_audio),
+        play=play,
+        wait=MagicMock(side_effect=terminou.wait),
+    )
+    tocador = TocadorAudio()
+
+    with patch.dict("sys.modules", {"soundfile": mock_sf, "sounddevice": mock_sd}):
+        tocador.tocar_arquivo(arquivo)
+        assert mock_sd.play.call_count == 1
+        assert tocador.esta_tocando is True
+        assert tocador.interromper() is True
+        assert not tocador.esta_tocando
+
+    assert mock_sd.stop.call_count == 2  # parada inicial do tocador e interrupção solicitada
+
+
+def test_sim_senhor_bloqueante_nao_e_interrompido_pelo_microfone(tmp_path, monkeypatch):
+    from voz.tts import SintetizadorVoz
+
+    (tmp_path / "sim_senhor_1.wav").touch()
+    monkeypatch.setattr("voz.tts.AUDIO_DIR", tmp_path)
+    terminou = threading.Event()
+    mock_sf = SimpleNamespace(read=MagicMock(return_value=(np.zeros((10, 1), dtype=np.float32), 16000)))
+    mock_sd = SimpleNamespace(
+        stop=MagicMock(),
+        play=MagicMock(),
+        wait=MagicMock(side_effect=terminou.wait),
+    )
+    sintetizador = SintetizadorVoz.__new__(SintetizadorVoz)
+    sintetizador.tocador = TocadorAudio()
+    sintetizador._lock_fala = threading.RLock()
+    sintetizador._geracao_fala = 0
+    sintetizador._fala_protegida = False
+
+    with patch.dict("sys.modules", {"soundfile": mock_sf, "sounddevice": mock_sd}):
+        worker = threading.Thread(
+            target=sintetizador.falar_sim_senhor_instantaneo,
+            kwargs={"bloqueante": True},
+        )
+        worker.start()
+        limite = time.perf_counter() + 1.0
+        while mock_sd.play.call_count == 0 and time.perf_counter() < limite:
+            time.sleep(0.005)
+        assert mock_sd.play.call_count == 1
+        assert sintetizador.interromper() is False
+        assert mock_sd.stop.call_count == 1  # somente a parada inicial do tocador
+        terminou.set()
+        worker.join(timeout=1.0)
+
+    assert not worker.is_alive()
+    mock_sd.wait.assert_called_once()
 
 
 def test_stt_transcrever_com_funcao_mock():

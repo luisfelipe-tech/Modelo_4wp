@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.agente import AgenteExecucao, normalizar
@@ -55,6 +56,28 @@ class JarvisCerebro:
         # Estado da sessão em memória
         self.acao_pendente: Optional[Dict[str, Any]] = None
         self.historico_dialogo: List[Dict[str, str]] = []
+        self._lock_requisicao = threading.Lock()
+        self._requisicao_atual: Optional[threading.Event] = None
+
+    def iniciar_requisicao(self) -> Tuple[threading.Event, bool]:
+        """Inicia uma operação e invalida a requisição anterior, se ainda ativa."""
+        with self._lock_requisicao:
+            anterior = self._requisicao_atual
+            anterior_ativa = bool(anterior and not anterior.is_set())
+            if anterior_ativa:
+                anterior.set()
+            token = threading.Event()
+            self._requisicao_atual = token
+            return token, anterior_ativa
+
+    def finalizar_requisicao(self, token: threading.Event) -> None:
+        with self._lock_requisicao:
+            if self._requisicao_atual is token:
+                self._requisicao_atual = None
+
+    @staticmethod
+    def requisicao_cancelada(token: Optional[threading.Event]) -> bool:
+        return bool(token and token.is_set())
 
     def processar_audio(self, audio: Any, sr: int = 16000, usuario: str = "Felipe") -> Tuple[str, str]:
         """
@@ -91,11 +114,19 @@ class JarvisCerebro:
         p = self.config_mgr.obter_personalidade()
         return p.get("tratamento", "senhor")
 
-    def processar_texto(self, texto: str, canal: str = "texto", usuario: str = "Felipe") -> str:
+    def processar_texto(
+        self,
+        texto: str,
+        canal: str = "texto",
+        usuario: str = "Felipe",
+        cancelamento: Optional[threading.Event] = None,
+    ) -> str:
         """
         Processa entrada de texto (do chat web ou STT após verificação).
         No chat local, o usuário já é autenticado pela sessão do sistema operacional.
         """
+        if self.requisicao_cancelada(cancelamento):
+            return ""
         texto_limpo = texto.strip()
         if not texto_limpo:
             return ""
@@ -114,16 +145,22 @@ class JarvisCerebro:
 
         # 1.1 Grafo de Conhecimento
         res_grafo = self._processar_grafo(texto_norm)
+        if self.requisicao_cancelada(cancelamento):
+            return ""
         if res_grafo is not None:
             return res_grafo
 
         # 1.2 Memória Persistente (Salvar, Esquecer, Consultar)
         res_memoria = self._processar_memoria(texto_limpo, usuario)
+        if self.requisicao_cancelada(cancelamento):
+            return ""
         if res_memoria is not None:
             return res_memoria
 
         # 1.3 Imagens e Pesquisa Web
         res_imagens = self._processar_imagens_e_pesquisa(texto_limpo, usuario)
+        if self.requisicao_cancelada(cancelamento):
+            return ""
         if res_imagens is not None:
             return res_imagens
 
@@ -136,10 +173,13 @@ class JarvisCerebro:
 
         m_aprender = re.search(r"\b(?:aprende|aprenda)\s+a\s+(.+)$", texto_norm)
         if m_aprender:
-            return self.gerador_ferramentas.propor_ferramenta(m_aprender.group(1).strip(), usuario=usuario)
+            resposta = self.gerador_ferramentas.propor_ferramenta(m_aprender.group(1).strip(), usuario=usuario)
+            return "" if self.requisicao_cancelada(cancelamento) else resposta
 
         # 2. Personalização por voz: Regras, Macros e Tratamento
         res_personalizacao = self.personalizacao.processar_personalizacao(texto_limpo, usuario=usuario)
+        if self.requisicao_cancelada(cancelamento):
+            return ""
         if res_personalizacao is not None:
             return res_personalizacao
 
@@ -148,7 +188,11 @@ class JarvisCerebro:
         if passos_macro:
             respostas_macro = []
             for passo in passos_macro:
-                resp_p = self.processar_texto(passo, canal=canal, usuario=usuario)
+                resp_p = self.processar_texto(
+                    passo, canal=canal, usuario=usuario, cancelamento=cancelamento
+                )
+                if self.requisicao_cancelada(cancelamento):
+                    return ""
                 respostas_macro.append(resp_p)
             return f"Macro executada com sucesso, {t}:\n" + "\n".join(respostas_macro)
 
@@ -161,6 +205,8 @@ class JarvisCerebro:
             return "Para configurar chaves de API com segurança, execute no terminal: python -m jarvis.configurar_chaves"
 
         res_fixo = self.executor_fixos.processar(texto_limpo, usuario=usuario)
+        if self.requisicao_cancelada(cancelamento):
+            return ""
         if res_fixo.reconhecido:
             if res_fixo.exige_confirmacao:
                 self.acao_pendente = {
@@ -170,6 +216,8 @@ class JarvisCerebro:
                 }
                 # Notifica o HUD: ação crítica aguarda confirmação (e senha, se necessário)
                 estado_espera = "aguardando_senha" if res_fixo.exige_senha else "aguardando_decisao"
+                if self.requisicao_cancelada(cancelamento):
+                    return ""
                 barramento.publicar("estado", estado_espera)
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": res_fixo.resposta, "canal": canal})
                 return res_fixo.resposta
@@ -178,11 +226,11 @@ class JarvisCerebro:
         # 3. Se roteador LLM ou agente de execução estiver disponível
         if self.agente_execucao is not None:
             resposta = self.agente_execucao.executar(texto_limpo, usuario=usuario)
-            return resposta
+            return "" if self.requisicao_cancelada(cancelamento) else resposta
 
         if self.roteador_llm is not None:
             resposta = self.roteador_llm.responder(texto_limpo)
-            return resposta
+            return "" if self.requisicao_cancelada(cancelamento) else resposta
 
         # Fallback educado inicial enquanto LLM não está conectado
         return f"Comando compreendido, {t}. No momento, o roteador de modelos está em inicialização."

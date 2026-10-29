@@ -123,6 +123,34 @@ class SessaoVoz:
         }
         barramento.publicar("estado", mapeamento.get(novo_estado, novo_estado))
 
+    def _interromper_fala_por_entrada(self, motivo: str) -> bool:
+        """Para TTS ativo em resposta à fala detectada pelo microfone."""
+        if getattr(self.sintetizador, "interromper", None) is None:
+            return False
+        interrompida = self.sintetizador.interromper() is True
+        if interrompida:
+            barramento.publicar("interrompido", {"origem": "microfone", "motivo": motivo, "fala": True})
+            barramento.publicar("nivel_voz_jarvis", 0.0)
+            self.definir_estado("ouvindo")
+        return interrompida
+
+    def _iniciar_requisicao_voz(self) -> Optional[threading.Event]:
+        iniciar = getattr(type(self.cerebro), "iniciar_requisicao", None)
+        if not callable(iniciar):
+            return None
+        token, anterior_cancelada = self.cerebro.iniciar_requisicao()
+        fala_interrompida = self.sintetizador.interromper() is True
+        if anterior_cancelada or fala_interrompida:
+            barramento.publicar("interrompido", {
+                "origem": "microfone",
+                "requisicao": anterior_cancelada,
+                "fala": fala_interrompida,
+            })
+            if fala_interrompida:
+                barramento.publicar("nivel_voz_jarvis", 0.0)
+            self.definir_estado("ouvindo")
+        return token
+
     def verificar_abertura_sessao(self) -> bool:
         """
         Verifica se deve fazer a saudação de abertura do dia/longo período (> 3 horas).
@@ -192,6 +220,9 @@ class SessaoVoz:
                     rms = float(np.sqrt(np.mean(b ** 2)))
                     barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
 
+                    if rms > limiar and getattr(self.sintetizador, "esta_tocando", False) is True:
+                        self._interromper_fala_por_entrada("voz_detectada")
+
                     if not falou:
                         pre_roll.append(b)
                         if rms > limiar:
@@ -250,6 +281,19 @@ class SessaoVoz:
     def processar_fala_usuario(
         self, audio: np.ndarray, texto_previamente_transcrito: Optional[str] = None
     ) -> str:
+        token = self._iniciar_requisicao_voz()
+        try:
+            return self._processar_fala_usuario(audio, texto_previamente_transcrito, token)
+        finally:
+            if token is not None:
+                self.cerebro.finalizar_requisicao(token)
+
+    def _processar_fala_usuario(
+        self,
+        audio: np.ndarray,
+        texto_previamente_transcrito: Optional[str],
+        token_requisicao: Optional[threading.Event],
+    ) -> str:
         """
         Processamento central de uma fala capturada:
         1. Transcreve (se necessário).
@@ -280,6 +324,9 @@ class SessaoVoz:
                 )
         else:
             texto = texto_previamente_transcrito
+
+        if token_requisicao is not None and token_requisicao.is_set():
+            return ""
 
         if not texto or not texto.strip():
             if latencias:
@@ -357,12 +404,25 @@ class SessaoVoz:
                 return "Acesso não autorizado."
             usuario_ativo = res_auth.usuario or "Felipe"
 
+        if token_requisicao is not None and token_requisicao.is_set():
+            return ""
+
         # Executa no cérebro
         self.definir_estado("pensando")
         inicio_cerebro = time.perf_counter()
-        resposta = self.cerebro.processar_texto(
-            texto, canal="voz", usuario=usuario_ativo
-        )
+        if token_requisicao is None:
+            resposta = self.cerebro.processar_texto(
+                texto, canal="voz", usuario=usuario_ativo
+            )
+        else:
+            resposta = self.cerebro.processar_texto(
+                texto,
+                canal="voz",
+                usuario=usuario_ativo,
+                cancelamento=token_requisicao,
+            )
+        if token_requisicao is not None and token_requisicao.is_set():
+            return ""
         resposta_pronta = time.perf_counter()
         latencias["cerebro_ms"] = round((resposta_pronta - inicio_cerebro) * 1000.0, 2)
         if transcricao_pronta is not None:
@@ -370,7 +430,9 @@ class SessaoVoz:
                 (resposta_pronta - transcricao_pronta) * 1000.0, 2
             )
         self.definir_estado("falando")
-        self.sintetizador.falar_dinamico(resposta, bloqueante=False)
+        self.sintetizador.falar_dinamico(
+            resposta, bloqueante=False, cancelamento=token_requisicao
+        )
         inicio_tts = getattr(getattr(self.sintetizador, "tocador", None), "ultimo_inicio_reproducao", None)
         if isinstance(inicio_tts, (int, float)):
             latencias["resposta_ate_inicio_tts_ms"] = round(
@@ -409,6 +471,7 @@ class SessaoVoz:
             pass
 
         self.detector.pausar()
+        self._interromper_fala_por_entrada("wake_word")
         periodo = self.obter_periodo_do_dia()
 
         if self.verificar_abertura_sessao():
@@ -476,6 +539,8 @@ class SessaoVoz:
                 rms = float(np.sqrt(np.mean(audio**2)))
                 if rms > 0.0035:
                     barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
+                    if getattr(self.sintetizador, "esta_tocando", False) is True:
+                        self._interromper_fala_por_entrada("voz_detectada")
                     detectado, comando = self.detector.detectar_no_audio(audio)
                     if detectado:
                         self.lidar_com_ativacao_wake_word(comando_imediato=comando, audio_ativacao=audio)

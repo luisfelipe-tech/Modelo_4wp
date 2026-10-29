@@ -16,7 +16,7 @@ import threading
 import time
 import wave
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from core.config_loader import ConfigManager
 
@@ -91,30 +91,70 @@ class TocadorAudio:
         self._processo_atual: Optional[subprocess.Popen] = None
         self._cache_audio: Dict[Path, tuple[int, int, Any, int]] = {}
         self.ultimo_inicio_reproducao: Optional[float] = None
+        self._reproducao_ativa = threading.Event()
+        self._geracao_reproducao = 0
+        self._interrupcao_protegida = False
+        self._lock_reproducao = threading.RLock()
 
-    def interromper(self) -> None:
+    @property
+    def esta_tocando(self) -> bool:
+        """Indica reprodução ativa pelo sounddevice ou por um processo externo."""
+        processo_ativo = bool(self._processo_atual and self._processo_atual.poll() is None)
+        return self._reproducao_ativa.is_set() or processo_ativo
+
+    def interromper(self, forcar: bool = False) -> bool:
         """Interrompe a fala ou áudio atual se estiver tocando."""
-        # Para o sounddevice se estiver tocando
-        try:
-            import sounddevice as sd
-            sd.stop()
-        except Exception:
-            pass
-        if self._processo_atual and self._processo_atual.poll() is None:
+        with self._lock_reproducao:
+            if self._interrupcao_protegida and not forcar:
+                return False
+            estava_tocando = self.esta_tocando
+            self._geracao_reproducao += 1
             try:
-                self._processo_atual.terminate()
-                self._processo_atual.wait(timeout=0.3)
+                import sounddevice as sd
+                sd.stop()
             except Exception:
                 pass
-            self._processo_atual = None
+            if self._processo_atual and self._processo_atual.poll() is None:
+                try:
+                    self._processo_atual.terminate()
+                    self._processo_atual.wait(timeout=0.3)
+                except Exception:
+                    pass
+                self._processo_atual = None
+            self._reproducao_ativa.clear()
+            self._interrupcao_protegida = False
+            return estava_tocando
 
-    def tocar_arquivo(self, caminho: Path, bloqueante: bool = False) -> None:
+    def _aguardar_reproducao(self, sd: Any, geracao: int) -> None:
+        try:
+            sd.wait()
+        except Exception:
+            pass
+        finally:
+            with self._lock_reproducao:
+                if geracao == self._geracao_reproducao:
+                    self._reproducao_ativa.clear()
+
+    def tocar_arquivo(
+        self,
+        caminho: Path,
+        bloqueante: bool = False,
+        proteger_interrupcao: bool = False,
+        cancelamento: Optional[threading.Event] = None,
+        validar_geracao: Optional[Callable[[], bool]] = None,
+    ) -> None:
         """Toca um arquivo .wav via sounddevice (primário) ou paplay/aplay (fallback)."""
         self.ultimo_inicio_reproducao = None
         if not caminho.exists():
             return
 
         self.interromper()
+        if self._interrupcao_protegida and not proteger_interrupcao:
+            return
+        if cancelamento is not None and cancelamento.is_set():
+            return
+        if validar_geracao is not None and not validar_geracao():
+            return
 
         # Primário: sounddevice + soundfile (evita conflito de sink do PulseAudio)
         try:
@@ -132,10 +172,31 @@ class TocadorAudio:
                 if data.ndim == 1:
                     data = data.reshape(-1, 1)
                 self._cache_audio[caminho_cache] = (*assinatura, data, sr)
-            sd.play(data, sr)
-            self.ultimo_inicio_reproducao = time.perf_counter()
+            with self._lock_reproducao:
+                if self._interrupcao_protegida and not proteger_interrupcao:
+                    return
+                if cancelamento is not None and cancelamento.is_set():
+                    return
+                if validar_geracao is not None and not validar_geracao():
+                    return
+                sd.play(data, sr)
+                self.ultimo_inicio_reproducao = time.perf_counter()
+                geracao = self._geracao_reproducao
+                self._reproducao_ativa.set()
+                self._interrupcao_protegida = proteger_interrupcao
             if bloqueante:
-                sd.wait()
+                try:
+                    sd.wait()
+                finally:
+                    if geracao == self._geracao_reproducao:
+                        self._reproducao_ativa.clear()
+                        self._interrupcao_protegida = False
+            else:
+                threading.Thread(
+                    target=self._aguardar_reproducao,
+                    args=(sd, geracao),
+                    daemon=True,
+                ).start()
             return
         except Exception:
             pass
@@ -153,12 +214,24 @@ class TocadorAudio:
             return
 
         try:
-            p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            self._processo_atual = p
-            self.ultimo_inicio_reproducao = time.perf_counter()
+            with self._lock_reproducao:
+                if self._interrupcao_protegida and not proteger_interrupcao:
+                    return
+                if cancelamento is not None and cancelamento.is_set():
+                    return
+                if validar_geracao is not None and not validar_geracao():
+                    return
+                p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self._processo_atual = p
+                self.ultimo_inicio_reproducao = time.perf_counter()
+                self._interrupcao_protegida = proteger_interrupcao
             if bloqueante:
-                p.wait()
-                self._processo_atual = None
+                try:
+                    p.wait()
+                finally:
+                    if self._processo_atual is p:
+                        self._processo_atual = None
+                        self._interrupcao_protegida = False
         except Exception:
             pass
 
@@ -259,13 +332,41 @@ class SintetizadorVoz:
         self.motor = MotorPiper(self.config_mgr)
         self.gerador_pre = GeradorAudioPredefinido(motor=self.motor)
         self.gerador_pre.gerar_todos()
+        self._lock_fala = threading.RLock()
+        self._geracao_fala = 0
+        self._fala_protegida = False
+        self._falas_em_andamento: set[int] = set()
+
+    def _nova_geracao_fala(self) -> int:
+        with self._lock_fala:
+            self._geracao_fala += 1
+            self._falas_em_andamento.add(self._geracao_fala)
+            return self._geracao_fala
+
+    def _finalizar_geracao_fala(self, geracao: int) -> None:
+        with self._lock_fala:
+            self._falas_em_andamento.discard(geracao)
+
+    def _geracao_valida(self, geracao: int, cancelamento: Optional[threading.Event]) -> bool:
+        with self._lock_fala:
+            return geracao == self._geracao_fala and not (cancelamento and cancelamento.is_set())
 
     def falar_sim_senhor_instantaneo(self, bloqueante: bool = False) -> None:
         """Inicia 'Sim, senhor' imediatamente; aguarda o fim se solicitado."""
         arquivos = list(AUDIO_DIR.glob("sim_senhor_*.wav"))
         if arquivos:
             escolhido = random.choice(arquivos)
-            self.tocador.tocar_arquivo(escolhido, bloqueante=bloqueante)
+            with self._lock_fala:
+                self._fala_protegida = bloqueante
+            try:
+                self.tocador.tocar_arquivo(
+                    escolhido,
+                    bloqueante=bloqueante,
+                    proteger_interrupcao=bloqueante,
+                )
+            finally:
+                with self._lock_fala:
+                    self._fala_protegida = False
 
     def falar_saudacao_periodo(self, periodo: str) -> None:
         """Toca a saudação pré-gravada do período (manha, tarde, noite) ou geral."""
@@ -300,7 +401,13 @@ class SintetizadorVoz:
         t = re.sub(r"([.!?:])\s*\.", r"\1", t)
         return re.sub(r"\s+", " ", t).strip()
 
-    def _falar_com_piper(self, texto: str, bloqueante: bool) -> bool:
+    def _falar_com_piper(
+        self,
+        texto: str,
+        bloqueante: bool,
+        geracao: int,
+        cancelamento: Optional[threading.Event],
+    ) -> bool:
         """Fala com a voz do Piper. Retorna False se o Piper não puder ser usado."""
         if not self.motor.disponivel():
             return False
@@ -308,10 +415,22 @@ class SintetizadorVoz:
         self.tocador.interromper()
         if not self.motor.sintetizar(texto, destino):
             return False
-        self.tocador.tocar_arquivo(destino, bloqueante=bloqueante)
+        if not self._geracao_valida(geracao, cancelamento):
+            return True
+        self.tocador.tocar_arquivo(
+            destino,
+            bloqueante=bloqueante,
+            cancelamento=cancelamento,
+            validar_geracao=lambda: self._geracao_valida(geracao, cancelamento),
+        )
         return True
 
-    def falar_dinamico(self, texto: str, bloqueante: bool = True) -> None:
+    def falar_dinamico(
+        self,
+        texto: str,
+        bloqueante: bool = True,
+        cancelamento: Optional[threading.Event] = None,
+    ) -> None:
         """
         Sintetiza e fala o texto (Piper -> espeak-ng -> som pré-gravado).
         Limita a `fala_max_frases` frases (padrão 3) para respostas curtas.
@@ -319,6 +438,10 @@ class SintetizadorVoz:
         if not texto or not texto.strip():
             return
 
+        geracao = self._nova_geracao_fala()
+        if cancelamento and cancelamento.is_set():
+            self._finalizar_geracao_fala(geracao)
+            return
         self.tocador.ultimo_inicio_reproducao = None
 
         texto_limpo = self.limpar_para_fala(texto)
@@ -326,6 +449,7 @@ class SintetizadorVoz:
         frases = re.split(r"(?<=[.!?])\s+", texto_limpo)
         texto_curto = " ".join(frases[:max_frases]).strip()
         if not texto_curto:
+            self._finalizar_geracao_fala(geracao)
             return
 
         from core.eventos import barramento
@@ -335,25 +459,54 @@ class SintetizadorVoz:
         barramento.publicar("nivel_voz_jarvis", amplitude)
 
         try:
-            if self._falar_com_piper(texto_curto, bloqueante):
+            if not self._geracao_valida(geracao, cancelamento):
+                return
+            if self._falar_com_piper(texto_curto, bloqueante, geracao, cancelamento):
                 pass
             elif shutil.which("espeak-ng"):
                 cmd = ["espeak-ng", "-v", "pt-br", "-s", "155", texto_curto]
+                if not self._geracao_valida(geracao, cancelamento):
+                    return
                 self.tocador.interromper()
-                processo = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                self.tocador._processo_atual = processo
-                self.tocador.ultimo_inicio_reproducao = time.perf_counter()
+                with self.tocador._lock_reproducao:
+                    if self.tocador._interrupcao_protegida:
+                        return
+                    if not self._geracao_valida(geracao, cancelamento):
+                        return
+                    processo = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self.tocador._processo_atual = processo
+                    self.tocador.ultimo_inicio_reproducao = time.perf_counter()
                 if bloqueante:
                     processo.wait()
-                    self.tocador._processo_atual = None
+                    if self.tocador._processo_atual is processo:
+                        self.tocador._processo_atual = None
             else:
                 # Fallback sonoro
                 p = AUDIO_DIR / "sim_senhor_1.wav"
-                if p.exists():
-                    self.tocador.tocar_arquivo(p, bloqueante=bloqueante)
+                if p.exists() and self._geracao_valida(geracao, cancelamento):
+                    self.tocador.tocar_arquivo(
+                        p,
+                        bloqueante=bloqueante,
+                        cancelamento=cancelamento,
+                        validar_geracao=lambda: self._geracao_valida(geracao, cancelamento),
+                    )
         finally:
-            barramento.publicar("nivel_voz_jarvis", 0.0)
-            barramento.publicar("estado", "espera")
+            atual = self._geracao_valida(geracao, cancelamento)
+            self._finalizar_geracao_fala(geracao)
+            if atual:
+                barramento.publicar("nivel_voz_jarvis", 0.0)
+                barramento.publicar("estado", "espera")
 
-    def interromper(self) -> None:
-        self.tocador.interromper()
+    @property
+    def esta_tocando(self) -> bool:
+        with self._lock_fala:
+            fala_em_andamento = bool(self._falas_em_andamento)
+        return self.tocador.esta_tocando or fala_em_andamento
+
+    def interromper(self, forcar: bool = False) -> bool:
+        with self._lock_fala:
+            if self._fala_protegida and not forcar:
+                return False
+            fala_em_andamento = bool(self._falas_em_andamento)
+            self._geracao_fala += 1
+        return self.tocador.interromper(forcar=forcar) or fala_em_andamento

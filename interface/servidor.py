@@ -5,6 +5,7 @@ Escuta estritamente em 127.0.0.1 com autenticação por token de sessão efêmer
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import secrets
 import threading
@@ -40,6 +41,8 @@ class ServidorHUD:
         self._loop_eventos: Optional[asyncio.AbstractEventLoop] = None
         self._pausar_metricas: bool = False  # Pausa coleta quando janela está oculta
         self._tarefas: Set["asyncio.Task[Any]"] = set()
+        self._lock_requisicao_fallback = threading.Lock()
+        self._requisicao_fallback: Optional[threading.Event] = None
 
         self.app = FastAPI(title="J.A.R.V.I.S. HUD Interface", docs_url=None, redoc_url=None)
         self._configurar_rotas()
@@ -291,19 +294,80 @@ class ServidorHUD:
         if WEB_DIR.exists():
             self.app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
-    def _falar_resposta(self, texto: str) -> None:
+    def _falar_resposta(self, texto: str, cancelamento: Optional[threading.Event] = None) -> None:
         """Fala a resposta do chat do HUD em segundo plano, sem travar a interface."""
         sintetizador = getattr(self.cerebro, "sintetizador", None)
         if sintetizador is None or not texto:
             return
+
+        def falar_se_ativa() -> None:
+            if cancelamento is not None and cancelamento.is_set():
+                return
+            sintetizador.falar_dinamico(
+                texto, bloqueante=True, cancelamento=cancelamento
+            )
+
         threading.Thread(
-            target=sintetizador.falar_dinamico, args=(texto,), kwargs={"bloqueante": True}, daemon=True
+            target=falar_se_ativa, daemon=True
         ).start()
 
-    async def _processar_no_cerebro(self, texto: str, canal: str) -> str:
+    def _iniciar_requisicao(self, origem: str) -> tuple[threading.Event, bool]:
+        iniciar = getattr(type(self.cerebro), "iniciar_requisicao", None)
+        if callable(iniciar):
+            token, anterior_cancelada = self.cerebro.iniciar_requisicao()
+        else:
+            with self._lock_requisicao_fallback:
+                anterior = self._requisicao_fallback
+                anterior_cancelada = bool(anterior and not anterior.is_set())
+                if anterior_cancelada:
+                    anterior.set()
+                token = threading.Event()
+                self._requisicao_fallback = token
+
+        sintetizador = getattr(self.cerebro, "sintetizador", None)
+        interromper = getattr(sintetizador, "interromper", None)
+        fala_interrompida = bool(interromper and interromper(forcar=True) is True)
+        if anterior_cancelada or fala_interrompida:
+            barramento.publicar("interrompido", {
+                "origem": origem,
+                "requisicao": anterior_cancelada,
+                "fala": fala_interrompida,
+            })
+            if fala_interrompida:
+                barramento.publicar("nivel_voz_jarvis", 0.0)
+            barramento.publicar("estado", "ouvindo")
+        return token, callable(iniciar)
+
+    def _finalizar_requisicao(self, token: threading.Event, central: bool) -> None:
+        if central:
+            self.cerebro.finalizar_requisicao(token)
+        else:
+            with self._lock_requisicao_fallback:
+                if self._requisicao_fallback is token:
+                    self._requisicao_fallback = None
+
+    async def _processar_no_cerebro(
+        self,
+        texto: str,
+        canal: str,
+        cancelamento: Optional[threading.Event] = None,
+    ) -> str:
         """Roda o cérebro (síncrono, pode demorar com LLM/internet) numa thread, sem travar o HUD."""
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(None, lambda: self.cerebro.processar_texto(texto, canal=canal))
+
+        def processar() -> str:
+            if cancelamento is not None and cancelamento.is_set():
+                return ""
+            metodo = self.cerebro.processar_texto
+            try:
+                parametros = inspect.signature(metodo).parameters
+            except (TypeError, ValueError):
+                parametros = {}
+            if "cancelamento" in parametros:
+                return metodo(texto, canal=canal, cancelamento=cancelamento)
+            return metodo(texto, canal=canal)
+
+        return await loop.run_in_executor(None, processar)
 
     async def _tratar_mensagem_cliente_seguro(self, msg: Dict[str, Any], websocket: WebSocket) -> None:
         try:
@@ -318,6 +382,28 @@ class ServidorHUD:
             barramento.publicar("estado", "espera")
 
     async def _tratar_mensagem_cliente(self, msg: Dict[str, Any], websocket: WebSocket) -> None:
+        tipo = msg.get("tipo")
+        if tipo not in {"texto", "opcao_clicada", "cancelar"}:
+            await self._tratar_mensagem_cliente_com_token(msg, websocket, None)
+            return
+        if tipo == "texto" and not str(msg.get("dados") or "").strip():
+            return
+
+        token, central = self._iniciar_requisicao("hud")
+        try:
+            await self._tratar_mensagem_cliente_com_token(msg, websocket, token)
+        except Exception:
+            if not token.is_set():
+                raise
+        finally:
+            self._finalizar_requisicao(token, central)
+
+    async def _tratar_mensagem_cliente_com_token(
+        self,
+        msg: Dict[str, Any],
+        websocket: WebSocket,
+        cancelamento: Optional[threading.Event],
+    ) -> None:
         """Processa requisições que chegam da interface pelo WebSocket."""
         tipo = msg.get("tipo")
         dados = msg.get("dados")
@@ -329,36 +415,48 @@ class ServidorHUD:
                 return
 
             # Publica evento de mensagem do usuário
+            if cancelamento is not None and cancelamento.is_set():
+                return
             barramento.publicar("mensagem", {"origem": "usuario", "texto": texto_usuario, "canal": "hud"})
 
             # Executa no cérebro
             resposta = ""
             if self.cerebro:
-                resposta = await self._processar_no_cerebro(texto_usuario, "hud_chat")
+                resposta = await self._processar_no_cerebro(texto_usuario, "hud_chat", cancelamento)
             elif self.despachante_mensagem:
                 resposta = self.despachante_mensagem(texto_usuario)
             else:
                 resposta = "Comando recebido pela interface HUD, senhor."
 
+            if cancelamento is not None and cancelamento.is_set():
+                return
             barramento.publicar("mensagem", {"origem": "jarvis", "texto": resposta, "canal": "hud"})
-            self._falar_resposta(resposta)
+            self._falar_resposta(resposta, cancelamento)
 
         elif tipo == "opcao_clicada":
             # Usuário clicou em uma opção no painel do modo consultivo
             escolha = str(dados or "").strip()
+            if cancelamento is not None and cancelamento.is_set():
+                return
             barramento.publicar("mensagem", {"origem": "usuario", "texto": f"Opção selecionada: {escolha}", "canal": "hud"})
             if self.cerebro:
-                resp = await self._processar_no_cerebro(escolha, "hud_click")
+                resp = await self._processar_no_cerebro(escolha, "hud_click", cancelamento)
+                if cancelamento is not None and cancelamento.is_set():
+                    return
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": resp, "canal": "hud"})
-                self._falar_resposta(resp)
+                self._falar_resposta(resp, cancelamento)
 
         elif tipo == "cancelar":
             # Botão 'cancelar tudo'
+            if cancelamento is not None and cancelamento.is_set():
+                return
             barramento.publicar("mensagem", {"origem": "usuario", "texto": "Cancelar tudo", "canal": "hud"})
             if self.cerebro:
-                resp = await self._processar_no_cerebro("cancela tudo", "hud_click")
+                resp = await self._processar_no_cerebro("cancela tudo", "hud_click", cancelamento)
+                if cancelamento is not None and cancelamento.is_set():
+                    return
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": resp, "canal": "hud"})
-                self._falar_resposta(resp)
+                self._falar_resposta(resp, cancelamento)
 
         elif tipo == "comando_janela":
             # Comando de controle da janela (minimizar, alternar modo, fechar)

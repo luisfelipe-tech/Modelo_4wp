@@ -14,3 +14,11 @@
 
 ## Validação (terminal normal)
 - Suíte completa: 147 aprovados, 0 falhas, 3 rodadas seguidas.
+
+## Fase 1 — Interrupção da fala e cancelamento
+- TTS pode ser interrompido por voz detectada durante reprodução ou por nova entrada do HUD.
+- O tocador para `sounddevice` e encerra o processo externo ativo; a síntese Piper em biblioteca invalida a geração antes de reproduzir.
+- O áudio bloqueante “Sim, senhor” fica protegido contra interrupção pelo microfone.
+- Requisições compartilham token de cancelamento; respostas invalidadas não seguem para TTS nem para o chat.
+- O barramento publica eventos `interrompido` com origem e etapas canceladas.
+- Testes focados: 24 aprovados, 0 falhas; suíte completa e testes de bloqueio conhecidos não executados.

@@ -2,6 +2,7 @@
 tests/test_tts_stt.py - Testes de TTS, áudios instantâneos e STT.
 """
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -28,10 +29,27 @@ def test_tocador_audio_interromper():
     mock_p = MagicMock()
     mock_p.poll.return_value = None
     tocador._processo_atual = mock_p
+    mock_sd = SimpleNamespace(stop=MagicMock())
 
-    tocador.interromper()
+    with patch.dict("sys.modules", {"sounddevice": mock_sd}):
+        tocador.interromper()
+
+    mock_sd.stop.assert_called_once()
     mock_p.terminate.assert_called_once()
     assert tocador._processo_atual is None
+
+
+def test_tocador_audio_bloqueante_aguarda_fim(tmp_path):
+    arquivo = tmp_path / "resposta.wav"
+    arquivo.touch()
+    mock_sf = SimpleNamespace(read=MagicMock(return_value=(np.zeros((10, 1), dtype=np.float32), 16000)))
+    mock_sd = SimpleNamespace(stop=MagicMock(), play=MagicMock(), wait=MagicMock())
+
+    with patch.dict("sys.modules", {"soundfile": mock_sf, "sounddevice": mock_sd}):
+        TocadorAudio().tocar_arquivo(arquivo, bloqueante=True)
+
+    mock_sd.play.assert_called_once()
+    mock_sd.wait.assert_called_once()
 
 
 def test_stt_transcrever_com_funcao_mock():

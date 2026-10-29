@@ -374,7 +374,8 @@ class SessaoVoz:
             self.em_modo_conversa = True
             self.definir_estado("em conversa")
         else:
-            self.sintetizador.falar_sim_senhor_instantaneo()
+            # Aguarda a confirmação terminar para o microfone não captar a própria voz.
+            self.sintetizador.falar_sim_senhor_instantaneo(bloqueante=True)
             self.definir_estado("ouvindo")
 
         self.detector.retomar()

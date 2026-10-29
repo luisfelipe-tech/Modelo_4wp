@@ -63,7 +63,7 @@ def test_abertura_sessao_saudacao_e_modo_conversa():
     # Segunda ativação logo em seguida (< 3h): deve responder apenas "Sim, senhor" instantâneo
     relogio["t"] += 120  # 2 minutos depois
     sessao.lidar_com_ativacao_wake_word()
-    mock_sintetizador.falar_sim_senhor_instantaneo.assert_called_once()
+    mock_sintetizador.falar_sim_senhor_instantaneo.assert_called_once_with(bloqueante=True)
 
 
 def test_modo_conversa_dispensa():

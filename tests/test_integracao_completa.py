@@ -5,6 +5,7 @@ fluxo integrado voz -> autenticação -> execução -> resposta.
 """
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -23,18 +24,24 @@ def test_latencia_audio_instantaneo():
     p_sim = AUDIO_DIR / "sim_senhor_1.wav"
     assert p_sim.exists()
 
+    mock_sf = SimpleNamespace(read=MagicMock(return_value=(np.zeros((2400, 1), dtype=np.float32), 22050)))
+    inicio_reproducao = []
+    mock_sd = SimpleNamespace(
+        stop=MagicMock(),
+        wait=MagicMock(),
+        play=MagicMock(side_effect=lambda *_: inicio_reproducao.append(time.perf_counter())),
+    )
     t_inicio = time.perf_counter()
-    # Verifica tempo de acesso e chamada de reprodução
-    with patch("subprocess.Popen") as mock_popen:
-        mock_p = MagicMock()
-        mock_p.poll.return_value = None
-        mock_popen.return_value = mock_p
-
+    with patch.dict("sys.modules", {"soundfile": mock_sf, "sounddevice": mock_sd}), \
+            patch("voz.tts.random.choice", return_value=p_sim):
         sintetizador.falar_sim_senhor_instantaneo()
-        t_decorrido_ms = (time.perf_counter() - t_inicio) * 1000.0
+        t_inicio_reproducao_ms = (inicio_reproducao[0] - t_inicio) * 1000.0
+        sintetizador.falar_sim_senhor_instantaneo()
 
-    # Deve ser substancialmente menor que 300 ms
-    assert t_decorrido_ms < 300.0
+    assert t_inicio_reproducao_ms < 300.0
+    assert len(inicio_reproducao) == 2
+    assert mock_sf.read.call_count == 1
+    mock_sd.wait.assert_not_called()
 
 
 def test_nenhum_audio_gravado_em_disco(tmp_path):
@@ -47,10 +54,12 @@ def test_nenhum_audio_gravado_em_disco(tmp_path):
         autenticado=True, metodo="voz", motivo="voz_reconhecida", usuario="Felipe", score=0.72
     )
 
-    sessao = SessaoVoz(autenticador=mock_auth)
+    sintetizador = MagicMock()
+    sessao = SessaoVoz(autenticador=mock_auth, sintetizador=sintetizador)
     # Processa fala em memória
     audio_buffer = np.random.uniform(-0.1, 0.1, 16000).astype(np.float32)
     sessao.processar_fala_usuario(audio_buffer, texto_previamente_transcrito="Jarvis, volume em 60%")
+    sintetizador.falar_dinamico.assert_called_once()
 
     pasta_depois = set(tmp_path.glob("**/*.wav"))
     assert pasta_antes == pasta_depois

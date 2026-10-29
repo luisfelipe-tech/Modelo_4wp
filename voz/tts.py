@@ -88,6 +88,7 @@ class TocadorAudio:
 
     def __init__(self):
         self._processo_atual: Optional[subprocess.Popen] = None
+        self._cache_audio: Dict[Path, tuple[int, int, Any, int]] = {}
 
     def interromper(self) -> None:
         """Interrompe a fala ou áudio atual se estiver tocando."""
@@ -117,9 +118,17 @@ class TocadorAudio:
             import soundfile as sf
             import sounddevice as sd
 
-            data, sr = sf.read(str(caminho), dtype="float32")
-            if data.ndim == 1:
-                data = data.reshape(-1, 1)
+            caminho_cache = caminho.resolve()
+            stat = caminho_cache.stat()
+            assinatura = (stat.st_mtime_ns, stat.st_size)
+            cacheado = self._cache_audio.get(caminho_cache)
+            if cacheado and cacheado[:2] == assinatura:
+                _, _, data, sr = cacheado
+            else:
+                data, sr = sf.read(str(caminho_cache), dtype="float32")
+                if data.ndim == 1:
+                    data = data.reshape(-1, 1)
+                self._cache_audio[caminho_cache] = (*assinatura, data, sr)
             sd.play(data, sr)
             if bloqueante:
                 sd.wait()
@@ -246,12 +255,12 @@ class SintetizadorVoz:
         self.gerador_pre = GeradorAudioPredefinido(motor=self.motor)
         self.gerador_pre.gerar_todos()
 
-    def falar_sim_senhor_instantaneo(self) -> None:
-        """Toca 'Sim, senhor' imediatamente (< 300 ms)."""
+    def falar_sim_senhor_instantaneo(self, bloqueante: bool = False) -> None:
+        """Inicia 'Sim, senhor' imediatamente; aguarda o fim se solicitado."""
         arquivos = list(AUDIO_DIR.glob("sim_senhor_*.wav"))
         if arquivos:
             escolhido = random.choice(arquivos)
-            self.tocador.tocar_arquivo(escolhido, bloqueante=True)
+            self.tocador.tocar_arquivo(escolhido, bloqueante=bloqueante)
 
     def falar_saudacao_periodo(self, periodo: str) -> None:
         """Toca a saudação pré-gravada do período (manha, tarde, noite) ou geral."""

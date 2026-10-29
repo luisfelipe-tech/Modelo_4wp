@@ -657,7 +657,12 @@ class SessaoVoz:
                 continue
 
             # Modo normal (espera por wake word)
+            inicio_espera_tts = time.monotonic()
             while self._rodando and getattr(self.sintetizador, "esta_tocando", False) is True:
+                if time.monotonic() - inicio_espera_tts >= TEMPO_MAXIMO_TTS_SESSAO_S:
+                    print("[Jarvis] Aviso: timeout aguardando TTS no loop; limpando estado e retomando captura.")
+                    self._limpar_estado_tts_preso()
+                    break
                 time.sleep(0.02)
             audio = self._ouvir_segundos(chunk_segundos)
             if not self._rodando:

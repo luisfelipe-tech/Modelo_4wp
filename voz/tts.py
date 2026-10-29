@@ -134,6 +134,7 @@ class TocadorAudio:
             with self._lock_reproducao:
                 if geracao == self._geracao_reproducao:
                     self._reproducao_ativa.clear()
+                    self._interrupcao_protegida = False
 
     def tocar_arquivo(
         self,

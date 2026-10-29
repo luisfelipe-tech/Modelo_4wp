@@ -84,6 +84,7 @@ class SessaoVoz:
         self.em_modo_conversa: bool = False
         self.ultimo_comando_ts: float = 0.0
         self.ultima_sessao_ts: float = 0.0
+        self._fim_fala_perf_counter: Optional[float] = None
 
         self._thread_escuta: Optional[threading.Thread] = None
         self._rodando: bool = False
@@ -166,6 +167,7 @@ class SessaoVoz:
         Envia nível de amplitude em tempo real para o HUD.
         """
         from collections import deque
+        self._fim_fala_perf_counter = None
         if limiar is None:
             cfg_voz = self.config_mgr.obter_voz() or {}
             limiar = float(cfg_voz.get("limiar_silencio", 0.0035))
@@ -205,6 +207,7 @@ class SessaoVoz:
                         else:
                             mudo_s += 0.1
                             if mudo_s >= silencio_s:
+                                self._fim_fala_perf_counter = time.perf_counter()
                                 break
         except Exception as e:
             self._avisar_microfone(e)
@@ -254,14 +257,33 @@ class SessaoVoz:
         3. Autentica a voz via AutenticadorVoz.
         4. Executa no cérebro.
         """
+        fim_fala = self._fim_fala_perf_counter
+        self._fim_fala_perf_counter = None
+        latencias: Dict[str, float] = {}
+        transcricao_pronta: Optional[float] = None
+
         # Estado de transcrição
         if not texto_previamente_transcrito:
             self.definir_estado("transcricao")
+            inicio_transcricao = time.perf_counter()
             texto = self.transcritor.transcrever(audio)
+            transcricao_pronta = time.perf_counter()
+            duracao_stt = getattr(self.transcritor, "ultima_latencia_ms", None)
+            if not isinstance(duracao_stt, (int, float)):
+                duracao_stt = (transcricao_pronta - inicio_transcricao) * 1000.0
+            latencias["transcricao_ms"] = round(
+                float(duracao_stt), 2
+            )
+            if fim_fala is not None:
+                latencias["fim_fala_ate_transcricao_ms"] = round(
+                    (transcricao_pronta - fim_fala) * 1000.0, 2
+                )
         else:
             texto = texto_previamente_transcrito
 
         if not texto or not texto.strip():
+            if latencias:
+                barramento.publicar("latencia", latencias)
             self.definir_estado("em conversa" if self.em_modo_conversa else "espera")
             return ""
 
@@ -329,17 +351,37 @@ class SessaoVoz:
             )
 
             if not res_auth.autenticado:
+                if latencias:
+                    barramento.publicar("latencia", latencias)
                 self.definir_estado("ouvindo")
                 return "Acesso não autorizado."
             usuario_ativo = res_auth.usuario or "Felipe"
 
         # Executa no cérebro
         self.definir_estado("pensando")
+        inicio_cerebro = time.perf_counter()
         resposta = self.cerebro.processar_texto(
             texto, canal="voz", usuario=usuario_ativo
         )
+        resposta_pronta = time.perf_counter()
+        latencias["cerebro_ms"] = round((resposta_pronta - inicio_cerebro) * 1000.0, 2)
+        if transcricao_pronta is not None:
+            latencias["transcricao_ate_resposta_ms"] = round(
+                (resposta_pronta - transcricao_pronta) * 1000.0, 2
+            )
         self.definir_estado("falando")
         self.sintetizador.falar_dinamico(resposta, bloqueante=False)
+        inicio_tts = getattr(getattr(self.sintetizador, "tocador", None), "ultimo_inicio_reproducao", None)
+        if isinstance(inicio_tts, (int, float)):
+            latencias["resposta_ate_inicio_tts_ms"] = round(
+                (inicio_tts - resposta_pronta) * 1000.0, 2
+            )
+            if fim_fala is not None:
+                latencias["fim_fala_ate_inicio_tts_ms"] = round(
+                    (inicio_tts - fim_fala) * 1000.0, 2
+                )
+        if latencias:
+            barramento.publicar("latencia", latencias)
 
         self.ultimo_comando_ts = self.relogio()
         self.definir_estado("em conversa" if self.em_modo_conversa else "espera")

@@ -72,7 +72,12 @@ def test_falar_dinamico_cai_no_espeak_se_piper_falhar(monkeypatch):
     sint.motor = _motor_falso(False)
     sint.tocador = MagicMock()
     chamadas = []
+    processo = MagicMock()
     monkeypatch.setattr("voz.tts.shutil.which", lambda n: "/usr/bin/espeak-ng" if n == "espeak-ng" else None)
-    monkeypatch.setattr("voz.tts.subprocess.run", lambda cmd, **kw: chamadas.append(cmd))
+    monkeypatch.setattr(
+        "voz.tts.subprocess.Popen",
+        lambda cmd, **kw: (chamadas.append(cmd) or processo),
+    )
     sint.falar_dinamico("Olá, senhor.", bloqueante=True)
     assert chamadas and chamadas[0][0] == "espeak-ng"
+    processo.wait.assert_called_once()

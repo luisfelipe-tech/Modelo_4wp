@@ -3,6 +3,9 @@ tests/test_sessao_voz.py - Testes da sessão de voz, ativação, cumprimentos,
 modo conversa e autenticação integrada.
 """
 from pathlib import Path
+import sys
+import time
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -11,6 +14,8 @@ import pytest
 from autenticacao_voz import ResultadoAuth
 from core.cerebro import JarvisCerebro
 from voz.sessao import SessaoVoz
+from core.eventos import BarramentoEventos
+from voz.stt import TranscritorVoz
 from voz.wake_word import DetectorWakeWord
 
 
@@ -110,3 +115,59 @@ def test_autenticacao_feita_em_cada_fala():
         np.zeros(16000, dtype=np.float32), texto_previamente_transcrito="volume em 50%"
     )
     mock_auth.autenticar.assert_called_once()
+
+
+def test_latencias_da_fala_publicam_evento_com_etapas_mensuradas(monkeypatch):
+    bus = BarramentoEventos()
+    eventos = []
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    monkeypatch.setattr("voz.sessao.barramento", bus)
+
+    cerebro = MagicMock()
+    cerebro.processar_texto.return_value = "Resposta pronta."
+    sintetizador = MagicMock()
+    sintetizador.tocador = SimpleNamespace(ultimo_inicio_reproducao=None)
+    sintetizador.falar_dinamico.side_effect = lambda *_a, **_kw: setattr(
+        sintetizador.tocador, "ultimo_inicio_reproducao", time.perf_counter()
+    )
+    autenticador = MagicMock()
+    autenticador.existe_perfil.return_value = False
+    transcritor = TranscritorVoz(transcritor_custom=lambda _audio: "teste de latência")
+    sessao = SessaoVoz(
+        cerebro=cerebro,
+        sintetizador=sintetizador,
+        transcritor=transcritor,
+        autenticador=autenticador,
+        detector=MagicMock(),
+    )
+    sessao._fim_fala_perf_counter = time.perf_counter() - 0.05
+
+    sessao.processar_fala_usuario(np.ones(1600, dtype=np.float32) * 0.1)
+
+    dados = [dados for tipo, dados in eventos if tipo == "latencia"]
+    assert len(dados) == 1
+    tempos = dados[0]
+    assert tempos["fim_fala_ate_transcricao_ms"] > 0
+    assert tempos["transcricao_ms"] >= 0
+    assert tempos["transcricao_ate_resposta_ms"] >= 0
+    assert tempos["cerebro_ms"] >= 0
+    assert tempos["resposta_ate_inicio_tts_ms"] >= 0
+    assert tempos["fim_fala_ate_inicio_tts_ms"] > 0
+
+
+def test_fim_da_fala_e_marcado_apos_silencio_confirmado(monkeypatch):
+    blocos = iter([
+        np.full(1600, 0.1, dtype=np.float32),
+        np.zeros(1600, dtype=np.float32),
+        np.zeros(1600, dtype=np.float32),
+    ])
+    fluxo = MagicMock()
+    fluxo.__enter__.return_value.read.side_effect = lambda _n: (next(blocos)[:, None], None)
+    sounddevice_mock = SimpleNamespace(InputStream=MagicMock(return_value=fluxo))
+    monkeypatch.setitem(sys.modules, "sounddevice", sounddevice_mock)
+    sessao = SessaoVoz(sintetizador=MagicMock(), autenticador=MagicMock())
+
+    audio = sessao._ouvir_ate_silencio(max_s=1.0, silencio_s=0.2, espera_inicio_s=0.1, limiar=0.01)
+
+    assert len(audio) > 0
+    assert sessao._fim_fala_perf_counter is not None

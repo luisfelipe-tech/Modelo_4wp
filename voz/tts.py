@@ -13,6 +13,7 @@ import struct
 import subprocess
 import tempfile
 import threading
+import time
 import wave
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -89,6 +90,7 @@ class TocadorAudio:
     def __init__(self):
         self._processo_atual: Optional[subprocess.Popen] = None
         self._cache_audio: Dict[Path, tuple[int, int, Any, int]] = {}
+        self.ultimo_inicio_reproducao: Optional[float] = None
 
     def interromper(self) -> None:
         """Interrompe a fala ou áudio atual se estiver tocando."""
@@ -108,6 +110,7 @@ class TocadorAudio:
 
     def tocar_arquivo(self, caminho: Path, bloqueante: bool = False) -> None:
         """Toca um arquivo .wav via sounddevice (primário) ou paplay/aplay (fallback)."""
+        self.ultimo_inicio_reproducao = None
         if not caminho.exists():
             return
 
@@ -130,6 +133,7 @@ class TocadorAudio:
                     data = data.reshape(-1, 1)
                 self._cache_audio[caminho_cache] = (*assinatura, data, sr)
             sd.play(data, sr)
+            self.ultimo_inicio_reproducao = time.perf_counter()
             if bloqueante:
                 sd.wait()
             return
@@ -151,6 +155,7 @@ class TocadorAudio:
         try:
             p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self._processo_atual = p
+            self.ultimo_inicio_reproducao = time.perf_counter()
             if bloqueante:
                 p.wait()
                 self._processo_atual = None
@@ -314,6 +319,8 @@ class SintetizadorVoz:
         if not texto or not texto.strip():
             return
 
+        self.tocador.ultimo_inicio_reproducao = None
+
         texto_limpo = self.limpar_para_fala(texto)
         max_frases = int((self.config_mgr.obter_voz() or {}).get("fala_max_frases", 3))
         frases = re.split(r"(?<=[.!?])\s+", texto_limpo)
@@ -332,13 +339,13 @@ class SintetizadorVoz:
                 pass
             elif shutil.which("espeak-ng"):
                 cmd = ["espeak-ng", "-v", "pt-br", "-s", "155", texto_curto]
+                self.tocador.interromper()
+                processo = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.tocador._processo_atual = processo
+                self.tocador.ultimo_inicio_reproducao = time.perf_counter()
                 if bloqueante:
-                    subprocess.run(cmd, check=False)
-                else:
-                    self.tocador.interromper()
-                    self.tocador._processo_atual = subprocess.Popen(
-                        cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                    )
+                    processo.wait()
+                    self.tocador._processo_atual = None
             else:
                 # Fallback sonoro
                 p = AUDIO_DIR / "sim_senhor_1.wav"

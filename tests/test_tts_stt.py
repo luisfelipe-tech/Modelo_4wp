@@ -44,12 +44,14 @@ def test_tocador_audio_bloqueante_aguarda_fim(tmp_path):
     arquivo.touch()
     mock_sf = SimpleNamespace(read=MagicMock(return_value=(np.zeros((10, 1), dtype=np.float32), 16000)))
     mock_sd = SimpleNamespace(stop=MagicMock(), play=MagicMock(), wait=MagicMock())
+    tocador = TocadorAudio()
 
     with patch.dict("sys.modules", {"soundfile": mock_sf, "sounddevice": mock_sd}):
-        TocadorAudio().tocar_arquivo(arquivo, bloqueante=True)
+        tocador.tocar_arquivo(arquivo, bloqueante=True)
 
     mock_sd.play.assert_called_once()
     mock_sd.wait.assert_called_once()
+    assert tocador.ultimo_inicio_reproducao is not None
 
 
 def test_stt_transcrever_com_funcao_mock():
@@ -60,6 +62,8 @@ def test_stt_transcrever_com_funcao_mock():
     texto = transcritor.transcrever(audio_dummy)
     assert texto == "Jarvis aumente o volume"
     mock_stt_func.assert_called_once()
+    assert transcritor.ultima_latencia_ms is not None
+    assert transcritor.ultima_latencia_ms >= 0
 
 
 def test_cerebro_processar_audio():

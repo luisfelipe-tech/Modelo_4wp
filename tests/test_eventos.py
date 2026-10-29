@@ -46,3 +46,14 @@ def test_barramento_snapshot():
     bus.publicar("estado", "pensando")
     snapshot = bus.obter_snapshot()
     assert snapshot["estado"] == "pensando"
+
+
+def test_barramento_publica_medidas_de_latencia():
+    bus = BarramentoEventos()
+    recebidos = []
+    bus.inscrever(lambda tipo, dados: recebidos.append((tipo, dados)))
+    latencias = {"transcricao_ms": 12.3, "cerebro_ms": 45.6}
+
+    bus.publicar("latencia", latencias)
+
+    assert recebidos == [("latencia", latencias)]

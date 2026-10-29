@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import os
+import time
 import wave
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -39,6 +40,7 @@ class TranscritorVoz:
         self._custom = transcritor_custom
         self._whisper_model = None
         self._whisper_falhou = False
+        self.ultima_latencia_ms: Optional[float] = None
 
     def _obter_groq_key(self) -> Optional[str]:
         env_file = PROJETO_DIR / ".env"
@@ -108,6 +110,14 @@ class TranscritorVoz:
 
     def transcrever(self, audio: np.ndarray) -> str:
         """Transcreve o áudio para texto em português."""
+        inicio = time.perf_counter()
+        try:
+            return self._transcrever(audio)
+        finally:
+            self.ultima_latencia_ms = (time.perf_counter() - inicio) * 1000.0
+
+    def _transcrever(self, audio: np.ndarray) -> str:
+        """Executa o motor de transcrição; `transcrever` mede sua duração real."""
         if self._custom:
             return self._custom(audio)
 

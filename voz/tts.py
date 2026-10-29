@@ -91,6 +91,12 @@ class TocadorAudio:
 
     def interromper(self) -> None:
         """Interrompe a fala ou áudio atual se estiver tocando."""
+        # Para o sounddevice se estiver tocando
+        try:
+            import sounddevice as sd
+            sd.stop()
+        except Exception:
+            pass
         if self._processo_atual and self._processo_atual.poll() is None:
             try:
                 self._processo_atual.terminate()
@@ -100,13 +106,28 @@ class TocadorAudio:
             self._processo_atual = None
 
     def tocar_arquivo(self, caminho: Path, bloqueante: bool = False) -> None:
-        """Toca um arquivo .wav usando paplay ou aplay."""
+        """Toca um arquivo .wav via sounddevice (primário) ou paplay/aplay (fallback)."""
         if not caminho.exists():
             return
 
         self.interromper()
 
-        # Prioriza paplay (PulseAudio / PipeWire) ou aplay (ALSA)
+        # Primário: sounddevice + soundfile (evita conflito de sink do PulseAudio)
+        try:
+            import soundfile as sf
+            import sounddevice as sd
+
+            data, sr = sf.read(str(caminho), dtype="float32")
+            if data.ndim == 1:
+                data = data.reshape(-1, 1)
+            sd.play(data, sr)
+            if bloqueante:
+                sd.wait()
+            return
+        except Exception:
+            pass
+
+        # Fallback: paplay / aplay / ffplay
         cmd = None
         if shutil.which("paplay"):
             cmd = ["paplay", str(caminho)]

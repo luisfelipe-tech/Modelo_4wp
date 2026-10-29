@@ -22,3 +22,8 @@
 - Requisições compartilham token de cancelamento; respostas invalidadas não seguem para TTS nem para o chat.
 - O barramento publica eventos `interrompido` com origem e etapas canceladas.
 - Testes focados: 24 aprovados, 0 falhas; suíte completa e testes de bloqueio conhecidos não executados.
+
+## Validação do Lote A (terminal normal)
+- Suíte completa: 155 aprovados, 0 falhas, 3 rodadas seguidas, sem erro de PortAudio.
+- Ajustes pós-Codex: fixture `_sem_audio_real` em tests/test_sessao_voz.py; asserções de test_piper_tts e test_integracao_completa atualizadas ao novo TTS.
+- Pendente: estados reais (ouvindo/falando) e teste de servidor "resposta antiga não aparece depois da nova".

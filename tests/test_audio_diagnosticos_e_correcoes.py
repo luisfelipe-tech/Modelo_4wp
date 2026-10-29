@@ -1,0 +1,80 @@
+"""
+tests/test_audio_diagnosticos_e_correcoes.py - Testes de estados de voz, diagnósticos e correções de áudio.
+"""
+from unittest.mock import MagicMock, patch
+import numpy as np
+import pytest
+from core.cerebro import JarvisCerebro
+from core.eventos import barramento
+from core.roteador_modelos import RoteadorModelos
+from ferramentas.comandos_fixos import ExecutorComandosFixos
+from voz.sessao import SessaoVoz
+
+
+def test_estados_completos_hud():
+    sessao = SessaoVoz()
+    estados_publicados = []
+
+    def escutar(tipo, dados):
+        if tipo == "estado":
+            estados_publicados.append(dados)
+
+    cancelar = barramento.inscrever(escutar)
+    try:
+        sessao.definir_estado("repouso")
+        sessao.definir_estado("escuta")
+        sessao.definir_estado("transcricao")
+        sessao.definir_estado("processamento")
+        sessao.definir_estado("execucao")
+        sessao.definir_estado("fala")
+        sessao.definir_estado("erro")
+
+        assert "espera" in estados_publicados
+        assert "ouvindo" in estados_publicados
+        assert "transcricao" in estados_publicados
+        assert "pensando" in estados_publicados
+        assert "execucao" in estados_publicados
+        assert "falando" in estados_publicados
+        assert "erro" in estados_publicados
+    finally:
+        cancelar()
+
+
+def test_comandos_fixos_resposta_imediata_escuta():
+    executor = ExecutorComandosFixos()
+    
+    res1 = executor.processar("Você está me ouvindo, Jarvis?")
+    assert res1.reconhecido is True
+    assert "estou ouvindo com clareza" in res1.resposta
+
+    res2 = executor.processar("Jarvis, teste de microfone")
+    assert res2.reconhecido is True
+    assert "reconhecimento de voz estão ativos" in res2.resposta
+
+    res3 = executor.processar("Jarvis, teste de som")
+    assert res3.reconhecido is True
+    assert "Reprodução de áudio" in res3.resposta
+
+
+def test_diagnostico_microfone():
+    sessao = SessaoVoz()
+    with patch("sounddevice.rec") as mock_rec, patch("sounddevice.wait"):
+        amostra = np.full((32000, 1), 0.05, dtype=np.float32)
+        mock_rec.return_value = amostra
+        
+        diag = sessao.testar_microfone(segundos=2.0)
+        assert diag["sucesso"] is True
+        assert diag["rms"] > 0
+        assert diag["status"] in ["excelente", "adequado"]
+        assert "Microfone ativo" in diag["mensagem"]
+
+
+def test_roteador_system_prompt_consciencia_audio():
+    roteador = RoteadorModelos()
+    mensagens = roteador._montar_mensagens("Você pode me ouvir?", None)
+    sys_prompt = mensagens[0]["content"]
+
+    # Deve conter instrução explícita de que opera com microfone e STT/TTS
+    assert "microfone real ativo" in sys_prompt
+    assert "NUNCA afirme que não pode ouvir" in sys_prompt
+    assert "texto transcrito" in sys_prompt

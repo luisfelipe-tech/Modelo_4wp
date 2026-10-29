@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import secrets
+import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 
@@ -16,6 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from core.auditoria import auditoria
+from core.config_loader import ConfigManager
 from core.eventos import barramento
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -37,6 +39,7 @@ class ServidorHUD:
         self._desinscrever_bus: Optional[Callable[[], None]] = None
         self._loop_eventos: Optional[asyncio.AbstractEventLoop] = None
         self._pausar_metricas: bool = False  # Pausa coleta quando janela está oculta
+        self._tarefas: Set["asyncio.Task[Any]"] = set()
 
         self.app = FastAPI(title="J.A.R.V.I.S. HUD Interface", docs_url=None, redoc_url=None)
         self._configurar_rotas()
@@ -91,17 +94,228 @@ class ServidorHUD:
                     texto = await websocket.receive_text()
                     try:
                         msg = json.loads(texto)
-                        await self._tratar_mensagem_cliente(msg, websocket)
                     except json.JSONDecodeError:
-                        pass
+                        continue
+                    # Cada mensagem roda numa tarefa própria: uma resposta lenta (LLM, internet)
+                    # não impede de receber o próximo clique, como "Cancelar tudo".
+                    tarefa = asyncio.create_task(self._tratar_mensagem_cliente_seguro(msg, websocket))
+                    self._tarefas.add(tarefa)
+                    tarefa.add_done_callback(self._tarefas.discard)
             except WebSocketDisconnect:
                 self.conexoes_ativas.discard(websocket)
             except Exception:
                 self.conexoes_ativas.discard(websocket)
 
+        # --- API: Grafo de Conhecimento ---
+        @self.app.get("/api/grafo")
+        async def api_obter_grafo():
+            from core.grafo import grafo_conhecimento
+            return grafo_conhecimento.obter_grafo()
+
+        @self.app.post("/api/grafo/nos")
+        async def api_adicionar_no(dados: Dict[str, Any]):
+            import time
+            from core.grafo import grafo_conhecimento
+            no_id = dados.get("id") or f"no_{int(time.time()*1000)}"
+            return grafo_conhecimento.adicionar_no(
+                no_id=no_id,
+                nome=dados.get("nome", "Novo Nó"),
+                tipo=dados.get("tipo", "Geral"),
+                descricao=dados.get("descricao", ""),
+                propriedades=dados.get("propriedades", {}),
+            )
+
+        @self.app.delete("/api/grafo/nos/{no_id}")
+        async def api_remover_no(no_id: str):
+            from core.grafo import grafo_conhecimento
+            sucesso = grafo_conhecimento.remover_no(no_id)
+            return {"sucesso": sucesso}
+
+        # --- API: Memória Persistente ---
+        @self.app.get("/api/memorias")
+        async def api_listar_memorias(categoria: Optional[str] = None, busca: Optional[str] = None):
+            from core.memoria import memoria_persistencia
+            return memoria_persistencia.listar(categoria=categoria, busca=busca)
+
+        @self.app.post("/api/memorias")
+        async def api_salvar_memoria(dados: Dict[str, Any]):
+            from core.memoria import memoria_persistencia
+            conteudo = dados.get("conteudo", "").strip()
+            if not conteudo:
+                raise HTTPException(status_code=400, detail="Conteúdo é obrigatório.")
+            res = memoria_persistencia.salvar(
+                conteudo=conteudo,
+                chave=dados.get("chave"),
+                categoria=dados.get("categoria", "geral"),
+                tags=dados.get("tags", ""),
+            )
+            return res
+
+        @self.app.put("/api/memorias/{memoria_id}")
+        async def api_atualizar_memoria(memoria_id: int, dados: Dict[str, Any]):
+            from core.memoria import memoria_persistencia
+            conteudo = dados.get("conteudo", "").strip()
+            if not conteudo:
+                raise HTTPException(status_code=400, detail="Conteúdo é obrigatório.")
+            sucesso = memoria_persistencia.atualizar(
+                memoria_id=memoria_id,
+                conteudo=conteudo,
+                chave=dados.get("chave"),
+                categoria=dados.get("categoria"),
+                tags=dados.get("tags"),
+            )
+            return {"sucesso": sucesso}
+
+        @self.app.delete("/api/memorias/{memoria_id}")
+        async def api_excluir_memoria(memoria_id: int):
+            from core.memoria import memoria_persistencia
+            sucesso = memoria_persistencia.excluir(memoria_id)
+            return {"sucesso": sucesso}
+
+        @self.app.get("/api/memorias/exportar")
+        async def api_exportar_memorias():
+            from core.memoria import memoria_persistencia
+            return HTMLResponse(content=memoria_persistencia.exportar_json(), media_type="application/json")
+
+        # --- API: Pesquisa Web & Imagens ---
+        @self.app.get("/api/pesquisa")
+        async def api_pesquisar(q: str = Query(..., min_length=1)):
+            from core.pesquisa_web import pesquisador_web
+            return pesquisador_web.formatar_resumo_com_imagens(q)
+
+        # --- API: Sistema e Permissões ---
+        @self.app.get("/api/sistema/status")
+        async def api_status_sistema():
+            from ferramentas.sistema_linux import ferramentas_linux
+            status = ferramentas_linux.obter_status_hardware()
+            status["processos"] = ferramentas_linux.obter_processos(limite=8)
+            return status
+
+        @self.app.get("/api/sistema/permissoes")
+        async def api_obter_permissoes():
+            cfg_mgr = getattr(self.cerebro, "config_mgr", None) or ConfigManager()
+            return cfg_mgr.obter_permissoes()
+
+        @self.app.post("/api/sistema/permissoes")
+        async def api_salvar_permissoes(dados: Dict[str, Any]):
+            cfg_mgr = getattr(self.cerebro, "config_mgr", None) or ConfigManager()
+            cfg_mgr.salvar_permissoes(dados)
+            return {"sucesso": True, "permissoes": dados}
+
+        @self.app.post("/api/sistema/executar-app")
+        async def api_executar_app(dados: Dict[str, Any]):
+            app_nome = dados.get("app", "")
+            from ferramentas.sistema_linux import ferramentas_linux
+            sucesso, msg, precisa_conf = ferramentas_linux.abrir_aplicativo(app_nome)
+            return {"sucesso": sucesso, "mensagem": msg, "precisa_confirmacao": precisa_conf}
+
+        @self.app.get("/api/sistema/diretorio")
+        async def api_listar_diretorio(caminho: str = Query("~")):
+            from ferramentas.sistema_linux import ferramentas_linux
+            sucesso, resultado = ferramentas_linux.listar_diretorio(caminho)
+            return {"sucesso": sucesso, "resultado": resultado}
+
+        # --- API: Configurações Gerais ---
+        @self.app.get("/api/configuracoes")
+        async def api_obter_configuracoes():
+            cfg_mgr = getattr(self.cerebro, "config_mgr", None) or ConfigManager()
+            return {
+                "voz": cfg_mgr.obter_voz(),
+                "modelos": cfg_mgr.obter_modelos(),
+                "interface": cfg_mgr.obter_interface(),
+                "pesquisa": cfg_mgr.obter_pesquisa(),
+                "personalidade": cfg_mgr.obter_personalidade(),
+                "modo": cfg_mgr.obter_modo(),
+            }
+
+        @self.app.post("/api/configuracoes")
+        async def api_salvar_configuracoes(dados: Dict[str, Any]):
+            cfg_mgr = getattr(self.cerebro, "config_mgr", None) or ConfigManager()
+            if "voz" in dados:
+                cfg_mgr.salvar_voz(dados["voz"])
+            if "modelos" in dados:
+                cfg_mgr.salvar_modelos(dados["modelos"])
+            if "interface" in dados:
+                cfg_mgr.salvar_interface(dados["interface"])
+                if "matiz_graus" in dados["interface"]:
+                    barramento.publicar("cor", {"matiz_graus": dados["interface"]["matiz_graus"]})
+            if "pesquisa" in dados:
+                cfg_mgr.salvar_pesquisa(dados["pesquisa"])
+            if "personalidade" in dados:
+                cfg_mgr.salvar_personalidade(dados["personalidade"])
+            if "modo" in dados:
+                cfg_mgr.salvar_modo(dados["modo"])
+            return {"sucesso": True}
+
+        # --- API: Diagnósticos ---
+        @self.app.post("/api/diagnosticos/microfone")
+        async def api_diag_microfone():
+            loop = asyncio.get_running_loop()
+            def _testar():
+                sessao = getattr(self.cerebro, "sessao", None)
+                if not sessao:
+                    from voz.sessao import SessaoVoz
+                    sessao = SessaoVoz(cerebro=self.cerebro)
+                return sessao.testar_microfone(segundos=2.0)
+            return await loop.run_in_executor(None, _testar)
+
+        @self.app.post("/api/diagnosticos/alto-falante")
+        async def api_diag_falante():
+            loop = asyncio.get_running_loop()
+            def _testar():
+                sessao = getattr(self.cerebro, "sessao", None)
+                if not sessao:
+                    from voz.sessao import SessaoVoz
+                    sessao = SessaoVoz(cerebro=self.cerebro)
+                return sessao.testar_alto_falante()
+            return await loop.run_in_executor(None, _testar)
+
+        @self.app.post("/api/diagnosticos/llm")
+        async def api_diag_llm():
+            loop = asyncio.get_running_loop()
+            def _testar():
+                roteador = getattr(self.cerebro, "roteador_llm", None)
+                if roteador:
+                    res = roteador.enviar_com_fallback("Teste de diagnóstico de latência e conexão.", "comando_simples")
+                    return {
+                        "sucesso": res.sucesso,
+                        "provedor": res.provedor,
+                        "modelo": res.modelo,
+                        "resposta": res.conteudo,
+                        "mensagem_erro": res.mensagem_erro,
+                    }
+                return {"sucesso": False, "mensagem_erro": "Roteador não inicializado."}
+            return await loop.run_in_executor(None, _testar)
+
         # Servir arquivos estáticos (CSS, JS)
         if WEB_DIR.exists():
             self.app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+    def _falar_resposta(self, texto: str) -> None:
+        """Fala a resposta do chat do HUD em segundo plano, sem travar a interface."""
+        sintetizador = getattr(self.cerebro, "sintetizador", None)
+        if sintetizador is None or not texto:
+            return
+        threading.Thread(
+            target=sintetizador.falar_dinamico, args=(texto,), kwargs={"bloqueante": True}, daemon=True
+        ).start()
+
+    async def _processar_no_cerebro(self, texto: str, canal: str) -> str:
+        """Roda o cérebro (síncrono, pode demorar com LLM/internet) numa thread, sem travar o HUD."""
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, lambda: self.cerebro.processar_texto(texto, canal=canal))
+
+    async def _tratar_mensagem_cliente_seguro(self, msg: Dict[str, Any], websocket: WebSocket) -> None:
+        try:
+            await self._tratar_mensagem_cliente(msg, websocket)
+        except Exception as e:
+            print(f"[Jarvis] Erro ao tratar mensagem do HUD: {e}")
+            barramento.publicar("mensagem", {
+                "origem": "jarvis",
+                "texto": "Tive um problema ao processar isso, senhor. Os detalhes estão no terminal.",
+                "canal": "hud",
+            })
+            barramento.publicar("estado", "espera")
 
     async def _tratar_mensagem_cliente(self, msg: Dict[str, Any], websocket: WebSocket) -> None:
         """Processa requisições que chegam da interface pelo WebSocket."""
@@ -120,28 +334,31 @@ class ServidorHUD:
             # Executa no cérebro
             resposta = ""
             if self.cerebro:
-                resposta = self.cerebro.processar_texto(texto_usuario, canal="hud_chat")
+                resposta = await self._processar_no_cerebro(texto_usuario, "hud_chat")
             elif self.despachante_mensagem:
                 resposta = self.despachante_mensagem(texto_usuario)
             else:
                 resposta = "Comando recebido pela interface HUD, senhor."
 
             barramento.publicar("mensagem", {"origem": "jarvis", "texto": resposta, "canal": "hud"})
+            self._falar_resposta(resposta)
 
         elif tipo == "opcao_clicada":
             # Usuário clicou em uma opção no painel do modo consultivo
             escolha = str(dados or "").strip()
             barramento.publicar("mensagem", {"origem": "usuario", "texto": f"Opção selecionada: {escolha}", "canal": "hud"})
             if self.cerebro:
-                resp = self.cerebro.processar_texto(escolha, canal="hud_click")
+                resp = await self._processar_no_cerebro(escolha, "hud_click")
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": resp, "canal": "hud"})
+                self._falar_resposta(resp)
 
         elif tipo == "cancelar":
             # Botão 'cancelar tudo'
             barramento.publicar("mensagem", {"origem": "usuario", "texto": "Cancelar tudo", "canal": "hud"})
             if self.cerebro:
-                resp = self.cerebro.processar_texto("cancela tudo", canal="hud_click")
+                resp = await self._processar_no_cerebro("cancela tudo", "hud_click")
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": resp, "canal": "hud"})
+                self._falar_resposta(resp)
 
         elif tipo == "comando_janela":
             # Comando de controle da janela (minimizar, alternar modo, fechar)

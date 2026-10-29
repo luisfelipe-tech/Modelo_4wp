@@ -9,7 +9,7 @@ import os
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from core.agente import AgenteExecucao
+from core.agente import AgenteExecucao, normalizar
 from core.auditoria import auditoria
 from core.config_loader import ConfigManager
 from core.eventos import barramento
@@ -100,6 +100,8 @@ class JarvisCerebro:
         if not texto_limpo:
             return ""
 
+        texto_norm = texto_limpo.lower()
+
         # Notifica o HUD sobre a mensagem de entrada se originada fora do HUD
         if canal not in ["hud", "hud_chat"]:
             barramento.publicar("mensagem", {"origem": "usuario", "texto": texto_limpo, "canal": canal})
@@ -110,8 +112,22 @@ class JarvisCerebro:
         if self.acao_pendente is not None:
             return self._resolver_acao_pendente(texto_limpo, usuario)
 
-        # 1.1 Ferramentas Geradas (Nível 3)
-        texto_norm = texto_limpo.lower()
+        # 1.1 Grafo de Conhecimento
+        res_grafo = self._processar_grafo(texto_norm)
+        if res_grafo is not None:
+            return res_grafo
+
+        # 1.2 Memória Persistente (Salvar, Esquecer, Consultar)
+        res_memoria = self._processar_memoria(texto_limpo, usuario)
+        if res_memoria is not None:
+            return res_memoria
+
+        # 1.3 Imagens e Pesquisa Web
+        res_imagens = self._processar_imagens_e_pesquisa(texto_limpo, usuario)
+        if res_imagens is not None:
+            return res_imagens
+
+        # 1.4 Ferramentas Geradas (Nível 3)
         if "desfaz a ultima mudanca" in texto_norm or "desfazer ultima mudanca" in texto_norm or "reverter ferramenta" in texto_norm:
             return self.gerador_ferramentas.desfazer_ultima_mudanca(usuario=usuario)
 
@@ -174,14 +190,16 @@ class JarvisCerebro:
     def _resolver_acao_pendente(self, texto: str, usuario: str) -> str:
         t = self.obter_tratamento()
         pendente = self.acao_pendente
-        texto_norm = texto.lower()
+        # Sem acento e por palavra inteira: "não confirmo" tem que CANCELAR, nunca confirmar.
+        palavras = set(normalizar(texto).split())
+        texto_norm = normalizar(texto)
 
-        if any(neg in texto_norm for neg in ["cancela", "cancelar", "nao", "esquece", "abortar"]):
+        if palavras & {"cancela", "cancele", "cancelar", "nao", "esquece", "esqueca", "abortar", "aborta"}:
             self.acao_pendente = None
             auditoria.registrar("acao_critica_cancelada", {"pendente": pendente}, usuario=usuario, sucesso=True)
             return f"Ação cancelada, {t}."
 
-        if "sim, confirmo" in texto_norm or "confirmo" in texto_norm:
+        if "confirmo" in palavras:
             tipo = pendente.get("tipo")
             self.acao_pendente = None
             auditoria.registrar("acao_critica_confirmada", {"tipo": tipo}, usuario=usuario, sucesso=True)
@@ -199,3 +217,91 @@ class JarvisCerebro:
             return f"Ação confirmada e executada, {t}."
 
         return f"Aguardando confirmação, {t}. Diga 'sim, confirmo' ou 'cancelar'."
+
+    def _processar_grafo(self, texto_norm: str) -> Optional[str]:
+        t = self.obter_tratamento()
+        if any(g in texto_norm for g in ["mostre o grafo", "mostrar grafo", "visualizar grafo", "abrir grafo", "expandir grafo", "grafo de conhecimento"]):
+            from core.grafo import grafo_conhecimento
+            dados_g = grafo_conhecimento.obter_grafo()
+            total_n = len(dados_g.get("nos", []))
+            total_a = len(dados_g.get("arestas", []))
+            barramento.publicar("navegacao_aba", {"aba": "grafo"})
+            return f"Exibindo o grafo de conhecimento no HUD, {t}. Atualmente constam {total_n} entidades reais e {total_a} relações registradas."
+        return None
+
+    def _processar_memoria(self, texto_limpo: str, usuario: str) -> Optional[str]:
+        t = self.obter_tratamento()
+        texto_norm = normalizar(texto_limpo)
+
+        # 1. Armazenar / Lembrar (preserva pontuação original do texto_limpo)
+        m_salvar = re.search(
+            r"^(?:jarvis\s*[,:]?\s*)?(?:por favor\s+)?(?:armazene|guarde|lembre\s*-?\s*se(?: de que)?|salve na memoria)\s+(?:esta informacao|isto|este dado|que)?[:\s]*(.+)$",
+            texto_limpo,
+            re.IGNORECASE,
+        )
+        if m_salvar:
+            conteudo = m_salvar.group(1).strip()
+            if conteudo:
+                from core.memoria import memoria_persistencia
+                res = memoria_persistencia.salvar(conteudo=conteudo)
+                if res.get("confirmado"):
+                    auditoria.registrar("memoria_salva", {"chave": res["chave"], "conteudo": conteudo}, usuario=usuario, sucesso=True)
+                    return f"Informação gravada e confirmada na memória persistente, {t}: \"{conteudo}\"."
+
+        # 2. Esquecer / Excluir
+        m_esquecer = re.search(
+            r"^(?:jarvis\s+)?(?:por favor\s+)?(?:esqueca|apague da memoria|exclua a memoria|remova a informacao)\s+(?:sobre\s+)?(.+)$",
+            texto_norm,
+        )
+        if m_esquecer:
+            termo = m_esquecer.group(1).strip()
+            from core.memoria import memoria_persistencia
+            relevantes = memoria_persistencia.buscar_relevantes(termo, limite=1)
+            if relevantes:
+                mem = relevantes[0]
+                sucesso = memoria_persistencia.excluir(mem["id"])
+                if sucesso:
+                    auditoria.registrar("memoria_excluida", {"id": mem["id"], "chave": mem["chave"]}, usuario=usuario, sucesso=True)
+                    return f"A informação sobre \"{mem['chave']}\" foi excluída da memória permanente, {t}."
+            return f"Não encontrei nenhuma memória persistente correspondente a \"{termo}\", {t}."
+
+        # 3. Consultar memórias
+        if any(p in texto_norm for p in ["o que voce tem salvo", "o que voce sabe sobre", "o que esta salvo", "quais sao minhas memorias", "minhas memorias", "consulte a memoria"]):
+            from core.memoria import memoria_persistencia
+            m_assunto = re.search(r"(?:sobre|a respeito de)\s+(.+)$", texto_norm)
+            if m_assunto:
+                termo = m_assunto.group(1).strip()
+                relevantes = memoria_persistencia.buscar_relevantes(termo, limite=5)
+                if relevantes:
+                    itens = "\n".join(f"• [{m['chave']}]: {m['conteudo']}" for m in relevantes)
+                    return f"Encontrei as seguintes informações persistidas sobre \"{termo}\", {t}:\n{itens}"
+                return f"Não tenho nenhuma informação salva sobre \"{termo}\" na memória persistente, {t}."
+            else:
+                todas = memoria_persistencia.listar(limite=8)
+                if todas:
+                    itens = "\n".join(f"• [{m['chave']}]: {m['conteudo']}" for m in todas)
+                    return f"Aqui estão as informações salvas na sua memória persistente, {t}:\n{itens}"
+                return f"Ainda não há informações armazenadas na memória persistente, {t}."
+
+        return None
+
+    def _processar_imagens_e_pesquisa(self, texto_limpo: str, usuario: str) -> Optional[str]:
+        t = self.obter_tratamento()
+        texto_norm = normalizar(texto_limpo)
+
+        m_img = re.search(
+            r"^(?:jarvis\s+)?(?:por favor\s+)?(?:mostre|mostrar|veja|pesquise|busque)?\s*(?:imagens?|fotos?|figuras?)\s+(?:de|do|da|sobre)?\s+(.+)$",
+            texto_norm,
+        )
+        if m_img or "como e a imagem de" in texto_norm or "foto de" in texto_norm:
+            consulta = m_img.group(1).strip() if m_img else texto_norm.replace("como e a imagem de", "").replace("foto de", "").strip()
+            from core.pesquisa_web import pesquisador_web
+            res = pesquisador_web.formatar_resumo_com_imagens(consulta)
+            barramento.publicar("navegacao_aba", {"aba": "pesquisa"})
+            barramento.publicar("imagens_encontradas", res)
+            total_img = res.get("total_imagens", 0)
+            if total_img > 0:
+                primeira = res["imagens"][0]
+                return f"Localizei {total_img} imagens reais sobre '{consulta}', {t}. Exibindo na galeria do HUD (Fonte: {primeira.get('fonte')})."
+            return f"Pesquisei por imagens de '{consulta}', {t}, mas não obtive retornos válidos na web no momento."
+        return None

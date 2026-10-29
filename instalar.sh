@@ -51,8 +51,12 @@ echo "[3/7] Instalando pacotes Python essenciais..."
     fastapi "uvicorn[standard]" websockets pywebview psutil
 
 echo "[4/7] Instalando PyTorch (versão CPU para economia de RAM) e SpeechBrain..."
-.venv/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-.venv/bin/pip install speechbrain faster-whisper piper-tts ollama
+# Voz e escuta primeiro: se o PyTorch falhar mais abaixo, estes já estão instalados.
+.venv/bin/pip install piper-tts faster-whisper ollama
+.venv/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+    || echo "Aviso: PyTorch não instalou. A biometria de voz fica indisponível até você rodar de novo."
+.venv/bin/pip install speechbrain \
+    || echo "Aviso: speechbrain não instalou. A biometria de voz fica indisponível."
 
 # 4. Criação de pastas necessárias
 echo "[5/7] Criando estrutura de pastas locais..."
@@ -74,19 +78,9 @@ else
     ollama pull qwen2.5:3b || echo "Certifique-se de que o serviço ollama esteja rodando ('ollama serve')."
 fi
 
-# 7. Gerar áudios pré-gravados essenciais
-echo "[7/7] Gerando áudios de ativação e saudações..."
-.venv/bin/python3 -c "
-import sys
-from pathlib import Path
-from voz.tts import GeradorAudioPredefinido
-try:
-    g = GeradorAudioPredefinido()
-    g.gerar_todos()
-    print('Áudios pré-gravados gerados com sucesso.')
-except Exception as e:
-    print(f'Aviso ao gerar áudios: {e}')
-" || true
+# 7. Baixar a voz do Jarvis (Piper) e gerar os áudios de ativação/saudação
+echo "[7/7] Baixando a voz do Jarvis e gerando áudios de ativação..."
+.venv/bin/python3 baixar_voz.py || echo "Aviso: a voz não foi baixada. Rode depois: .venv/bin/python3 baixar_voz.py"
 
 echo "=========================================================="
 echo "    Instalação concluída com sucesso!                     "

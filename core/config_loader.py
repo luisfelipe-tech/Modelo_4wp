@@ -67,7 +67,60 @@ class ConfigManager:
         self.salvar_yaml("modo.yaml", dados)
 
     def obter_voz(self) -> Dict[str, Any]:
-        return self.carregar_yaml("voz.yaml")
+        return self.carregar_yaml("voz.yaml", {})
+
+    def salvar_voz(self, dados: Dict[str, Any]) -> None:
+        self.salvar_yaml("voz.yaml", dados)
+
+    def obter_modelos(self) -> Dict[str, Any]:
+        return self.carregar_yaml("modelos.yaml", {})
+
+    def salvar_modelos(self, dados: Dict[str, Any]) -> None:
+        self.salvar_yaml("modelos.yaml", dados)
+
+    def obter_permissoes(self) -> Dict[str, Any]:
+        padrao = {
+            "nivel_padrao": "autorizado",
+            "aplicativos": {
+                "navegador": "autorizado",
+                "terminal": "confirmacao",
+                "arquivos": "autorizado",
+                "vscode": "autorizado",
+                "spotify": "autorizado",
+                "calculadora": "autorizado",
+                "editor": "autorizado",
+            },
+            "pastas_permitidas": [
+                "~",
+                "~/Documentos",
+                "~/Downloads",
+                "~/Imagens",
+                "~/Documentos/Javis",
+            ],
+            "operacoes": {
+                "leitura": "autorizado",
+                "escrita": "autorizado",
+                "exclusao": "confirmacao",
+                "administracao": "confirmacao",
+                "instalacao": "confirmacao",
+            },
+        }
+        return self.carregar_yaml("permissoes.yaml", padrao)
+
+    def salvar_permissoes(self, dados: Dict[str, Any]) -> None:
+        self.salvar_yaml("permissoes.yaml", dados)
+
+    def obter_pesquisa(self) -> Dict[str, Any]:
+        padrao = {
+            "exibir_imagens_automatico": True,
+            "max_imagens": 6,
+            "max_resultados_web": 4,
+            "provedor": "duckduckgo",
+        }
+        return self.carregar_yaml("pesquisa.yaml", padrao)
+
+    def salvar_pesquisa(self, dados: Dict[str, Any]) -> None:
+        self.salvar_yaml("pesquisa.yaml", dados)
 
     def obter_regras(self) -> List[Dict[str, Any]]:
         dados = self.carregar_json("regras.json", [])

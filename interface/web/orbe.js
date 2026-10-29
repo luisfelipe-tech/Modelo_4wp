@@ -59,6 +59,10 @@ class OrbeJarvis {
     this.animando = true;
     this.ultimoFrameTs = performance.now();
 
+    // Interatividade ao passar cursor sobre a orbe
+    this.hoverAtivo = false;
+    this.hoverFator = 0.0;
+
     // Desempenho adaptativo
     this.cpuAtual = 0;         // % de CPU informada pelo servidor
     this.INTERVALO_MIN = 1000 / 30; // Limite de 30 fps (~33 ms)
@@ -95,6 +99,14 @@ class OrbeJarvis {
         velocidadePulsar: Math.random() * 0.02 + 0.01,
       });
     }
+
+    // Interatividade do cursor sobre o canvas da orbe
+    this.canvas.addEventListener('mouseenter', () => {
+      this.hoverAtivo = true;
+    });
+    this.canvas.addEventListener('mouseleave', () => {
+      this.hoverAtivo = false;
+    });
 
     // Otimização: pausar se a aba estiver oculta
     document.addEventListener('visibilitychange', () => {
@@ -133,6 +145,7 @@ class OrbeJarvis {
 
     // Configura os alvos de interpolação baseados no estado
     switch (novoEstado) {
+      case 'repouso':
       case 'espera':
         this.alvos.escala = 1.0;
         this.alvos.brilho = 0.65;
@@ -153,6 +166,7 @@ class OrbeJarvis {
         this.alvos.corL = 62;
         break;
 
+      case 'escuta':
       case 'ouvindo':
         this.alvos.escala = 1.08;
         this.alvos.brilho = 0.85;
@@ -161,6 +175,17 @@ class OrbeJarvis {
         this.alvos.velocidadeAneis = 0.018;
         this.alvos.cadeadoAtivo = 0.0;
         this.alvos.corL = 55;
+        break;
+
+      case 'transcricao':
+      case 'transcrevendo':
+        this.alvos.escala = 1.04;
+        this.alvos.brilho = 0.9;
+        this.alvos.velocidadeRotacao = 0.016;
+        this.alvos.deformacao = 0.15;
+        this.alvos.velocidadeAneis = 0.035;
+        this.alvos.cadeadoAtivo = 0.0;
+        this.alvos.corL = 57;
         break;
 
       case 'autenticando':
@@ -174,8 +199,8 @@ class OrbeJarvis {
         this.alvos.corL = 58;
         break;
 
+      case 'processamento':
       case 'pensando':
-      case 'processando':
         this.alvos.escala = 1.02;
         this.alvos.brilho = 0.95;
         this.alvos.velocidadeRotacao = 0.025;
@@ -185,6 +210,18 @@ class OrbeJarvis {
         this.alvos.corL = 56;
         break;
 
+      case 'execucao':
+      case 'executando':
+        this.alvos.escala = 1.09;
+        this.alvos.brilho = 0.98;
+        this.alvos.velocidadeRotacao = 0.02;
+        this.alvos.deformacao = 0.22;
+        this.alvos.velocidadeAneis = 0.045;
+        this.alvos.cadeadoAtivo = 0.0;
+        this.alvos.corL = 60;
+        break;
+
+      case 'fala':
       case 'falando':
         this.alvos.escala = 1.1;
         this.alvos.brilho = 0.9;
@@ -254,6 +291,17 @@ class OrbeJarvis {
     // Suavizar áudio
     this.nivelMicSmooth = this.lerp(this.nivelMicSmooth, this.nivelMic, 0.25);
     this.nivelTTSSmooth = this.lerp(this.nivelTTSSmooth, this.nivelTTS, 0.25);
+
+    // Efeito de interação ao passar cursor sobre o orbe (Requisito 3)
+    const alvoHover = this.hoverAtivo ? 1.0 : 0.0;
+    this.hoverFator = this.lerp(this.hoverFator, alvoHover, 0.1);
+    if (this.hoverFator > 0.005) {
+      this.params.escala += 0.08 * this.hoverFator;
+      this.params.brilho = Math.min(1.0, this.params.brilho + 0.25 * this.hoverFator);
+      this.params.deformacao += 0.07 * this.hoverFator;
+      this.params.velocidadeRotacao += 0.008 * this.hoverFator;
+      this.params.corL = Math.min(68, this.params.corL + 5 * this.hoverFator);
+    }
   }
 
   loop(ts) {

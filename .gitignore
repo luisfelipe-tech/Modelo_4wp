@@ -21,3 +21,9 @@ logs/auditoria.log
 *.wav
 assets/audio/*.wav
 !assets/audio/.gitkeep
+
+# Modelo de voz do Piper (baixado por baixar_voz.py)
+modelos_voz/
+
+# Bancos de dados locais SQLite
+data/*.db

@@ -2,7 +2,10 @@
 palavra_ativacao: "jarvis"
 sensibilidade: 0.6
 stt_modelo: "base"
-tts_voz: "pt_BR-faber-medium"
+# Voz do Jarvis (Piper, offline). O modelo fica em modelos_voz/ (use baixar_voz.py)
+piper_modelo: "pt_BR-faber-medium"
+piper_ritmo: 1.0        # 1.0 = normal; 1.1 = um pouco mais pausado
+fala_max_frases: 3      # máximo de frases faladas por resposta
 interromper_fala: true
 audio_assets_dir: "assets/audio"
 silencio_espera_s: 5.0

@@ -20,6 +20,8 @@ Uso rápido
     python autenticacao_voz.py --cadastrar   # primeira vez
     python autenticacao_voz.py --testar      # mostra score/nível ao vivo (para calibrar)
     python autenticacao_voz.py --resetar     # apaga o cadastro
+    python autenticacao_voz.py --cadastrar-de-arquivo minha_voz.ogg   # cadastra a partir de uma gravação
+    python autenticacao_voz.py --refinar     # soma amostras ao vivo do seu microfone (recomendado)
 
 Integração (no loop principal do Jarvis):
     auth = AutenticadorVoz(falar, ouvir, transcrever)
@@ -38,6 +40,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -188,11 +191,67 @@ def nivel_fala_db(audio: np.ndarray) -> float:
 
 
 def duracao_fala_s(audio: np.ndarray) -> float:
+    """Estima a duração ativa usando o mesmo critério de energia de extrair_fala."""
     db = _frames_db(audio)
     if db.size == 0:
         return 0.0
-    corte = max(db.max() - 25, -50.0)
-    return float((db >= corte).sum() * 0.03)
+
+    corte = max(float(db.max()) - 35.0, -60.0)
+    ativo = db >= corte
+
+    # Preenche pequenas interrupções entre quadros ativos.
+    folga = int(round(0.15 / 0.03))
+    if folga > 0:
+        ativo = np.convolve(
+            ativo.astype(int),
+            np.ones(2 * folga + 1, dtype=int),
+            mode="same",
+        ) > 0
+
+    return float(ativo.sum() * 0.03)
+
+
+def carregar_audio_arquivo(caminho: Path) -> np.ndarray:
+    """Decodifica qualquer áudio (ogg/opus do WhatsApp, mp3, wav...) para float32 mono 16 kHz via ffmpeg."""
+    caminho = Path(caminho).expanduser()
+    if not caminho.exists():
+        raise FileNotFoundError(f"Arquivo não encontrado: {caminho}")
+    try:
+        res = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(caminho), "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
+            capture_output=True, check=True,
+        )
+    except FileNotFoundError:
+        raise RuntimeError("ffmpeg não encontrado. Instale com: sudo apt install ffmpeg")
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(f"ffmpeg não conseguiu ler {caminho.name}: {e.stderr.decode(errors='ignore')[:200]}")
+    return np.frombuffer(res.stdout, dtype=np.float32).copy()
+
+
+def extrair_fala(audio: np.ndarray, margem_db: float = 35.0, folga_s: float = 0.15) -> np.ndarray:
+    """
+    Junta só os trechos com fala (gravações de WhatsApp têm longos silêncios digitais).
+    Mantém uma folga em volta de cada trecho para não cortar o começo/fim das palavras.
+    """
+    db = _frames_db(audio)
+    if db.size == 0:
+        return np.zeros(0, dtype=np.float32)
+    ativo = db >= max(db.max() - margem_db, -60.0)
+    folga = int(round(folga_s / 0.03))
+    if folga > 0:
+        ativo = np.convolve(ativo.astype(int), np.ones(2 * folga + 1, dtype=int), mode="same") > 0
+    frames = audio[: len(db) * 480].reshape(len(db), 480)
+    return frames[ativo].reshape(-1).astype(np.float32)
+
+
+def _limiar_por_amostras(embs: np.ndarray, indices: list[int]) -> float:
+    """Pior parecença (leave-one-out) entre as amostras `indices` e o resto -> limiar calibrado."""
+    scores = []
+    for i in indices:
+        resto = np.delete(embs, i, axis=0).mean(axis=0)
+        resto /= np.linalg.norm(resto) + 1e-9
+        scores.append(float(embs[i] @ resto))
+    return float(np.clip(min(scores) - 0.05, 0.40, 0.70))
 
 
 class EmbedderECAPA:
@@ -375,23 +434,113 @@ class AutenticadorVoz:
                 self.falar(f"Repita, por favor: {frase}")
                 audio = self.ouvir(self.cfg.segundos_por_amostra)
                 if duracao_fala_s(audio) >= 1.5 and nivel_fala_db(audio) > -45:
-                    embs.append(self.embedder(audio))
+                    embs.append(self.embedder(extrair_fala(audio)))
                     niveis.append(nivel_fala_db(audio))
                     break
                 self.falar("Não consegui ouvir bem. Mais uma vez, por favor.")
         return embs, niveis
 
+    # ---- cadastro a partir de uma gravação (ex.: áudio de voz do WhatsApp)
+    def cadastrar_de_arquivo(
+        self, caminho: Path, usuario: str, senha_digitos: str, limiar_alto: float = 0.45
+    ) -> dict:
+        """
+        Aprende a voz de um arquivo de áudio, sem microfone. O áudio fica só na memória: nada dele
+        é copiado; só o voice print (números) e o hash da senha vão para ~/.jarvis/auth.
+
+        Como uma gravação de celular soa diferente do microfone do PC, o limiar começa mais
+        brando (0,45) e o nível de "longe" fica desligado até você rodar --refinar.
+        """
+        usuario = normalizar(usuario).split(" ")[0] if usuario.strip() else ""
+        if not usuario:
+            raise ValueError("Informe o nome do usuário.")
+        if not senha_digitos.isdigit() or len(senha_digitos) < self.cfg.min_digitos_senha:
+            raise ValueError(f"A senha deve ter só dígitos, no mínimo {self.cfg.min_digitos_senha}.")
+
+        fala = extrair_fala(carregar_audio_arquivo(caminho))
+        dur = len(fala) / SR
+        if dur < 3.0:
+            raise ValueError(f"Só {dur:.1f}s de fala útil no arquivo; preciso de pelo menos 3 s. "
+                             "Grave uma frase mais longa, falando continuamente.")
+
+        # Uma impressão da fala toda + janelas de 3 s (passo de 1 s): mais amostras = limiar mais honesto
+        embs = [self.embedder(fala)]
+        jan, passo = int(3.0 * SR), int(1.0 * SR)
+        for ini in range(0, max(1, len(fala) - jan + 1), passo):
+            trecho = fala[ini: ini + jan]
+            if len(trecho) >= jan:
+                embs.append(self.embedder(trecho))
+        embs_arr = np.vstack(embs)
+
+        salt = secrets.token_bytes(16)
+        np.save(self._p_emb, embs_arr)
+        os.chmod(self._p_emb, 0o600)
+        self._gravar_privado(self._p_perfil, json.dumps({
+            "usuario": usuario, "salt": salt.hex(), "hash": _hash_senha(senha_digitos, salt),
+            "baseline_db": None, "limiar_alto": float(limiar_alto), "origem": "arquivo",
+        }))
+        self._salvar_estado({"bloqueado_ate": 0.0, "bloqueios": 0})
+        return {"usuario": usuario, "fala_s": dur, "amostras": len(embs), "limiar_alto": limiar_alto}
+
+    def refinar(self, frases: Optional[list[str]] = None) -> dict:
+        """
+        Soma amostras AO VIVO do microfone ao cadastro existente e recalibra o limiar e o nível
+        de referência (baseline) com a sua voz real no seu microfone. Não pede senha nem usuário.
+        """
+        perfil = self._perfil()
+        if perfil is None:
+            raise RuntimeError("Sem cadastro. Rode --cadastrar ou --cadastrar-de-arquivo primeiro.")
+        frases = frases or FRASES_CADASTRO[: self.cfg.amostras_cadastro]
+        self.falar("Vou refinar o reconhecimento da sua voz. Repita as frases em tom normal.")
+        novas, niveis = [], []
+        for frase in frases:
+            for _ in range(2):
+                self.falar(f"Repita, por favor: {frase}")
+                audio = self.ouvir(self.cfg.segundos_por_amostra)
+                if duracao_fala_s(audio) >= 1.5 and nivel_fala_db(audio) > -45:
+                    novas.append(self.embedder(extrair_fala(audio)))
+                    niveis.append(nivel_fala_db(audio))
+                    break
+                self.falar("Não consegui ouvir bem. Mais uma vez, por favor.")
+        if len(novas) < 3:
+            self.falar("Não captei amostras suficientes. O cadastro continua como estava.")
+            return {"adicionadas": 0}
+
+        antigas = np.load(self._p_emb)
+        todas = np.vstack([antigas, *novas])
+        indices_novas = list(range(len(antigas), len(todas)))
+        limiar = _limiar_por_amostras(todas, indices_novas)
+        np.save(self._p_emb, todas)
+        os.chmod(self._p_emb, 0o600)
+        perfil["baseline_db"] = float(np.mean(niveis))
+        perfil["limiar_alto"] = limiar
+        perfil["origem"] = "arquivo+microfone"
+        self._gravar_privado(self._p_perfil, json.dumps(perfil))
+        self.falar("Pronto. Reconhecimento refinado com a sua voz no microfone.")
+        return {"adicionadas": len(novas), "limiar_alto": limiar, "baseline_db": perfil["baseline_db"]}
+
     # ---- verificação
     def avaliar_voz(self, audio: np.ndarray) -> AvaliacaoVoz:
         perfil = self._perfil()
-        if perfil is None:
-            return AvaliacaoVoz("desconhecida", 0.0, nivel_fala_db(audio))
         nivel = nivel_fala_db(audio)
-        if duracao_fala_s(audio) < self.cfg.duracao_minima_s:
+
+        if perfil is None:
+            return AvaliacaoVoz("desconhecida", 0.0, nivel)
+
+        duracao = duracao_fala_s(audio)
+        if duracao < self.cfg.duracao_minima_s:
             return AvaliacaoVoz("curta", 0.0, nivel)
-        if nivel < perfil["baseline_db"] - self.cfg.queda_db_longe:
+
+        baseline = perfil.get("baseline_db")
+        if baseline is not None and nivel < baseline - self.cfg.queda_db_longe:
             return AvaliacaoVoz("longe", 0.0, nivel)
-        score = float(self.embedder(audio) @ self._centroide())
+
+        fala = extrair_fala(audio)
+        if len(fala) < int(self.cfg.duracao_minima_s * SR):
+            return AvaliacaoVoz("curta", 0.0, nivel)
+
+        score = float(self.embedder(fala) @ self._centroide())
+
         if score < self.cfg.limiar_minimo:
             return AvaliacaoVoz("desconhecida", score, nivel)
         if score < perfil["limiar_alto"]:
@@ -451,15 +600,24 @@ class AutenticadorVoz:
 # --------------------------------------------------------------------------- uso direto (teste)
 def _io_padrao(modelo_whisper: str = "small"):
     """Entrada/saída simples para testar sem o resto do Jarvis (gravação de duração fixa)."""
-    import subprocess
-
     import sounddevice as sd
-    from faster_whisper import WhisperModel
 
-    whisper = WhisperModel(modelo_whisper, device="cpu", compute_type="int8")
+    whisper = None
+    sintetizador = None
 
     def falar(texto: str) -> None:
+        nonlocal sintetizador
         print(f"Jarvis: {texto}")
+        # Usa a voz do Jarvis (Piper) quando houver; senão cai no espeak-ng.
+        try:
+            if sintetizador is None:
+                from voz.tts import SintetizadorVoz
+                sintetizador = SintetizadorVoz()
+            if sintetizador.motor.disponivel():
+                sintetizador.falar_dinamico(texto, bloqueante=True)
+                return
+        except Exception:
+            pass
         subprocess.run(["espeak-ng", "-v", "pt-br", "-s", "160", texto], check=False)
 
     def ouvir(segundos: float) -> np.ndarray:
@@ -469,6 +627,10 @@ def _io_padrao(modelo_whisper: str = "small"):
         return audio[:, 0]
 
     def transcrever(audio: np.ndarray) -> str:
+        nonlocal whisper
+        if whisper is None:  # só carrega quando realmente precisa transcrever
+            from faster_whisper import WhisperModel
+            whisper = WhisperModel(modelo_whisper, device="cpu", compute_type="int8")
         segmentos, _ = whisper.transcribe(audio, language="pt", beam_size=1, vad_filter=True)
         return " ".join(s.text for s in segmentos)
 
@@ -483,12 +645,37 @@ if __name__ == "__main__":
     g.add_argument("--cadastrar", action="store_true", help="cadastra usuário, senha e voz")
     g.add_argument("--testar", action="store_true", help="mostra situação/score/nível ao vivo")
     g.add_argument("--resetar", action="store_true", help="apaga o cadastro")
+    g.add_argument("--cadastrar-de-arquivo", metavar="AUDIO", help="cadastra a voz a partir de uma gravação (ogg, mp3, wav...)")
+    g.add_argument("--refinar", action="store_true", help="soma amostras ao vivo do microfone ao cadastro existente")
+    ap.add_argument("--usuario", help="nome do usuário (com --cadastrar-de-arquivo)")
     args = ap.parse_args()
+
+    if args.cadastrar_de_arquivo:
+        # Não precisa de microfone nem de Whisper: só ffmpeg + o modelo de voz (SpeechBrain).
+        import getpass
+
+        auth = AutenticadorVoz(print, lambda s: np.zeros(0, dtype=np.float32), lambda a: "")
+        if auth.existe_perfil() and input("Já existe um cadastro. Substituir? Digite 'sim': ").strip().lower() != "sim":
+            raise SystemExit("Mantido o cadastro atual.")
+        usuario_ = args.usuario or input("Usuário: ").strip()
+        senha_ = getpass.getpass("Defina a senha (só números, ao menos 4; você vai FALAR esses números): ")
+        if senha_ != getpass.getpass("Repita a senha: "):
+            raise SystemExit("As senhas não conferem. Nada foi salvo.")
+        try:
+            r = auth.cadastrar_de_arquivo(Path(args.cadastrar_de_arquivo), usuario_, senha_)
+        except (ValueError, RuntimeError, FileNotFoundError) as e:
+            raise SystemExit(f"Não foi possível cadastrar: {e}")
+        print(f"Voz de '{r['usuario']}' cadastrada a partir de {r['fala_s']:.1f}s de fala "
+              f"({r['amostras']} amostras, limiar {r['limiar_alto']:.2f}).")
+        print("Próximo passo recomendado: python autenticacao_voz.py --refinar  (calibra com o seu microfone)")
+        raise SystemExit(0)
 
     falar_, ouvir_, transcrever_ = _io_padrao()
     auth = AutenticadorVoz(falar_, ouvir_, transcrever_)
 
-    if args.resetar:
+    if args.refinar:
+        print(auth.refinar())
+    elif args.resetar:
         if input("Apagar cadastro de voz e senha? Digite 'sim': ").strip().lower() == "sim":
             auth.resetar()
             print("Cadastro apagado.")

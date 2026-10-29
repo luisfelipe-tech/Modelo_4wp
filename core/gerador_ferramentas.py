@@ -92,10 +92,17 @@ class GeradorFerramentas:
                 resp = self.roteador.enviar_com_fallback(prompt, categoria="codigo")
                 if resp.sucesso and resp.conteudo:
                     codigo = resp.conteudo
-                    # Limpa crases markdown se houver
-                    codigo = re.sub(r"^```python\s*", "", codigo)
-                    codigo = re.sub(r"```$", "", codigo).strip()
-                    return codigo
+                    if "```" in codigo:
+                        partes = re.findall(r"```(?:python)?\s*([\s\S]*?)```", codigo)
+                        if partes:
+                            codigo = max(partes, key=len).strip()
+                        else:
+                            codigo = re.sub(r"```[a-zA-Z]*", "", codigo).replace("```", "").strip()
+                    try:
+                        ast.parse(codigo)
+                        return codigo
+                    except Exception:
+                        pass
             except Exception:
                 pass
 

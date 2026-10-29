@@ -1,13 +1,13 @@
 /**
  * app.js - Cliente da Interface HUD do J.A.R.V.I.S.
- * Conecta via WebSocket, sincroniza telemetria em tempo real, gerencia o chat
- * e os botões de decisão consultiva.
+ * Integração completa: Orbe reativa, Grafo de Conhecimento, Memória Persistente,
+ * Pesquisa Web com Imagens reais, Controle do Linux e Diagnósticos.
  */
 
 document.addEventListener('DOMContentLoaded', () => {
   const orbe = new OrbeJarvis('orbeCanvas');
 
-  // Elementos do DOM
+  // Elementos Principais do HUD
   const statusTexto = document.getElementById('statusTexto');
   const statusDot = document.getElementById('statusDot');
   const micLevelBar = document.getElementById('micLevelBar');
@@ -46,6 +46,38 @@ document.addEventListener('DOMContentLoaded', () => {
   let ws = null;
   const token = window.JARVIS_TOKEN || '';
 
+  // =========================================================================
+  // 1. GERENCIAMENTO DE ABAS E NAVEGAÇÃO
+  // =========================================================================
+  const tabs = document.querySelectorAll('.nav-tab');
+  const panes = document.querySelectorAll('.tab-pane');
+
+  function ativarAba(abaId) {
+    tabs.forEach(t => {
+      t.classList.toggle('active', t.getAttribute('data-tab') === abaId);
+    });
+    panes.forEach(p => {
+      const idEsperado = `pane-${abaId}`;
+      p.classList.toggle('active', p.id === idEsperado);
+      p.style.display = p.id === idEsperado ? (p.id === 'pane-visao_geral' ? 'flex' : 'flex') : 'none';
+    });
+
+    if (abaId === 'grafo') carregarGrafo();
+    else if (abaId === 'memoria') carregarMemorias();
+    else if (abaId === 'sistema') { carregarDiretorio('~'); carregarStatusSistema(); }
+    else if (abaId === 'configuracoes') carregarConfiguracoes();
+  }
+
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const aba = btn.getAttribute('data-tab');
+      ativarAba(aba);
+    });
+  });
+
+  // =========================================================================
+  // 2. CONEXÃO WEBSOCKET EM TEMPO REAL
+  // =========================================================================
   function conectarWS() {
     const protocolo = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = `${protocolo}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
@@ -98,13 +130,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       case 'nivel_voz_usuario':
         const nMic = parseFloat(dados) || 0.0;
-        micLevelBar.style.width = `${Math.min(100, Math.round(nMic * 100))}%`;
+        if (micLevelBar) micLevelBar.style.width = `${Math.min(100, Math.round(nMic * 100))}%`;
         orbe.atualizarNiveisAudio(nMic, orbe.nivelTTS);
         break;
 
       case 'nivel_voz_jarvis':
         const nTTS = parseFloat(dados) || 0.0;
-        ttsLevelBar.style.width = `${Math.min(100, Math.round(nTTS * 100))}%`;
+        if (ttsLevelBar) ttsLevelBar.style.width = `${Math.min(100, Math.round(nTTS * 100))}%`;
         orbe.atualizarNiveisAudio(orbe.nivelMic, nTTS);
         break;
 
@@ -138,12 +170,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (dados) {
           const cpu = Math.round(dados.cpu_percent || 0);
           const ram = Math.round(dados.ram_percent || 0);
-          cpuBadge.textContent = `CPU: ${cpu}%`;
-          cpuText.textContent = `${cpu}%`;
-          cpuFill.style.width = `${cpu}%`;
-          ramText.textContent = `${ram}%`;
-          ramFill.style.width = `${ram}%`;
-          // Passa CPU para a orbe ajustar qualidade de renderização
+          if (cpuBadge) cpuBadge.textContent = `CPU: ${cpu}%`;
+          if (cpuText) cpuText.textContent = `${cpu}%`;
+          if (cpuFill) cpuFill.style.width = `${cpu}%`;
+          if (ramText) ramText.textContent = `${ram}%`;
+          if (ramFill) ramFill.style.width = `${ram}%`;
           orbe.definirCPU(cpu);
         }
         break;
@@ -160,6 +191,18 @@ document.addEventListener('DOMContentLoaded', () => {
           aplicarModoJanelaCSS(dados.acao);
         }
         break;
+
+      case 'navegacao_aba':
+        if (dados && dados.aba) {
+          ativarAba(dados.aba);
+        }
+        break;
+
+      case 'imagens_encontradas':
+        if (dados) {
+          renderizarResultadosPesquisa(dados);
+        }
+        break;
     }
   }
 
@@ -167,22 +210,30 @@ document.addEventListener('DOMContentLoaded', () => {
     orbe.definirEstado(estado);
     const titulos = {
       espera: 'ESPERA',
+      repouso: 'REPOUSO',
       ativacao: 'ATIVADO',
+      escuta: 'ESCUTANDO',
       ouvindo: 'OUVINDO',
+      transcricao: 'TRANSCREVENDO',
+      processamento: 'PROCESSANDO',
+      pensando: 'PROCESSANDO',
+      execucao: 'EXECUTANDO',
+      falando: 'FALANDO',
+      fala: 'FALANDO',
       autenticando: 'AUTENTICANDO',
       aguardando_senha: 'AGUARDANDO SENHA',
-      pensando: 'PROCESSANDO',
-      processando: 'PROCESSANDO',
-      falando: 'FALANDO',
       aguardando_decisao: 'DECISÃO NECESSÁRIA',
       mudo: 'MUDO',
       bloqueado: 'BLOQUEADO',
       alerta: 'ALERTA',
       erro: 'ATENÇÃO',
     };
-    statusTexto.textContent = titulos[estado] || estado.toUpperCase();
+    if (statusTexto) statusTexto.textContent = titulos[estado] || estado.toUpperCase();
   }
 
+  // =========================================================================
+  // 3. TAREFAS, MODO CONSULTIVO E CHAT
+  // =========================================================================
   function atualizarTarefaHUD(tarefa) {
     if (!tarefa) {
       taskStatus.textContent = 'OCIOSO';
@@ -196,10 +247,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     taskStatus.textContent = 'EM EXECUÇÃO';
     taskNome.textContent = tarefa.nome || 'Executando tarefa...';
-    
     const prog = Math.min(100, Math.max(0, Math.round(tarefa.progresso || 0)));
     taskProgressFill.style.width = `${prog}%`;
-
     taskEstTime.textContent = `EST: ${tarefa.tempo_estimado || '--'}`;
     taskElapsedTime.textContent = `DEC: ${tarefa.tempo_decorrido || '--'}`;
 
@@ -239,44 +288,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
       btn.addEventListener('click', () => {
         enviarMensagemWS('opcao_clicada', `Opção ${opt.id}`);
-        optionsCard.style.display = 'none';
       });
-
       optionsContainer.appendChild(btn);
     });
   }
 
   btnCancelarTudo.addEventListener('click', () => {
-    enviarMensagemWS('cancelar', true);
-    optionsCard.style.display = 'none';
+    enviarMensagemWS('cancelar', 'cancelar');
   });
-
-  function adicionarMensagemChat(origem, texto) {
-    const div = document.createElement('div');
-    div.className = `chat-msg ${origem}`;
-
-    const sender = document.createElement('span');
-    sender.className = 'sender';
-    sender.textContent = origem === 'usuario' ? 'SENHOR:' : origem === 'jarvis' ? 'JARVIS:' : 'SYS:';
-
-    const spanTexto = document.createElement('span');
-    spanTexto.className = 'text';
-    spanTexto.textContent = texto;
-
-    div.appendChild(sender);
-    div.appendChild(spanTexto);
-
-    chatFeed.appendChild(div);
-    chatFeed.scrollTop = chatFeed.scrollHeight;
-  }
 
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const texto = chatInput.value.trim();
     if (!texto) return;
-
-    chatInput.value = '';
+    adicionarMensagemChat('usuario', texto);
     enviarMensagemWS('texto', texto);
+    chatInput.value = '';
   });
 
   function enviarMensagemWS(tipo, dados) {
@@ -284,6 +311,604 @@ document.addEventListener('DOMContentLoaded', () => {
       ws.send(JSON.stringify({ tipo, dados }));
     }
   }
+
+  function adicionarMensagemChat(origem, texto) {
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `chat-msg ${origem}`;
+    const remetente = origem === 'usuario' ? 'VOCÊ' : origem === 'system' ? 'SISTEMA' : 'J.A.R.V.I.S.';
+    msgDiv.innerHTML = `<span class="sender">${remetente}:</span> <span class="text">${escapeHTML(texto)}</span>`;
+    chatFeed.appendChild(msgDiv);
+    chatFeed.scrollTop = chatFeed.scrollHeight;
+  }
+
+  function escapeHTML(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // =========================================================================
+  // 4. GRAFO DE CONHECIMENTO PERSISTENTE (INTERATIVO)
+  // =========================================================================
+  let grafoDados = { nos: [], arestas: [] };
+  let grafoZoom = 1.0;
+  let grafoPan = { x: 0, y: 0 };
+  let noSelecionado = null;
+
+  async function carregarGrafo() {
+    try {
+      const resp = await fetch('/api/grafo');
+      if (resp.ok) {
+        grafoDados = await resp.json();
+        document.getElementById('grafoStatusBadge').textContent = 
+          `${grafoDados.nos.length} nós / ${grafoDados.arestas.length} relações`;
+        renderizarGrafo();
+      }
+    } catch (e) {
+      console.error('Erro ao carregar grafo:', e);
+    }
+  }
+
+  function renderizarGrafo() {
+    const svg = document.getElementById('grafoSvg');
+    const wrapper = document.getElementById('grafoCanvasArea');
+    const w = wrapper.clientWidth || 800;
+    const h = wrapper.clientHeight || 500;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.innerHTML = '';
+
+    const filtroTexto = (document.getElementById('grafoFiltroInput').value || '').toLowerCase();
+    const filtroTipo = document.getElementById('grafoTipoFiltro').value;
+
+    const nosFiltrados = grafoDados.nos.filter(n => {
+      const passaTexto = !filtroTexto || n.nome.toLowerCase().includes(filtroTexto) || n.tipo.toLowerCase().includes(filtroTexto);
+      const passaTipo = filtroTipo === 'todos' || n.tipo === filtroTipo;
+      return passaTexto && passaTipo;
+    });
+
+    const nosIds = new Set(nosFiltrados.map(n => n.id));
+    const arestasFiltradas = grafoDados.arestas.filter(a => nosIds.has(a.origem) && nosIds.has(a.destino));
+
+    // Layout em círculo/força simples
+    const posicoes = {};
+    const cx = w / 2 + grafoPan.x;
+    const cy = h / 2 + grafoPan.y;
+    const raioOrbita = Math.min(w, h) * 0.38 * grafoZoom;
+
+    nosFiltrados.forEach((no, idx) => {
+      if (no.id === 'jarvis_core') {
+        posicoes[no.id] = { x: cx, y: cy };
+      } else {
+        const ang = (idx / (nosFiltrados.length - (nosFiltrados.some(n => n.id === 'jarvis_core') ? 1 : 0))) * Math.PI * 2;
+        posicoes[no.id] = {
+          x: cx + Math.cos(ang) * raioOrbita,
+          y: cy + Math.sin(ang) * raioOrbita,
+        };
+      }
+    });
+
+    // Grupo com zoom
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+
+    // 1. Arestas
+    arestasFiltradas.forEach(a => {
+      const p1 = posicoes[a.origem];
+      const p2 = posicoes[a.destino];
+      if (p1 && p2) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', p1.x);
+        line.setAttribute('y1', p1.y);
+        line.setAttribute('x2', p2.x);
+        line.setAttribute('y2', p2.y);
+        line.setAttribute('stroke', 'hsla(var(--hue-base), 90%, 50%, 0.35)');
+        line.setAttribute('stroke-width', '1.5');
+        g.appendChild(line);
+      }
+    });
+
+    // 2. Nós
+    nosFiltrados.forEach(no => {
+      const p = posicoes[no.id];
+      if (!p) return;
+
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('cx', p.x);
+      circle.setAttribute('cy', p.y);
+      circle.setAttribute('r', no.id === 'jarvis_core' ? 24 : 16);
+      
+      const cores = {
+        Usuario: '#46c2ff',
+        Sistema: '#ff8800',
+        Interface: '#ffaa00',
+        Audio: '#22c55e',
+        IA: '#a855f7',
+        Seguranca: '#ef4444',
+        Armazenamento: '#eab308',
+        Ferramenta: '#06b6d4',
+        Memória: '#f59e0b',
+      };
+      const cor = cores[no.tipo] || '#ff8800';
+      circle.setAttribute('fill', cor);
+      circle.setAttribute('stroke', '#ffffff');
+      circle.setAttribute('stroke-width', no === noSelecionado ? '3' : '1.5');
+      circle.style.cursor = 'pointer';
+
+      circle.addEventListener('click', () => {
+        noSelecionado = no;
+        renderizarGrafo();
+        exibirInspecaoNo(no);
+      });
+
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('x', p.x);
+      label.setAttribute('y', p.y + (no.id === 'jarvis_core' ? 34 : 26));
+      label.setAttribute('fill', '#e2e8f0');
+      label.setAttribute('font-size', '11');
+      label.setAttribute('font-family', 'inherit');
+      label.setAttribute('text-anchor', 'middle');
+      label.textContent = no.nome;
+
+      g.appendChild(circle);
+      g.appendChild(label);
+    });
+
+    svg.appendChild(g);
+  }
+
+  function exibirInspecaoNo(no) {
+    const body = document.getElementById('grafoInspectorBody');
+    let propsHtml = '';
+    if (no.propriedades && typeof no.propriedades === 'object') {
+      propsHtml = '<table class="inspector-prop-table">';
+      for (const [k, v] of Object.entries(no.propriedades)) {
+        propsHtml += `<tr><td>${k}</td><td><strong>${JSON.stringify(v)}</strong></td></tr>`;
+      }
+      propsHtml += '</table>';
+    }
+
+    body.innerHTML = `
+      <div class="inspector-entity-title">${escapeHTML(no.nome)}</div>
+      <div style="font-size: 0.75rem; color: var(--c-orange-light); margin-bottom: 8px;">Tipo: [${escapeHTML(no.tipo)}]</div>
+      <p style="margin-bottom: 10px;">${escapeHTML(no.descricao || 'Sem descrição cadastrada.')}</p>
+      <div style="font-size: 0.7rem; color: var(--c-text-muted);">ID: ${escapeHTML(no.id)}</div>
+      <div style="font-size: 0.7rem; color: var(--c-text-muted);">Criado em: ${escapeHTML(no.criado_em || '--')}</div>
+      ${propsHtml}
+    `;
+  }
+
+  document.getElementById('btnGrafoZoomIn').addEventListener('click', () => { grafoZoom *= 1.2; renderizarGrafo(); });
+  document.getElementById('btnGrafoZoomOut').addEventListener('click', () => { grafoZoom /= 1.2; renderizarGrafo(); });
+  document.getElementById('btnGrafoReset').addEventListener('click', () => { grafoZoom = 1.0; grafoPan = { x: 0, y: 0 }; renderizarGrafo(); });
+  document.getElementById('btnGrafoRecarregar').addEventListener('click', carregarGrafo);
+  document.getElementById('grafoFiltroInput').addEventListener('input', renderizarGrafo);
+  document.getElementById('grafoTipoFiltro').addEventListener('change', renderizarGrafo);
+
+  // Pan dragging no Grafo SVG
+  let arrastandoGrafo = false;
+  let posInicioArrasto = { x: 0, y: 0 };
+  const wrapperGrafo = document.getElementById('grafoCanvasArea');
+  wrapperGrafo.addEventListener('mousedown', (e) => {
+    arrastandoGrafo = true;
+    posInicioArrasto = { x: e.clientX - grafoPan.x, y: e.clientY - grafoPan.y };
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (arrastandoGrafo) {
+      grafoPan.x = e.clientX - posInicioArrasto.x;
+      grafoPan.y = e.clientY - posInicioArrasto.y;
+      renderizarGrafo();
+    }
+  });
+  window.addEventListener('mouseup', () => { arrastandoGrafo = false; });
+
+  // =========================================================================
+  // 5. MEMÓRIA PERSISTENTE (CRUD SQLITE)
+  // =========================================================================
+  async function carregarMemorias() {
+    try {
+      const cat = document.getElementById('memoriaCategoriaSelect').value;
+      const busca = document.getElementById('memoriaBuscaInput').value;
+      const params = new URLSearchParams();
+      if (cat && cat !== 'todas') params.append('categoria', cat);
+      if (busca) params.append('busca', busca);
+
+      const resp = await fetch(`/api/memorias?${params.toString()}`);
+      if (resp.ok) {
+        const memorias = await resp.json();
+        document.getElementById('memoriaContadorBadge').textContent = `${memorias.length} memórias`;
+        renderizarTabelaMemorias(memorias);
+      }
+    } catch (e) {
+      console.error('Erro ao carregar memórias:', e);
+    }
+  }
+
+  function renderizarTabelaMemorias(memorias) {
+    const tbody = document.getElementById('corpoTabelaMemorias');
+    if (!memorias || memorias.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Nenhuma memória encontrada no banco.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = '';
+    memorias.forEach(mem => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>#${mem.id}</td>
+        <td><strong>${escapeHTML(mem.chave)}</strong></td>
+        <td><span class="badge-status">${escapeHTML(mem.categoria || 'geral')}</span></td>
+        <td style="white-space: pre-wrap;">${escapeHTML(mem.conteudo)}</td>
+        <td style="font-size: 0.7rem; color: var(--c-text-muted);">${escapeHTML(mem.atualizado_em)}</td>
+        <td>
+          <button class="hud-btn-mini btn-editar-mem" data-id="${mem.id}">EDITAR</button>
+          <button class="hud-btn-mini btn-excluir-mem" data-id="${mem.id}" style="color: #f87171;">EXCLUIR</button>
+        </td>
+      `;
+
+      tr.querySelector('.btn-editar-mem').addEventListener('click', () => abrirFormMemoria(mem));
+      tr.querySelector('.btn-excluir-mem').addEventListener('click', () => excluirMemoria(mem.id));
+      tbody.appendChild(tr);
+    });
+  }
+
+  function abrirFormMemoria(mem = null) {
+    const card = document.getElementById('memoriaFormCard');
+    card.style.display = 'block';
+    if (mem) {
+      document.getElementById('memoriaFormTitulo').textContent = `EDITAR MEMÓRIA #${mem.id}`;
+      document.getElementById('memoriaEditId').value = mem.id;
+      document.getElementById('memoriaChaveInput').value = mem.chave;
+      document.getElementById('memoriaFormCategoria').value = mem.categoria || 'geral';
+      document.getElementById('memoriaConteudoInput').value = mem.conteudo;
+    } else {
+      document.getElementById('memoriaFormTitulo').textContent = 'GRAVAR NOVA MEMÓRIA';
+      document.getElementById('memoriaEditId').value = '';
+      document.getElementById('memoriaChaveInput').value = '';
+      document.getElementById('memoriaFormCategoria').value = 'geral';
+      document.getElementById('memoriaConteudoInput').value = '';
+    }
+  }
+
+  document.getElementById('btnNovaMemoria').addEventListener('click', () => abrirFormMemoria());
+  document.getElementById('btnFecharMemoriaForm').addEventListener('click', () => {
+    document.getElementById('memoriaFormCard').style.display = 'none';
+  });
+  document.getElementById('btnCancelarMemoria').addEventListener('click', () => {
+    document.getElementById('memoriaFormCard').style.display = 'none';
+  });
+
+  document.getElementById('btnSalvarMemoria').addEventListener('click', async () => {
+    const id = document.getElementById('memoriaEditId').value;
+    const chave = document.getElementById('memoriaChaveInput').value.trim();
+    const categoria = document.getElementById('memoriaFormCategoria').value;
+    const conteudo = document.getElementById('memoriaConteudoInput').value.trim();
+    if (!conteudo) return alert('Por favor, informe o conteúdo da memória.');
+
+    try {
+      let resp;
+      if (id) {
+        resp = await fetch(`/api/memorias/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chave, categoria, conteudo }),
+        });
+      } else {
+        resp = await fetch('/api/memorias', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chave, categoria, conteudo }),
+        });
+      }
+
+      if (resp.ok) {
+        document.getElementById('memoriaFormCard').style.display = 'none';
+        carregarMemorias();
+      }
+    } catch (e) {
+      console.error('Erro ao salvar memória:', e);
+    }
+  });
+
+  async function excluirMemoria(id) {
+    if (!confirm(`Confirma a exclusão definitiva da memória #${id}?`)) return;
+    try {
+      const resp = await fetch(`/api/memorias/${id}`, { method: 'DELETE' });
+      if (resp.ok) carregarMemorias();
+    } catch (e) {
+      console.error('Erro ao excluir memória:', e);
+    }
+  }
+
+  document.getElementById('btnExportarMemorias').addEventListener('click', () => {
+    window.open('/api/memorias/exportar', '_blank');
+  });
+  document.getElementById('btnRecarregarMemorias').addEventListener('click', carregarMemorias);
+  document.getElementById('memoriaCategoriaSelect').addEventListener('change', carregarMemorias);
+  document.getElementById('memoriaBuscaInput').addEventListener('input', carregarMemorias);
+
+  // =========================================================================
+  // 6. PESQUISA WEB & IMAGENS REAIS
+  // =========================================================================
+  async function executarPesquisa(termo) {
+    if (!termo || !termo.trim()) return;
+    const badge = document.getElementById('pesquisaStatusBadge');
+    badge.textContent = 'Buscando...';
+
+    try {
+      const resp = await fetch(`/api/pesquisa?q=${encodeURIComponent(termo.trim())}`);
+      if (resp.ok) {
+        const dados = await resp.json();
+        renderizarResultadosPesquisa(dados);
+        badge.textContent = 'Concluído';
+      }
+    } catch (e) {
+      badge.textContent = 'Erro';
+      console.error('Erro na pesquisa:', e);
+    }
+  }
+
+  function renderizarResultadosPesquisa(dados) {
+    const txtContainer = document.getElementById('pesquisaTextosContainer');
+    const galeria = document.getElementById('pesquisaGaleriaContainer');
+    const contadorBadge = document.getElementById('imagensContadorBadge');
+
+    txtContainer.innerHTML = '';
+    galeria.innerHTML = '';
+
+    if (dados.textos && dados.textos.length > 0) {
+      dados.textos.forEach(snip => {
+        const card = document.createElement('div');
+        card.className = 'snippet-card';
+        card.innerHTML = `
+          <div class="snippet-title">${escapeHTML(snip.titulo)}</div>
+          <div class="snippet-text">${escapeHTML(snip.snippet)}</div>
+          ${snip.url ? `<a href="${snip.url}" target="_blank" class="snippet-link">Acessar fonte original ↗</a>` : ''}
+        `;
+        txtContainer.appendChild(card);
+      });
+    } else {
+      txtContainer.innerHTML = '<p class="text-muted">Nenhum resultado textual encontrado para esta consulta.</p>';
+    }
+
+    if (dados.imagens && dados.imagens.length > 0) {
+      contadorBadge.textContent = `${dados.imagens.length} imagens`;
+      dados.imagens.forEach(img => {
+        const card = document.createElement('div');
+        card.className = 'imagem-card';
+        card.innerHTML = `
+          <div class="imagem-thumb-wrapper">
+            <img src="${img.thumbnail || img.url}" alt="${escapeHTML(img.titulo)}" class="imagem-thumb" onerror="this.onerror=null; this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22><rect width=%22100%22 height=%22100%22 fill=%22%23222%22/><text x=%2250%%22 y=%2250%%22 fill=%22%23777%22 font-size=%2212%22 text-anchor=%22middle%22 dy=%22.3em%22>Imagem Indisponível</text></svg>';" />
+          </div>
+          <div class="imagem-info">
+            <span class="imagem-titulo" title="${escapeHTML(img.titulo)}">${escapeHTML(img.titulo)}</span>
+            <a href="${img.link_original || img.url}" target="_blank" class="imagem-fonte">Fonte: ${escapeHTML(img.fonte || 'Web')} ↗</a>
+          </div>
+        `;
+        galeria.appendChild(card);
+      });
+    } else {
+      contadorBadge.textContent = '0 imagens';
+      galeria.innerHTML = '<p class="text-muted">Nenhuma imagem real encontrada para os termos pesquisados.</p>';
+    }
+  }
+
+  document.getElementById('btnExecutarPesquisa').addEventListener('click', () => {
+    executarPesquisa(document.getElementById('pesquisaInput').value);
+  });
+  document.getElementById('pesquisaInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') executarPesquisa(e.target.value);
+  });
+
+  // =========================================================================
+  // 7. SISTEMA LINUX & PERMISSÕES
+  // =========================================================================
+  async function carregarStatusSistema() {
+    try {
+      const resp = await fetch('/api/sistema/status');
+      if (resp.ok) {
+        const dados = await resp.json();
+        const tbody = document.getElementById('corpoTabelaProcessos');
+        tbody.innerHTML = '';
+        (dados.processos || []).forEach(p => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>${p.pid}</td><td>${escapeHTML(p.nome)}</td><td>${p.cpu}%</td><td>${p.ram}%</td>`;
+          tbody.appendChild(tr);
+        });
+      }
+    } catch (e) {
+      console.error('Erro ao carregar status do sistema:', e);
+    }
+  }
+
+  async function carregarDiretorio(caminho) {
+    try {
+      document.getElementById('dirAtualBadge').textContent = caminho;
+      const resp = await fetch(`/api/sistema/diretorio?caminho=${encodeURIComponent(caminho)}`);
+      if (resp.ok) {
+        const dados = await resp.json();
+        const container = document.getElementById('dirListContainer');
+        container.innerHTML = '';
+        if (dados.sucesso && Array.isArray(dados.resultado)) {
+          dados.resultado.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'dir-item';
+            const icone = item.tipo === 'diretorio' ? '📁' : '📄';
+            div.innerHTML = `<span>${icone} ${escapeHTML(item.nome)}</span><span class="text-muted">${item.modificado}</span>`;
+            if (item.tipo === 'diretorio') {
+              div.addEventListener('click', () => carregarDiretorio(`${caminho}/${item.nome}`));
+            }
+            container.appendChild(div);
+          });
+        } else {
+          container.innerHTML = `<div class="text-muted">${dados.resultado || 'Diretório vazio.'}</div>`;
+        }
+      }
+    } catch (e) {
+      console.error('Erro ao listar diretório:', e);
+    }
+  }
+
+  document.querySelectorAll('.app-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const app = btn.getAttribute('data-app');
+      try {
+        const resp = await fetch('/api/sistema/executar-app', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ app }),
+        });
+        if (resp.ok) {
+          const dados = await resp.json();
+          adicionarMensagemChat('jarvis', dados.mensagem);
+        }
+      } catch (e) {
+        console.error('Erro ao executar app:', e);
+      }
+    });
+  });
+
+  document.querySelectorAll('.dir-nav-bar button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.getAttribute('data-caminho') || '~';
+      carregarDiretorio(p);
+    });
+  });
+
+  document.getElementById('btnAtualizarProcessos').addEventListener('click', carregarStatusSistema);
+
+  // =========================================================================
+  // 8. CONFIGURAÇÕES & DIAGNÓSTICOS EM TEMPO REAL
+  // =========================================================================
+  async function carregarConfiguracoes() {
+    try {
+      const resp = await fetch('/api/configuracoes');
+      if (resp.ok) {
+        const cfg = await resp.json();
+        if (cfg.voz) {
+          if (cfg.voz.palavra_ativacao) document.getElementById('cfgPalavraAtivacao').value = cfg.voz.palavra_ativacao;
+          if (cfg.voz.sensibilidade) document.getElementById('cfgSensibilidade').value = cfg.voz.sensibilidade;
+          if (cfg.voz.stt_modelo) document.getElementById('cfgSttModelo').value = cfg.voz.stt_modelo;
+          if (cfg.voz.piper_modelo) document.getElementById('cfgPiperModelo').value = cfg.voz.piper_modelo;
+        }
+        if (cfg.interface) {
+          if (cfg.interface.matiz_graus) {
+            document.getElementById('cfgMatizRange').value = cfg.interface.matiz_graus;
+            document.getElementById('cfgMatizValor').textContent = `${cfg.interface.matiz_graus}°`;
+          }
+          if (cfg.interface.fps) document.getElementById('cfgFps').value = cfg.interface.fps;
+        }
+      }
+    } catch (e) {
+      console.error('Erro ao carregar configurações:', e);
+    }
+  }
+
+  document.getElementById('cfgMatizRange').addEventListener('input', (e) => {
+    const val = parseInt(e.target.value, 10);
+    document.getElementById('cfgMatizValor').textContent = `${val}°`;
+    orbe.definirMatiz(val);
+    document.documentElement.style.setProperty('--hue-base', val);
+  });
+
+  document.getElementById('btnSalvarTodasConfiguracoes').addEventListener('click', async () => {
+    const voz = {
+      palavra_ativacao: document.getElementById('cfgPalavraAtivacao').value.trim(),
+      sensibilidade: parseFloat(document.getElementById('cfgSensibilidade').value) || 0.0035,
+      stt_modelo: document.getElementById('cfgSttModelo').value,
+      piper_modelo: document.getElementById('cfgPiperModelo').value.trim(),
+    };
+    const iface = {
+      matiz_graus: parseInt(document.getElementById('cfgMatizRange').value, 10) || 28,
+      fps: parseInt(document.getElementById('cfgFps').value, 10) || 30,
+    };
+
+    try {
+      const resp = await fetch('/api/configuracoes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voz, interface: iface }),
+      });
+      if (resp.ok) {
+        const feedback = document.getElementById('cfgSalvoFeedback');
+        feedback.style.display = 'inline-block';
+        setTimeout(() => { feedback.style.display = 'none'; }, 3000);
+      }
+    } catch (e) {
+      console.error('Erro ao salvar configurações:', e);
+    }
+  });
+
+  // Diagnósticos
+  document.getElementById('btnDiagMicrofone').addEventListener('click', async () => {
+    const box = document.getElementById('diagResultsBox');
+    box.innerHTML = '<span class="text-muted">Gravando amostra de 2 segundos do microfone para análise de sinal...</span>';
+    try {
+      const resp = await fetch('/api/diagnosticos/microfone', { method: 'POST' });
+      if (resp.ok) {
+        const dados = await resp.json();
+        box.innerHTML = `
+          <div><strong>Diagnóstico do Microfone:</strong> ${dados.sucesso ? '✅ Operacional' : '❌ Falha'}</div>
+          <div>RMS detectado: ${dados.rms || 0} | Pico: ${dados.pico || 0} dB</div>
+          <div>Avaliação do Sinal: <strong>${dados.status || '--'}</strong></div>
+          <div style="font-size: 0.72rem; color: var(--c-text-muted);">${dados.mensagem}</div>
+        `;
+      }
+    } catch (e) {
+      box.innerHTML = `<span style="color: #ef4444;">Erro ao testar microfone: ${e}</span>`;
+    }
+  });
+
+  document.getElementById('btnDiagFalante').addEventListener('click', async () => {
+    const box = document.getElementById('diagResultsBox');
+    box.innerHTML = '<span class="text-muted">Executando teste vocal com sintetizador e saída de áudio...</span>';
+    try {
+      const resp = await fetch('/api/diagnosticos/alto-falante', { method: 'POST' });
+      if (resp.ok) {
+        const dados = await resp.json();
+        box.innerHTML = `
+          <div><strong>Diagnóstico de Reprodução:</strong> ${dados.sucesso ? '✅ Sucesso' : '❌ Falha'}</div>
+          <div>${dados.mensagem}</div>
+        `;
+      }
+    } catch (e) {
+      box.innerHTML = `<span style="color: #ef4444;">Erro ao testar alto-falantes: ${e}</span>`;
+    }
+  });
+
+  document.getElementById('btnDiagIA').addEventListener('click', async () => {
+    const box = document.getElementById('diagResultsBox');
+    box.innerHTML = '<span class="text-muted">Testando resposta e fallback de conexão com os provedores de inteligência...</span>';
+    try {
+      const resp = await fetch('/api/diagnosticos/llm', { method: 'POST' });
+      if (resp.ok) {
+        const dados = await resp.json();
+        box.innerHTML = `
+          <div><strong>Conexão IA:</strong> ${dados.sucesso ? '✅ Operacional' : '❌ Indisponível'}</div>
+          <div>Provedor: <strong>${dados.provedor}</strong> | Modelo: <strong>${dados.modelo}</strong></div>
+          <div style="margin-top: 4px; color: var(--c-orange-light);">"${dados.resposta || dados.mensagem_erro}"</div>
+        `;
+      }
+    } catch (e) {
+      box.innerHTML = `<span style="color: #ef4444;">Erro ao testar IA: ${e}</span>`;
+    }
+  });
+
+  // =========================================================================
+  // 9. CONTROLES DE JANELA (COMPACTO / WIDGET / FULLSCREEN)
+  // =========================================================================
+  btnModoWidget.addEventListener('click', () => {
+    enviarMensagemWS('comando_janela', { acao: 'widget' });
+    aplicarModoJanelaCSS('widget');
+  });
+
+  btnModoCompacto.addEventListener('click', () => {
+    enviarMensagemWS('comando_janela', { acao: 'compacto' });
+    aplicarModoJanelaCSS('compacto');
+  });
+
+  btnModoTelaCheia.addEventListener('click', () => {
+    enviarMensagemWS('comando_janela', { acao: 'tela_cheia' });
+    aplicarModoJanelaCSS('tela_cheia');
+  });
 
   function aplicarModoJanelaCSS(modo) {
     document.body.classList.remove('modo-widget', 'modo-compacto', 'modo-tela-cheia');
@@ -294,25 +919,9 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (modo === 'tela_cheia' || modo === 'modo_tela_cheia') {
       document.body.classList.add('modo-tela-cheia');
     }
-    setTimeout(() => orbe.redimensionar(), 50);
+    setTimeout(() => orbe.redimensionar(), 100);
   }
 
-  // Controles de janela
-  btnModoWidget.addEventListener('click', () => {
-    aplicarModoJanelaCSS('widget');
-    enviarMensagemWS('comando_janela', { acao: 'modo_widget' });
-  });
-
-  btnModoCompacto.addEventListener('click', () => {
-    aplicarModoJanelaCSS('compacto');
-    enviarMensagemWS('comando_janela', { acao: 'modo_compacto' });
-  });
-
-  btnModoTelaCheia.addEventListener('click', () => {
-    aplicarModoJanelaCSS('tela_cheia');
-    enviarMensagemWS('comando_janela', { acao: 'modo_tela_cheia' });
-  });
-
-  // Conectar WebSocket
+  // Inicializar WebSocket e HUD
   conectarWS();
 });

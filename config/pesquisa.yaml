@@ -1,0 +1,5 @@
+# Configuração de Pesquisa Web e Apresentação de Imagens
+exibir_imagens_automatico: true
+max_imagens: 6
+max_resultados_web: 4
+provedor: "duckduckgo"

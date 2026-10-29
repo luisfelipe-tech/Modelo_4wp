@@ -31,118 +31,458 @@
       </div>
     </header>
 
+    <!-- Barra de Navegação entre Módulos -->
+    <nav class="hud-nav-tabs">
+      <button class="nav-tab active" data-tab="visao_geral">⚡ VISÃO GERAL</button>
+      <button class="nav-tab" data-tab="grafo">🕸️ GRAFO DE CONHECIMENTO</button>
+      <button class="nav-tab" data-tab="memoria">🧠 MEMÓRIA PERSISTENTE</button>
+      <button class="nav-tab" data-tab="pesquisa">🔍 PESQUISA & IMAGENS</button>
+      <button class="nav-tab" data-tab="sistema">💻 SISTEMA & PERMISSÕES</button>
+      <button class="nav-tab" data-tab="configuracoes">⚙️ CONFIGURAÇÕES & TESTES</button>
+    </nav>
+
     <!-- Área Principal de Visualização -->
     <main class="hud-main">
       
-      <!-- Orbe Central Animada -->
-      <section class="hud-orb-section">
-        <div class="canvas-wrapper">
-          <canvas id="orbeCanvas"></canvas>
-          <div class="orb-telemetry-overlay">
-            <div class="telemetry-item left">
-              <span class="tel-label">MIC IN:</span>
-              <div class="tel-bar-wrapper">
-                <div class="tel-bar" id="micLevelBar"></div>
+      <!-- ABA 1: VISÃO GERAL (Orbe + Telemetria + Cartões) -->
+      <div class="tab-pane active" id="pane-visao_geral">
+        <!-- Orbe Central Animada -->
+        <section class="hud-orb-section">
+          <div class="canvas-wrapper">
+            <canvas id="orbeCanvas"></canvas>
+            <div class="orb-telemetry-overlay">
+              <div class="telemetry-item left">
+                <span class="tel-label">MIC IN:</span>
+                <div class="tel-bar-wrapper">
+                  <div class="tel-bar" id="micLevelBar"></div>
+                </div>
+              </div>
+              <div class="telemetry-item right">
+                <span class="tel-label">TTS OUT:</span>
+                <div class="tel-bar-wrapper">
+                  <div class="tel-bar" id="ttsLevelBar"></div>
+                </div>
               </div>
             </div>
-            <div class="telemetry-item right">
-              <span class="tel-label">TTS OUT:</span>
-              <div class="tel-bar-wrapper">
-                <div class="tel-bar" id="ttsLevelBar"></div>
+          </div>
+        </section>
+
+        <!-- Painel Lateral HUD -->
+        <aside class="hud-sidebar" id="hudSidebar">
+          <!-- Cartão de Sistema -->
+          <div class="hud-card system-card">
+            <div class="card-header">
+              <span class="card-title">DIAGNÓSTICO DO SISTEMA</span>
+              <span class="card-badge" id="cpuBadge">CPU: 0%</span>
+            </div>
+            <div class="system-bars">
+              <div class="meter-group">
+                <div class="meter-labels">
+                  <span>CPU USAGE</span>
+                  <span id="cpuText">0%</span>
+                </div>
+                <div class="meter-track">
+                  <div class="meter-fill" id="cpuFill"></div>
+                </div>
+              </div>
+              <div class="meter-group">
+                <div class="meter-labels">
+                  <span>RAM ALLOC</span>
+                  <span id="ramText">0%</span>
+                </div>
+                <div class="meter-track">
+                  <div class="meter-fill" id="ramFill"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cartão de Tarefa / Modo Consultivo -->
+          <div class="hud-card task-card" id="taskCard">
+            <div class="card-header">
+              <span class="card-title">FLUXO OPERACIONAL</span>
+              <span class="card-status" id="taskStatus">OCIOSO</span>
+            </div>
+            <div class="task-body">
+              <div class="task-title" id="taskNome">Aguardando comando operacional...</div>
+              <div class="task-progress-bar">
+                <div class="progress-fill" id="taskProgressFill" style="width: 0%;"></div>
+              </div>
+              <div class="task-time-row">
+                <span id="taskEstTime">EST: --</span>
+                <span id="taskElapsedTime">DEC: --</span>
+              </div>
+              <ul class="task-steps-list" id="taskStepsList"></ul>
+            </div>
+          </div>
+
+          <!-- Opções de Decisão Consultiva -->
+          <div class="hud-card options-card" id="optionsCard" style="display: none;">
+            <div class="card-header">
+              <span class="card-title">PONTO DE DECISÃO REQUERIDO</span>
+            </div>
+            <p class="options-desc">Selecione uma das opções abaixo ou responda por voz:</p>
+            <div class="options-container" id="optionsContainer"></div>
+            <button class="hud-btn-danger" id="btnCancelarTudo">CANCELAR TUDO</button>
+          </div>
+
+          <!-- Cartão de Inteligência e Modelo -->
+          <div class="hud-card ai-card">
+            <div class="card-header">
+              <span class="card-title">MOTOR DE INTELIGÊNCIA</span>
+            </div>
+            <div class="ai-info-row">
+              <span class="ai-label">MODELO:</span>
+              <span class="ai-val" id="aiModelo">Carregando...</span>
+            </div>
+            <div class="ai-info-row">
+              <span class="ai-label">CONSUMO HOJE:</span>
+              <span class="ai-val" id="aiConsumo">0 req / 0 tokens</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- ABA 2: GRAFO DE CONHECIMENTO -->
+      <div class="tab-pane" id="pane-grafo">
+        <div class="panel-full-layout">
+          <div class="panel-toolbar">
+            <div class="toolbar-group">
+              <span class="toolbar-title">GRAFO DE CONHECIMENTO PERSISTENTE</span>
+              <span class="card-badge" id="grafoStatusBadge">0 nós / 0 relações</span>
+            </div>
+            <div class="toolbar-group">
+              <input type="text" id="grafoFiltroInput" placeholder="Filtrar nós por nome ou tipo..." class="hud-input-sm" />
+              <select id="grafoTipoFiltro" class="hud-select-sm">
+                <option value="todos">Todos os tipos</option>
+                <option value="Usuario">Usuário</option>
+                <option value="Sistema">Sistema</option>
+                <option value="Interface">Interface</option>
+                <option value="Audio">Áudio</option>
+                <option value="IA">IA</option>
+                <option value="Memória">Memória</option>
+                <option value="Ferramenta">Ferramentas</option>
+              </select>
+              <button class="hud-btn-sm" id="btnGrafoZoomIn">+</button>
+              <button class="hud-btn-sm" id="btnGrafoZoomOut">-</button>
+              <button class="hud-btn-sm" id="btnGrafoReset">RESET</button>
+              <button class="hud-btn-sm" id="btnGrafoRecarregar">RECARREGAR</button>
+            </div>
+          </div>
+
+          <div class="grafo-container-wrapper">
+            <div class="grafo-canvas-area" id="grafoCanvasArea">
+              <svg id="grafoSvg" width="100%" height="100%"></svg>
+            </div>
+            <aside class="grafo-inspector" id="grafoInspector">
+              <div class="inspector-header">DETALHES DA ENTIDADE</div>
+              <div class="inspector-body" id="grafoInspectorBody">
+                <p class="text-muted">Clique em um nó do grafo para inspecionar seus dados reais armazenados.</p>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- ABA 3: MEMÓRIA PERSISTENTE -->
+      <div class="tab-pane" id="pane-memoria">
+        <div class="panel-full-layout">
+          <div class="panel-toolbar">
+            <div class="toolbar-group">
+              <span class="toolbar-title">MEMÓRIA PERMANENTE (SQLITE LOCAL)</span>
+              <span class="card-badge" id="memoriaContadorBadge">0 memórias</span>
+            </div>
+            <div class="toolbar-group">
+              <input type="text" id="memoriaBuscaInput" placeholder="Buscar nas memórias..." class="hud-input-sm" />
+              <select id="memoriaCategoriaSelect" class="hud-select-sm">
+                <option value="todas">Todas as Categorias</option>
+                <option value="geral">Geral</option>
+                <option value="preferencia">Preferências</option>
+                <option value="projeto">Projetos</option>
+                <option value="sistema">Sistema</option>
+                <option value="configuracao">Configurações</option>
+              </select>
+              <button class="hud-btn-sm" id="btnNovaMemoria">+ NOVA MEMÓRIA</button>
+              <button class="hud-btn-sm" id="btnExportarMemorias">EXPORTAR JSON</button>
+              <button class="hud-btn-sm" id="btnRecarregarMemorias">ATUALIZAR</button>
+            </div>
+          </div>
+
+          <!-- Formulário de Criação/Edição de Memória -->
+          <div class="memoria-form-card" id="memoriaFormCard" style="display: none;">
+            <div class="card-header">
+              <span class="card-title" id="memoriaFormTitulo">GRAVAR NOVA MEMÓRIA</span>
+              <button class="hud-btn-mini" id="btnFecharMemoriaForm">X</button>
+            </div>
+            <div class="form-grid">
+              <input type="hidden" id="memoriaEditId" value="" />
+              <div class="form-field">
+                <label>Chave / Identificador:</label>
+                <input type="text" id="memoriaChaveInput" placeholder="ex: projeto_atual, cafe_favorito" class="hud-input" />
+              </div>
+              <div class="form-field">
+                <label>Categoria:</label>
+                <select id="memoriaFormCategoria" class="hud-select">
+                  <option value="geral">Geral</option>
+                  <option value="preferencia">Preferência</option>
+                  <option value="projeto">Projeto</option>
+                  <option value="sistema">Sistema</option>
+                  <option value="configuracao">Configuração</option>
+                </select>
+              </div>
+              <div class="form-field full-width">
+                <label>Conteúdo da Informação:</label>
+                <textarea id="memoriaConteudoInput" rows="3" placeholder="Informação a ser persistida permanentemente..." class="hud-textarea"></textarea>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="hud-btn-action" id="btnSalvarMemoria">GRAVAR E VERIFICAR</button>
+              <button class="hud-btn-secondary" id="btnCancelarMemoria">CANCELAR</button>
+            </div>
+          </div>
+
+          <!-- Tabela de Memórias -->
+          <div class="table-container">
+            <table class="hud-table" id="tabelaMemorias">
+              <thead>
+                <tr>
+                  <th style="width: 60px;">ID</th>
+                  <th style="width: 180px;">CHAVE</th>
+                  <th style="width: 140px;">CATEGORIA</th>
+                  <th>CONTEÚDO PERSISTIDO</th>
+                  <th style="width: 150px;">ATUALIZADO</th>
+                  <th style="width: 130px;">AÇÕES</th>
+                </tr>
+              </thead>
+              <tbody id="corpoTabelaMemorias">
+                <tr><td colspan="6" class="text-center text-muted">Carregando memórias do banco local...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ABA 4: PESQUISA WEB & IMAGENS -->
+      <div class="tab-pane" id="pane-pesquisa">
+        <div class="panel-full-layout">
+          <div class="panel-toolbar">
+            <div class="toolbar-group" style="flex: 1;">
+              <input type="text" id="pesquisaInput" placeholder="Pesquisar fatos na web ou solicitar imagens reais (ex: fotos do Linux Mint)..." class="hud-input" style="flex: 1;" />
+              <button class="hud-btn-action" id="btnExecutarPesquisa">PESQUISAR</button>
+            </div>
+            <div class="toolbar-group">
+              <label class="hud-checkbox-label">
+                <input type="checkbox" id="chkAutoImagens" checked />
+                <span>Imagens automáticas quando relevante</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="pesquisa-content-area">
+            <!-- Resultados Textuais -->
+            <div class="hud-card pesquisa-textos-card">
+              <div class="card-header">
+                <span class="card-title">RESULTADOS DA WEB</span>
+                <span class="card-badge" id="pesquisaStatusBadge">Pronto</span>
+              </div>
+              <div id="pesquisaTextosContainer" class="pesquisa-snippets-list">
+                <p class="text-muted">Faça uma busca para visualizar sínteses e links originais.</p>
+              </div>
+            </div>
+
+            <!-- Galeria de Imagens Reais -->
+            <div class="hud-card pesquisa-imagens-card">
+              <div class="card-header">
+                <span class="card-title">IMAGENS REAIS RECUPERADAS</span>
+                <span class="card-badge" id="imagensContadorBadge">0 imagens</span>
+              </div>
+              <div id="pesquisaGaleriaContainer" class="imagens-gallery-grid">
+                <p class="text-muted">Nenhuma imagem carregada no momento.</p>
               </div>
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      <!-- Painel Lateral HUD -->
-      <aside class="hud-sidebar" id="hudSidebar">
-        
-        <!-- Cartão de Sistema -->
-        <div class="hud-card system-card">
-          <div class="card-header">
-            <span class="card-title">DIAGNÓSTICO DO SISTEMA</span>
-            <span class="card-badge" id="cpuBadge">CPU: 0%</span>
-          </div>
-          <div class="system-bars">
-            <div class="meter-group">
-              <div class="meter-labels">
-                <span>CPU USAGE</span>
-                <span id="cpuText">0%</span>
+      <!-- ABA 5: SISTEMA & PERMISSÕES -->
+      <div class="tab-pane" id="pane-sistema">
+        <div class="panel-full-layout">
+          <div class="sistema-grid-layout">
+            
+            <!-- Painel de Aplicativos Linux Mint -->
+            <div class="hud-card">
+              <div class="card-header">
+                <span class="card-title">APLICATIVOS AUTORIZADOS</span>
+                <span class="card-badge">Linux Mint</span>
               </div>
-              <div class="meter-track">
-                <div class="meter-fill" id="cpuFill"></div>
-              </div>
-            </div>
-            <div class="meter-group">
-              <div class="meter-labels">
-                <span>RAM ALLOC</span>
-                <span id="ramText">0%</span>
-              </div>
-              <div class="meter-track">
-                <div class="meter-fill" id="ramFill"></div>
+              <p class="card-subtitle">Inicie aplicativos ou configure níveis de acesso:</p>
+              <div class="apps-launcher-grid">
+                <button class="app-btn" data-app="terminal"><span>💻</span> Terminal</button>
+                <button class="app-btn" data-app="navegador"><span>🌐</span> Navegador</button>
+                <button class="app-btn" data-app="arquivos"><span>📁</span> Arquivos (Nemo)</button>
+                <button class="app-btn" data-app="vscode"><span>📝</span> VS Code</button>
+                <button class="app-btn" data-app="spotify"><span>🎵</span> Spotify</button>
+                <button class="app-btn" data-app="calculadora"><span>🔢</span> Calculadora</button>
+                <button class="app-btn" data-app="editor"><span>📄</span> Editor de Texto</button>
               </div>
             </div>
-          </div>
-        </div>
 
-        <!-- Cartão de Tarefa / Modo Consultivo -->
-        <div class="hud-card task-card" id="taskCard">
-          <div class="card-header">
-            <span class="card-title">FLUXO OPERACIONAL</span>
-            <span class="card-status" id="taskStatus">OCIOSO</span>
-          </div>
-          <div class="task-body">
-            <div class="task-title" id="taskNome">Aguardando comando operacional...</div>
-            <div class="task-progress-bar">
-              <div class="progress-fill" id="taskProgressFill" style="width: 0%;"></div>
+            <!-- Explorador de Diretórios Permitidos -->
+            <div class="hud-card">
+              <div class="card-header">
+                <span class="card-title">DIRETÓRIOS AUTORIZADOS</span>
+                <span class="card-badge" id="dirAtualBadge">~</span>
+              </div>
+              <div class="dir-nav-bar">
+                <button class="hud-btn-mini" id="btnDirHome">Home</button>
+                <button class="hud-btn-mini" data-caminho="~/Documentos">Documentos</button>
+                <button class="hud-btn-mini" data-caminho="~/Documentos/Javis">Javis</button>
+                <button class="hud-btn-mini" data-caminho="~/Downloads">Downloads</button>
+              </div>
+              <div class="dir-list-container" id="dirListContainer">
+                <div class="text-muted text-center">Carregando itens...</div>
+              </div>
             </div>
-            <div class="task-time-row">
-              <span id="taskEstTime">EST: --</span>
-              <span id="taskElapsedTime">DEC: --</span>
+
+            <!-- Hardware e Processos -->
+            <div class="hud-card">
+              <div class="card-header">
+                <span class="card-title">PROCESSOS ATIVOS</span>
+                <button class="hud-btn-mini" id="btnAtualizarProcessos">ATUALIZAR</button>
+              </div>
+              <div class="processos-table-wrapper">
+                <table class="hud-table-mini" id="tabelaProcessos">
+                  <thead>
+                    <tr><th>PID</th><th>NOME</th><th>CPU %</th><th>RAM %</th></tr>
+                  </thead>
+                  <tbody id="corpoTabelaProcessos"></tbody>
+                </table>
+              </div>
             </div>
-            <ul class="task-steps-list" id="taskStepsList">
-              <!-- Etapas dinâmicas injetadas via JS -->
-            </ul>
+
+            <!-- Matriz de Permissões -->
+            <div class="hud-card">
+              <div class="card-header">
+                <span class="card-title">CONTROLE DE PERMISSÕES</span>
+                <button class="hud-btn-mini" id="btnSalvarPermissoes">SALVAR</button>
+              </div>
+              <div class="permissoes-matrix" id="permissoesMatrix">
+                <div class="perm-row"><span>Terminal Linux:</span> <span class="badge-status">Confirmação</span></div>
+                <div class="perm-row"><span>Exclusão de Arquivos:</span> <span class="badge-status">Confirmação</span></div>
+                <div class="perm-row"><span>Administração / Root:</span> <span class="badge-status">Confirmação</span></div>
+                <div class="perm-row"><span>Acesso a Pastas:</span> <span class="badge-status badge-ok">Restrito à Home</span></div>
+              </div>
+            </div>
+
           </div>
         </div>
+      </div>
 
-        <!-- Opções de Decisão Consultiva -->
-        <div class="hud-card options-card" id="optionsCard" style="display: none;">
-          <div class="card-header">
-            <span class="card-title">PONTO DE DECISÃO REQUERIDO</span>
+      <!-- ABA 6: CONFIGURAÇÕES & DIAGNÓSTICOS -->
+      <div class="tab-pane" id="pane-configuracoes">
+        <div class="panel-full-layout">
+          <div class="config-grid-layout">
+            
+            <!-- Áudio & Reconhecimento -->
+            <div class="hud-card">
+              <div class="card-header"><span class="card-title">ÁUDIO, MICROFONE E SÍNTESE</span></div>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label>Palavra de Ativação:</label>
+                  <input type="text" id="cfgPalavraAtivacao" class="hud-input" value="jarvis" />
+                </div>
+                <div class="form-field">
+                  <label>Sensibilidade / Limiar:</label>
+                  <input type="number" id="cfgSensibilidade" class="hud-input" step="0.001" min="0.001" max="0.1" value="0.0035" />
+                </div>
+                <div class="form-field">
+                  <label>Modelo STT (Transcrição):</label>
+                  <select id="cfgSttModelo" class="hud-select">
+                    <option value="base">faster-whisper (base) - Rápido</option>
+                    <option value="small">faster-whisper (small) - Preciso</option>
+                    <option value="tiny">faster-whisper (tiny) - Leve</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label>Voz Neural TTS (Piper):</label>
+                  <input type="text" id="cfgPiperModelo" class="hud-input" value="pt_BR-faber-medium" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Provedores de IA -->
+            <div class="hud-card">
+              <div class="card-header"><span class="card-title">PROVEDORES & MODELOS DE IA</span></div>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label>Prioridade 1 (Rápido):</label>
+                  <input type="text" id="cfgProv1" class="hud-input" value="groq" readonly />
+                </div>
+                <div class="form-field">
+                  <label>Prioridade 2 (Raciocínio):</label>
+                  <input type="text" id="cfgProv2" class="hud-input" value="gemini" readonly />
+                </div>
+                <div class="form-field">
+                  <label>Prioridade 3 (Amplo):</label>
+                  <input type="text" id="cfgProv3" class="hud-input" value="openrouter" readonly />
+                </div>
+                <div class="form-field">
+                  <label>Fallback Local (Offline):</label>
+                  <input type="text" id="cfgProvLocal" class="hud-input" value="ollama" readonly />
+                </div>
+              </div>
+            </div>
+
+            <!-- Aparência da Orbe e HUD -->
+            <div class="hud-card">
+              <div class="card-header"><span class="card-title">APARÊNCIA DO ORBE & HUD</span></div>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label>Matiz da Orbe (Graus HSL, faixa laranja/âmbar 20° a 35°):</label>
+                  <input type="range" id="cfgMatizRange" min="20" max="35" value="28" class="hud-range" />
+                  <span id="cfgMatizValor" class="text-muted">28° (Laranja Âmbar)</span>
+                </div>
+                <div class="form-field">
+                  <label>Taxa de Quadros Máxima:</label>
+                  <select id="cfgFps" class="hud-select">
+                    <option value="30">30 FPS (Eficiente)</option>
+                    <option value="60">60 FPS (Alto Desempenho)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Diagnósticos e Testes do Sistema -->
+            <div class="hud-card diag-card">
+              <div class="card-header"><span class="card-title">DIAGNÓSTICOS & TESTES EM TEMPO REAL</span></div>
+              <p class="card-subtitle">Execute testes automatizados dos subsistemas de hardware e software:</p>
+              <div class="diag-buttons-grid">
+                <button class="hud-btn-action" id="btnDiagMicrofone">🎤 TESTAR MICROFONE</button>
+                <button class="hud-btn-action" id="btnDiagFalante">🔊 TESTAR ALTO-FALANTES</button>
+                <button class="hud-btn-action" id="btnDiagIA">⚡ TESTAR CONEXÃO IA</button>
+              </div>
+              <div class="diag-results-box" id="diagResultsBox">
+                <span class="text-muted">Selecione um teste acima para validar os subsistemas.</span>
+              </div>
+            </div>
+
           </div>
-          <p class="options-desc">Selecione uma das opções abaixo ou responda por voz:</p>
-          <div class="options-container" id="optionsContainer">
-            <!-- Botões de opções injetados via JS -->
+
+          <div class="panel-bottom-actions">
+            <button class="hud-btn-action" id="btnSalvarTodasConfiguracoes">💾 SALVAR TODAS AS CONFIGURAÇÕES</button>
+            <span id="cfgSalvoFeedback" class="badge-status badge-ok" style="display: none;">Configurações salvas e aplicadas!</span>
           </div>
-          <button class="hud-btn-danger" id="btnCancelarTudo">CANCELAR TUDO</button>
         </div>
+      </div>
 
-        <!-- Cartão de Inteligência e Modelo -->
-        <div class="hud-card ai-card">
-          <div class="card-header">
-            <span class="card-title">MOTOR DE INTELIGÊNCIA</span>
-          </div>
-          <div class="ai-info-row">
-            <span class="ai-label">MODELO:</span>
-            <span class="ai-val" id="aiModelo">qwen2.5:3b (Local Ollama)</span>
-          </div>
-          <div class="ai-info-row">
-            <span class="ai-label">CONSUMO HOJE:</span>
-            <span class="ai-val" id="aiConsumo">0 req / 0 tokens</span>
-          </div>
-        </div>
-
-      </aside>
     </main>
 
-    <!-- Rodapé: Chat Embutido -->
+    <!-- Rodapé: Chat Embutido Persistente em Todas as Telas -->
     <footer class="hud-footer">
       <div class="chat-feed" id="chatFeed">
         <div class="chat-msg system">
           <span class="sender">SISTEMA:</span>
-          <span class="text">J.A.R.V.I.S. HUD ativo. Todos os subsistemas operacionais.</span>
+          <span class="text">J.A.R.V.I.S. HUD ativo. Todos os subsistemas e módulos conectados.</span>
         </div>
       </div>
       <form class="chat-input-bar" id="chatForm">

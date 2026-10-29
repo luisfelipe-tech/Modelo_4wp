@@ -584,3 +584,614 @@ body.modo-widget .hud-header .hud-controls {
 body.modo-compacto .hud-sidebar {
   max-width: 320px;
 }
+
+
+/* ==========================================================================
+   Navegação de Abas e Módulos HUD
+   ========================================================================== */
+.hud-nav-tabs {
+  display: flex;
+  gap: 6px;
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  padding: 4px;
+  overflow-x: auto;
+}
+
+.nav-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--c-text-muted);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  padding: 6px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.nav-tab:hover {
+  color: var(--c-orange-light);
+  background: rgba(255, 120, 0, 0.08);
+}
+
+.nav-tab.active {
+  color: #fff;
+  background: var(--c-orange-dim);
+  border-color: var(--c-orange);
+  box-shadow: 0 0 10px var(--c-orange-glow);
+}
+
+/* Painéis de Conteúdo das Abas */
+.tab-pane {
+  display: none;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.tab-pane.active {
+  display: flex;
+  flex: 1;
+}
+
+#pane-visao_geral.active {
+  display: flex;
+  gap: 12px;
+}
+
+.panel-full-layout {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.panel-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: var(--c-orange-light);
+}
+
+.hud-input-sm, .hud-select-sm {
+  background: rgba(8, 10, 14, 0.85);
+  border: 1px solid var(--c-border);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.72rem;
+  padding: 5px 8px;
+  border-radius: 4px;
+  outline: none;
+}
+
+.hud-btn-sm {
+  background: rgba(255, 120, 0, 0.15);
+  border: 1px solid var(--c-border);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.hud-btn-sm:hover {
+  background: var(--c-orange);
+  box-shadow: 0 0 8px var(--c-orange-glow);
+}
+
+/* ==========================================================================
+   Grafo de Conhecimento
+   ========================================================================== */
+.grafo-container-wrapper {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.grafo-canvas-area {
+  flex: 1;
+  background: rgba(6, 7, 10, 0.9);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.grafo-canvas-area:active {
+  cursor: grabbing;
+}
+
+.grafo-inspector {
+  width: 320px;
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+}
+
+.inspector-header {
+  padding: 10px 14px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  border-bottom: 1px solid var(--c-border);
+  color: var(--c-orange-light);
+}
+
+.inspector-body {
+  padding: 12px;
+  font-size: 0.78rem;
+  overflow-y: auto;
+  flex: 1;
+  line-height: 1.5;
+}
+
+.inspector-entity-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #fff;
+  margin-bottom: 4px;
+}
+
+.inspector-prop-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+.inspector-prop-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid rgba(255, 120, 0, 0.1);
+  font-size: 0.72rem;
+}
+
+.inspector-prop-table td:first-child {
+  color: var(--c-text-muted);
+  width: 40%;
+}
+
+/* ==========================================================================
+   Memória Persistente e Tabelas
+   ========================================================================== */
+.table-container {
+  flex: 1;
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  overflow: auto;
+}
+
+.hud-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  text-align: left;
+}
+
+.hud-table th {
+  background: rgba(14, 16, 22, 0.95);
+  padding: 10px 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--c-orange-light);
+  border-bottom: 1px solid var(--c-border);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.hud-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(255, 120, 0, 0.1);
+  color: #e0e4ec;
+  user-select: text;
+}
+
+.hud-table tr:hover {
+  background: rgba(255, 120, 0, 0.05);
+}
+
+.memoria-form-card {
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-border-bright);
+  box-shadow: 0 0 15px var(--c-orange-glow);
+  border-radius: 6px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.form-field.full-width {
+  grid-column: span 2;
+}
+
+.form-field label {
+  font-size: 0.7rem;
+  color: var(--c-text-muted);
+  letter-spacing: 0.5px;
+}
+
+.hud-input, .hud-select, .hud-textarea {
+  background: rgba(8, 10, 14, 0.85);
+  border: 1px solid var(--c-border);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.78rem;
+  padding: 8px 10px;
+  border-radius: 4px;
+  outline: none;
+  user-select: text;
+}
+
+.hud-textarea {
+  resize: vertical;
+}
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.hud-btn-action {
+  background: var(--c-orange-dim);
+  border: 1px solid var(--c-orange);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 8px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.hud-btn-action:hover {
+  background: var(--c-orange);
+  box-shadow: 0 0 12px var(--c-orange-glow);
+}
+
+.hud-btn-secondary {
+  background: transparent;
+  border: 1px solid var(--c-border);
+  color: var(--c-text-muted);
+  font-family: inherit;
+  font-size: 0.72rem;
+  padding: 8px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Pesquisa Web & Galeria de Imagens
+   ========================================================================== */
+.pesquisa-content-area {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 12px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.pesquisa-snippets-list {
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.snippet-card {
+  background: rgba(10, 12, 16, 0.6);
+  border: 1px solid var(--c-border);
+  border-radius: 5px;
+  padding: 10px;
+  user-select: text;
+}
+
+.snippet-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--c-orange-light);
+  margin-bottom: 4px;
+}
+
+.snippet-text {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+.snippet-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  color: var(--c-text-muted);
+  text-decoration: none;
+}
+
+.snippet-link:hover {
+  color: var(--c-orange);
+}
+
+.imagens-gallery-grid {
+  padding: 12px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  flex: 1;
+}
+
+.imagem-card {
+  background: rgba(10, 12, 16, 0.85);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.2s ease;
+}
+
+.imagem-card:hover {
+  border-color: var(--c-orange);
+  box-shadow: 0 0 10px var(--c-orange-glow);
+  transform: translateY(-2px);
+}
+
+.imagem-thumb-wrapper {
+  width: 100%;
+  height: 120px;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.imagem-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s;
+}
+
+.imagem-card:hover .imagem-thumb {
+  transform: scale(1.05);
+}
+
+.imagem-info {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  user-select: text;
+}
+
+.imagem-titulo {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.imagem-fonte {
+  font-size: 0.65rem;
+  color: var(--c-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.imagem-fonte:hover {
+  color: var(--c-orange);
+}
+
+/* ==========================================================================
+   Sistema Linux & Ferramentas
+   ========================================================================== */
+.sistema-grid-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto 1fr;
+  gap: 12px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.apps-launcher-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.app-btn {
+  background: rgba(255, 120, 0, 0.08);
+  border: 1px solid var(--c-border);
+  border-radius: 5px;
+  padding: 10px 8px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s;
+}
+
+.app-btn:hover {
+  background: var(--c-orange-dim);
+  border-color: var(--c-orange);
+  box-shadow: 0 0 8px var(--c-orange-glow);
+}
+
+.dir-nav-bar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.dir-list-container {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  padding: 6px;
+  font-size: 0.72rem;
+}
+
+.dir-item {
+  padding: 4px 6px;
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 120, 0, 0.05);
+  cursor: pointer;
+}
+
+.dir-item:hover {
+  background: rgba(255, 120, 0, 0.1);
+  color: var(--c-orange-light);
+}
+
+.processos-table-wrapper {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.hud-table-mini {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.7rem;
+}
+
+.hud-table-mini th {
+  padding: 6px;
+  color: var(--c-orange-light);
+  border-bottom: 1px solid var(--c-border);
+  text-align: left;
+}
+
+.hud-table-mini td {
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(255, 120, 0, 0.05);
+}
+
+.permissoes-matrix {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.perm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.75rem;
+  padding: 6px 8px;
+  background: rgba(10, 12, 16, 0.5);
+  border-radius: 4px;
+}
+
+.badge-status {
+  font-size: 0.65rem;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: rgba(255, 120, 0, 0.2);
+  color: var(--c-orange-light);
+  border: 1px solid var(--c-border);
+}
+
+.badge-ok {
+  background: rgba(70, 180, 80, 0.2);
+  color: #7ee787;
+  border-color: rgba(70, 180, 80, 0.4);
+}
+
+/* ==========================================================================
+   Configurações e Diagnósticos
+   ========================================================================== */
+.config-grid-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.diag-buttons-grid {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.diag-results-box {
+  margin-top: 10px;
+  padding: 10px;
+  background: rgba(8, 10, 14, 0.9);
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  min-height: 60px;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  user-select: text;
+}
+
+.panel-bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 6px;
+}

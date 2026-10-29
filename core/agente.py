@@ -4,7 +4,9 @@ confirmação de ações protegidas, controle de etapas e estimativa de tempo.
 """
 from __future__ import annotations
 
+import re
 import time
+import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.auditoria import auditoria
@@ -13,6 +15,27 @@ from core.config_loader import ConfigManager
 from core.estimativa_tempo import EstimadorTempo
 from core.seguranca import comando_terminal_eh_critico, eh_acao_protegida
 from ferramentas.basicas import FerramentasBasicas
+
+
+def normalizar(texto: str) -> str:
+    """minúsculas, sem acento e sem pontuação (\"Opção 2!\" -> \"opcao 2\")."""
+    nfd = unicodedata.normalize("NFD", texto.lower())
+    sem_acento = "".join(c for c in nfd if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", sem_acento)).strip()
+
+
+# Só cancela se a frase INTEIRA for um pedido de parada. "para" solto dentro de
+# "pesquise para mim" ou "preparar" não cancela nada.
+_CANCELAR = re.compile(
+    r"^(?:jarvis )?(?:para|pare|espera|espere|cancela|cancele|cancelar|aborta|aborte|abortar)"
+    r"(?: (?:tudo|isso|agora|ai|por favor|a tarefa|a operacao|jarvis))*$"
+)
+
+# "pesquise X", "procure X na internet", "busque X", "pesquisar X"
+_PESQUISA = re.compile(
+    r"^(?:jarvis )?(?:por favor )?(?:pesquis\w*|procur\w*|busc\w*|busq\w*)\s+(?:(?:na|pela|no) (?:internet|web|google)\s+)?"
+    r"(?:(?:por|sobre|a respeito de|para mim)\s+)?(?P<consulta>.+)$"
+)
 
 
 class AgenteExecucao:
@@ -46,7 +69,7 @@ class AgenteExecucao:
         texto_norm = texto.lower().strip()
 
         # 0. Interrupção / Cancelamento
-        if any(c in texto_norm for c in ["para", "espera", "cancela", "cancelar tudo", "cancela tudo", "abortar"]):
+        if _CANCELAR.match(normalizar(texto)):
             from core.eventos import barramento
             barramento.publicar("opcoes", None)
             barramento.publicar("tarefa", None)
@@ -134,12 +157,11 @@ class AgenteExecucao:
     def _tratar_resposta_plano(self, resposta_usuario: str, usuario: str) -> str:
         """Executa após a confirmação/escolha da opção pelo usuário."""
         t = self.obter_tratamento()
-        r = resposta_usuario.lower()
+        palavras = set(normalizar(resposta_usuario).split())
 
-        opcao_escolhida = 1
-        if "segunda" in r or "opcao 2" in r or "2" == r:
+        if palavras & {"segunda", "dois", "2"}:
             opcao_escolhida = 2
-        elif any(rec in r for rec in ["primeira", "recomendada", "opcao 1", "pode fazer", "sim", "prossiga", "1"]):
+        elif palavras & {"primeira", "recomendada", "um", "1", "sim", "prossiga", "pode"}:
             opcao_escolhida = 1
         else:
             return f"Perdoe-me, {t}. Por favor indique 'a recomendada', 'opção 1', 'opção 2' ou 'cancelar'."
@@ -152,8 +174,9 @@ class AgenteExecucao:
         barramento.publicar("opcoes", None)
         barramento.publicar("estado", "pensando")
 
-        # Simulação narrada por etapas
-        tempo_real_s = 2.4
+        # Executa de verdade o pedido original (antes isto só imprimia "concluído")
+        resultado = self._executar_modo_direto(plano["pedido"], usuario)
+        tempo_real_s = max(0.1, self.relogio() - t_inicio)
         self.estimador.registrar_execucao(
             "tarefa_complexa",
             tempo_estimado_s=plano["tempo_estimado_s"],
@@ -182,20 +205,59 @@ class AgenteExecucao:
             sucesso=True,
         )
 
-        resumo = (
-            f"Etapa 1 de 2 concluída com sucesso.\n"
-            f"Etapa 2 de 2 finalizada.\n\n"
-            f"✅ **Resumo Final**:\n"
-            f"• Solicitação: '{plano['pedido']}' executada com Opção {opcao_escolhida}.\n"
-            f"• Tempo real: {round(tempo_real_s, 1)}s (estimado: {self.estimador.formatar_estimativa(plano['tempo_estimado_s'])}).\n"
-            f"• Desfazer: Caso deseje reverter, backups e histórico estão registrados em logs/auditoria.log."
+        return (
+            f"✅ **Resumo Final** (Opção {opcao_escolhida}):\n"
+            f"{resultado}\n"
+            f"• Tempo real: {round(tempo_real_s, 1)}s "
+            f"(estimado: {self.estimador.formatar_estimativa(plano['tempo_estimado_s'])})."
         )
-        return resumo
+
+    def _pesquisar_e_resumir(self, consulta: str, texto_original: str, usuario: str) -> str:
+        """Busca na web e, se houver LLM, resume o resultado em até 2 frases."""
+        t = self.obter_tratamento()
+        from core.eventos import barramento
+        barramento.publicar("estado", "pensando")
+        resultado = FerramentasBasicas.buscar_web(consulta)
+        if resultado is None:
+            return (f"Não consegui obter resultados da web para '{consulta}' agora, {t}. "
+                    "Verifique a conexão com a internet.")
+
+        # Busca e envia imagens reais se configurado ou se solicitado visualmente
+        try:
+            from core.pesquisa_web import pesquisador_web
+            cfg_pesquisa = self.config_mgr.carregar_yaml("pesquisa.yaml", {})
+            if cfg_pesquisa.get("exibir_imagens_automatico", True) or any(w in texto_original.lower() for w in ["foto", "imagem", "figura", "visual", "veja"]):
+                imgs = pesquisador_web.buscar_imagens(consulta, max_imagens=4)
+                if imgs:
+                    barramento.publicar("imagens_encontradas", {
+                        "consulta": consulta,
+                        "imagens": imgs,
+                        "total_imagens": len(imgs),
+                    })
+        except Exception:
+            pass
+        if self.roteador:
+            prompt = (
+                f"Pedido do usuário: {texto_original}\n\n"
+                f"Resultados de uma busca na web:\n{resultado}\n\n"
+                "Responda em português, em no máximo 2 frases curtas, usando apenas os resultados "
+                "acima. Se eles não responderem ao pedido, diga isso."
+            )
+            try:
+                return self.roteador.responder(prompt, usuario=usuario)
+            except Exception as e:
+                print(f"[Jarvis] Resumo da busca falhou ({e}); devolvendo o resultado bruto.")
+        return f"Encontrei isto sobre '{consulta}', {t}:\n{resultado}"
 
     def _executar_modo_direto(self, texto: str, usuario: str) -> str:
         """Executa diretamente e responde em uma frase concisa."""
         t = self.obter_tratamento()
         texto_norm = texto.lower()
+
+        # Pesquisa na web ("pesquise X", "procure X na internet", "busque X")
+        m_pesquisa = _PESQUISA.match(normalizar(texto))
+        if m_pesquisa:
+            return self._pesquisar_e_resumir(m_pesquisa.group("consulta").strip(), texto, usuario)
 
         # Consultas de data e hora
         if "horas" in texto_norm or "que dia" in texto_norm or "data de hoje" in texto_norm:

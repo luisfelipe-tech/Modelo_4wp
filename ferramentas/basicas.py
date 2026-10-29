@@ -156,22 +156,38 @@ class FerramentasBasicas:
         return f"Hoje é {dia_sem}, {agora.strftime('%d/%m/%Y')} e agora são {agora.strftime('%H:%M')}."
 
     @staticmethod
-    def pesquisar_web(consulta: str) -> str:
-        """Busca simples na web via DuckDuckGo HTML sem dependências pesadas."""
+    def buscar_web(consulta: str, max_resultados: int = 3) -> Optional[str]:
+        """
+        Busca na web (DuckDuckGo HTML, sem dependências). Devolve o texto dos primeiros
+        resultados ou None se a busca falhou / não achou nada — quem chama decide o que dizer.
+        """
+        import html
+        import re
         import urllib.parse
         import urllib.request
         try:
             termo = urllib.parse.quote_plus(consulta)
             url = f"https://html.duckduckgo.com/html/?q={termo}"
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-            with urllib.request.urlopen(req, timeout=5.0) as resp:
+            with urllib.request.urlopen(req, timeout=8.0) as resp:
                 conteudo = resp.read().decode("utf-8", errors="ignore")
-                # Extrai trecho do primeiro resultado
-                import re
-                snippets = re.findall(r'<a class="result__snippet[^>]*>(.*?)</a>', conteudo, re.DOTALL)
-                if snippets:
-                    limpo = re.sub(r"<[^>]+>", "", snippets[0]).strip()
-                    return f"Resultado da busca para '{consulta}': {limpo}"
-                return f"Busca realizada para '{consulta}', senhor."
-        except Exception:
+        except Exception as e:
+            print(f"[Jarvis] Busca na web falhou: {e}")
+            return None
+        snippets = re.findall(r'<a class="result__snippet[^>]*>(.*?)</a>', conteudo, re.DOTALL)
+        limpos = []
+        for sn in snippets:
+            txt = html.unescape(re.sub(r"<[^>]+>", "", sn)).strip()
+            if txt:
+                limpos.append(txt)
+            if len(limpos) >= max_resultados:
+                break
+        return "\n".join(f"- {t}" for t in limpos) if limpos else None
+
+    @staticmethod
+    def pesquisar_web(consulta: str) -> str:
+        """Versão em texto pronto para falar (mantida por compatibilidade)."""
+        resultado = FerramentasBasicas.buscar_web(consulta, max_resultados=1)
+        if resultado is None:
             return f"Não foi possível obter dados da web para '{consulta}' no momento."
+        return f"Resultado da busca para '{consulta}': {resultado.lstrip('- ').strip()}"

@@ -1,0 +1,28 @@
+# Permissões do Jarvis para o sistema operacional Linux
+nivel_padrao: autorizado
+
+# Permissões por categoria de aplicativo (autorizado, confirmacao, bloqueado)
+aplicativos:
+  navegador: autorizado
+  terminal: confirmacao
+  arquivos: autorizado
+  vscode: autorizado
+  spotify: autorizado
+  calculadora: autorizado
+  editor: autorizado
+
+# Diretórios que o Jarvis tem autorização para consultar e manipular
+pastas_permitidas:
+  - "~"
+  - "~/Documentos"
+  - "~/Downloads"
+  - "~/Imagens"
+  - "~/Documentos/Javis"
+
+# Categorias de operação e nível de confirmação
+operacoes:
+  leitura: autorizado
+  escrita: autorizado
+  exclusao: confirmacao
+  administracao: confirmacao
+  instalacao: confirmacao

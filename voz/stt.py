@@ -17,6 +17,15 @@ from core.config_loader import ConfigManager
 
 PROJETO_DIR = Path(__file__).resolve().parent.parent
 
+_avisos_dados: set = set()
+
+
+def _avisar_uma_vez(chave: str, mensagem: str) -> None:
+    """Mostra o erro no terminal uma única vez (evita inundar o log a cada fala)."""
+    if chave not in _avisos_dados:
+        _avisos_dados.add(chave)
+        print(f"[Jarvis][STT] {mensagem}")
+
 
 class TranscritorVoz:
     """Gerencia a transcrição de áudio para texto em português."""
@@ -29,6 +38,7 @@ class TranscritorVoz:
         self.config_mgr = config_mgr or ConfigManager()
         self._custom = transcritor_custom
         self._whisper_model = None
+        self._whisper_falhou = False
 
     def _obter_groq_key(self) -> Optional[str]:
         env_file = PROJETO_DIR / ".env"
@@ -39,15 +49,22 @@ class TranscritorVoz:
 
     def _carregar_whisper_local(self):
         """Lazy loading do faster-whisper para não consumir memória antes da hora."""
-        if self._whisper_model is None:
+        if self._whisper_model is None and not self._whisper_falhou:
             try:
                 from faster_whisper import WhisperModel
                 cfg = self.config_mgr.obter_voz()
                 tamanho = cfg.get("stt_modelo", "base")
                 self._whisper_model = WhisperModel(tamanho, device="cpu", compute_type="int8")
             except Exception as e:
-                # Caso faster-whisper ainda não tenha sido compilado/baixado
+                # Antes o erro sumia e o Jarvis simplesmente "não ouvia". Agora ele avisa o motivo.
                 self._whisper_model = None
+                self._whisper_falhou = True
+                _avisar_uma_vez(
+                    "whisper",
+                    f"faster-whisper indisponível ({type(e).__name__}: {e}). "
+                    "Instale com: .venv/bin/pip install faster-whisper  "
+                    "(ou defina GROQ_API_KEY no .env para transcrever pela nuvem).",
+                )
 
     def liberar_memoria(self):
         """Libera o modelo da RAM quando ocioso."""
@@ -84,8 +101,9 @@ class TranscritorVoz:
             )
             if res.status_code == 200:
                 return res.json().get("text", "").strip()
-        except Exception:
-            pass
+            _avisar_uma_vez("groq_http", f"Groq respondeu HTTP {res.status_code}; usando o Whisper local.")
+        except Exception as e:
+            _avisar_uma_vez("groq_erro", f"Falha ao falar com o Groq ({type(e).__name__}: {e}); usando o Whisper local.")
         return None
 
     def transcrever(self, audio: np.ndarray) -> str:
@@ -112,7 +130,12 @@ class TranscritorVoz:
                     audio, language="pt", beam_size=1, vad_filter=True
                 )
                 return " ".join(s.text for s in segmentos).strip()
-            except Exception:
-                pass
+            except Exception as e:
+                _avisar_uma_vez("whisper_transcricao", f"Erro ao transcrever ({type(e).__name__}: {e}).")
+        else:
+            _avisar_uma_vez(
+                "sem_motor",
+                "Nenhum motor de transcrição disponível: não há faster-whisper nem GROQ_API_KEY.",
+            )
 
         return ""

@@ -88,6 +88,12 @@ class ExecutorComandosFixos:
         texto = _normalizar_texto(texto_bruto)
         t = self._tratamento()
 
+        # 0. VERIFICAÇÃO DE ESCUTA E ÁUDIO
+        res_audio = self._processar_audicao_e_voz(texto, t)
+        if res_audio:
+            auditoria.registrar("comando_fixo_audio", {"texto": texto_bruto}, usuario=usuario, sucesso=res_audio.executado)
+            return res_audio
+
         # 1. MÚSICA / PLAYERCTL
         res_musica = self._processar_musica(texto, t)
         if res_musica:
@@ -138,6 +144,32 @@ class ExecutorComandosFixos:
 
         # Não corresponde a nenhum comando fixo -> encaminhar para LLM
         return ComandoResultado(reconhecido=False, executado=False, resposta="")
+
+    def _processar_audicao_e_voz(self, texto: str, t: str) -> Optional[ComandoResultado]:
+        frases_escuta = [
+            "esta me ouvindo", "voce esta me ouvindo", "consegue me ouvir",
+            "esta me escutando", "voce me ouve", "me ouve", "esta ouvindo",
+            "teste de microfone", "testar microfone", "teste de mic",
+        ]
+        if any(f in texto for f in frases_escuta):
+            return ComandoResultado(
+                reconhecido=True,
+                executado=True,
+                resposta=f"Sim, {t}, estou ouvindo com clareza. O microfone e o reconhecimento de voz estão ativos.",
+            )
+
+        frases_som = [
+            "teste de som", "teste de audio", "teste os alto falantes", "teste de voz",
+            "testar voz", "testar som", "testar alto falante",
+        ]
+        if any(f in texto for f in frases_som):
+            return ComandoResultado(
+                reconhecido=True,
+                executado=True,
+                resposta=f"Reprodução de áudio e síntese de voz perfeitamente operacionais, {t}.",
+            )
+
+        return None
 
     def _processar_musica(self, texto: str, t: str) -> Optional[ComandoResultado]:
         # Tocar música específica: "toca bohemian rhapsody", "toque queen"

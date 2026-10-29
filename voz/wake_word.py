@@ -79,7 +79,7 @@ class DetectorWakeWord:
 
         # Nível de energia mínimo para evitar processar silêncio
         rms = np.sqrt(np.mean(audio**2))
-        if rms < 0.01:
+        if rms < 0.0035:
             return False, ""
 
         if self.transcritor_rapido:

@@ -99,12 +99,26 @@ class SessaoVoz:
     def definir_estado(self, novo_estado: str) -> None:
         self.estado = novo_estado
         mapeamento = {
+            "repouso": "espera",
+            "espera": "espera",
+            "escuta": "ouvindo",
             "ouvindo": "ouvindo",
             "mudo": "mudo",
+            "transcricao": "transcricao",
+            "transcrevendo": "transcricao",
             "processando": "pensando",
+            "processamento": "pensando",
+            "pensando": "pensando",
+            "execucao": "execucao",
+            "executando": "execucao",
+            "fala": "falando",
+            "falando": "falando",
             "em conversa": "ouvindo",
             "aguardando senha": "aguardando_senha",
+            "aguardando_senha": "aguardando_senha",
+            "aguardando_decisao": "aguardando_decisao",
             "autenticando": "autenticando",
+            "erro": "erro",
         }
         barramento.publicar("estado", mapeamento.get(novo_estado, novo_estado))
 
@@ -121,6 +135,13 @@ class SessaoVoz:
             return True
         return False
 
+    def _avisar_microfone(self, e: Exception) -> None:
+        """Mostra a falha do microfone uma vez, em vez de fingir que só havia silêncio."""
+        if not getattr(self, "_aviso_mic_dado", False):
+            self._aviso_mic_dado = True
+            print(f"[Jarvis] Não consegui usar o microfone ({type(e).__name__}: {e}). "
+                  "Confira o dispositivo de entrada (pavucontrol) e a permissão de áudio.")
+
     def _ouvir_segundos(self, segundos: float) -> np.ndarray:
         """Grava áudio do microfone por N segundos."""
         try:
@@ -128,8 +149,100 @@ class SessaoVoz:
             audio = sd.rec(int(segundos * SR), samplerate=SR, channels=1, dtype="float32")
             sd.wait()
             return audio[:, 0]
-        except Exception:
+        except Exception as e:
+            self._avisar_microfone(e)
             return np.zeros(int(segundos * SR), dtype=np.float32)
+
+    def _ouvir_ate_silencio(
+        self,
+        max_s: float = 10.0,
+        silencio_s: float = 1.0,
+        espera_inicio_s: float = 4.0,
+        limiar: Optional[float] = None,
+    ) -> np.ndarray:
+        """
+        Grava até a pessoa terminar de falar com buffer de pré-roll (0.4s)
+        para preservar o início da fala sem corte de sílabas.
+        Envia nível de amplitude em tempo real para o HUD.
+        """
+        from collections import deque
+        if limiar is None:
+            cfg_voz = self.config_mgr.obter_voz() or {}
+            limiar = float(cfg_voz.get("limiar_silencio", 0.0035))
+
+        try:
+            import sounddevice as sd
+        except Exception as e:
+            self._avisar_microfone(e)
+            return self._ouvir_segundos(min(max_s, 5.0))
+
+        bloco = int(0.1 * SR)
+        pre_roll: deque = deque(maxlen=4)
+        blocos: list = []
+        falou, mudo_s, total_s = False, 0.0, 0.0
+
+        try:
+            with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=bloco) as fluxo:
+                while total_s < max_s and self._rodando_ou_manual():
+                    dados, _ = fluxo.read(bloco)
+                    b = np.asarray(dados[:, 0], dtype=np.float32).copy()
+                    total_s += 0.1
+                    rms = float(np.sqrt(np.mean(b ** 2)))
+                    barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
+
+                    if not falou:
+                        pre_roll.append(b)
+                        if rms > limiar:
+                            falou = True
+                            mudo_s = 0.0
+                            blocos.extend(list(pre_roll))
+                        elif total_s >= espera_inicio_s:
+                            break
+                    else:
+                        blocos.append(b)
+                        if rms > limiar:
+                            mudo_s = 0.0
+                        else:
+                            mudo_s += 0.1
+                            if mudo_s >= silencio_s:
+                                break
+        except Exception as e:
+            self._avisar_microfone(e)
+            return np.zeros(int(1.0 * SR), dtype=np.float32)
+
+        return np.concatenate(blocos) if blocos else np.zeros(0, dtype=np.float32)
+
+    def testar_microfone(self, segundos: float = 2.0) -> Dict[str, Any]:
+        """Grava uma amostra do microfone e avalia amplitude e saúde da captura."""
+        try:
+            import sounddevice as sd
+            audio = sd.rec(int(segundos * SR), samplerate=SR, channels=1, dtype="float32")
+            sd.wait()
+            dados = audio[:, 0]
+            rms = float(np.sqrt(np.mean(dados**2)))
+            pico = float(np.max(np.abs(dados)))
+            status = "excelente" if rms > 0.01 else ("adequado" if rms > 0.002 else "baixo_ou_silencio")
+            return {
+                "sucesso": True,
+                "rms": round(rms, 5),
+                "pico": round(pico, 4),
+                "status": status,
+                "mensagem": f"Microfone ativo. RMS: {round(rms, 5)}, Nível de sinal: {status}.",
+            }
+        except Exception as e:
+            return {"sucesso": False, "erro": str(e), "status": "indisponivel", "mensagem": f"Erro no microfone: {e}"}
+
+    def testar_alto_falante(self) -> Dict[str, Any]:
+        """Toca som de confirmação para validar alto-falantes."""
+        try:
+            self.sintetizador.falar_dinamico("Teste de alto-falante e sintetizador concluído com sucesso.", bloqueante=True)
+            return {"sucesso": True, "mensagem": "Áudio reproduzido com sucesso."}
+        except Exception as e:
+            return {"sucesso": False, "erro": str(e), "mensagem": f"Erro na reprodução: {e}"}
+
+    def _rodando_ou_manual(self) -> bool:
+        """True se o loop está rodando ou se a sessão foi chamada direto (sem loop)."""
+        return self._rodando or self._thread_escuta is None
 
     def processar_fala_usuario(
         self, audio: np.ndarray, texto_previamente_transcrito: Optional[str] = None
@@ -141,9 +254,15 @@ class SessaoVoz:
         3. Autentica a voz via AutenticadorVoz.
         4. Executa no cérebro.
         """
-        texto = texto_previamente_transcrito or self.transcritor.transcrever(audio)
+        # Estado de transcrição
+        if not texto_previamente_transcrito:
+            self.definir_estado("transcricao")
+            texto = self.transcritor.transcrever(audio)
+        else:
+            texto = texto_previamente_transcrito
+
         if not texto or not texto.strip():
-            self.definir_estado("em conversa" if self.em_modo_conversa else "ouvindo")
+            self.definir_estado("em conversa" if self.em_modo_conversa else "espera")
             return ""
 
         # Notifica nível de amplitude do microfone ao HUD
@@ -215,21 +334,27 @@ class SessaoVoz:
             usuario_ativo = res_auth.usuario or "Felipe"
 
         # Executa no cérebro
+        self.definir_estado("pensando")
         resposta = self.cerebro.processar_texto(
             texto, canal="voz", usuario=usuario_ativo
         )
+        self.definir_estado("falando")
         self.sintetizador.falar_dinamico(resposta, bloqueante=False)
 
         self.ultimo_comando_ts = self.relogio()
-        self.definir_estado("em conversa" if self.em_modo_conversa else "ouvindo")
+        self.definir_estado("em conversa" if self.em_modo_conversa else "espera")
         return resposta
 
-    def lidar_com_ativacao_wake_word(self, comando_imediato: str = "") -> None:
+    def lidar_com_ativacao_wake_word(
+        self, comando_imediato: str = "", audio_ativacao: Optional[np.ndarray] = None
+    ) -> None:
         """
         Trata o momento exato em que 'Jarvis' é detectado:
         1. Se for abertura de sessão (> 3h): toca saudação do período e liga modo conversa.
         2. Senão: responde 'Sim, senhor' imediatamente (< 300ms).
-        3. Se houver comando imediato na mesma frase, processa sem pedir repetição.
+        3. Se houver comando na mesma frase, processa sem pedir repetição — verificando a voz
+           com o áudio em que a frase foi dita (e não com 1,5 s de silêncio gravados depois).
+        4. Se NÃO houver comando, escuta o que vem a seguir até a pessoa terminar de falar.
         """
         barramento.publicar("estado", "ativacao")
 
@@ -255,9 +380,20 @@ class SessaoVoz:
         self.detector.retomar()
 
         if comando_imediato:
-            # Processa o restante da frase sem pedir repetição!
-            audio_comando = self._ouvir_segundos(1.5)
+            if audio_ativacao is not None and len(audio_ativacao) > 0:
+                audio_comando = audio_ativacao
+            else:
+                audio_comando = self._ouvir_segundos(1.5)
             self.processar_fala_usuario(audio_comando, texto_previamente_transcrito=comando_imediato)
+            return
+
+        # Só "Jarvis": espera o comando em seguida (no modo conversa o loop já escuta sozinho).
+        if not self.em_modo_conversa:
+            audio_cmd = self._ouvir_ate_silencio(max_s=10.0, silencio_s=1.0, espera_inicio_s=5.0)
+            if len(audio_cmd) > 0 and float(np.sqrt(np.mean(audio_cmd ** 2))) > 0.0035:
+                self.processar_fala_usuario(audio_cmd)
+            else:
+                self.definir_estado("ouvindo")
 
     def iniciar_loop(self) -> None:
         """Loop de escuta contínua no terminal / microfone."""
@@ -280,11 +416,11 @@ class SessaoVoz:
                     self.sintetizador.falar_despedida()
                     continue
 
-                # No modo conversa, ouve continuamente as falas
-                audio_fala = self._ouvir_segundos(3.0)
+                # No modo conversa, ouve continuamente as falas (até a pessoa terminar a frase)
+                audio_fala = self._ouvir_ate_silencio(max_s=10.0, silencio_s=1.0, espera_inicio_s=3.0)
                 if len(audio_fala) > 0:
                     rms = float(np.sqrt(np.mean(audio_fala**2)))
-                    if rms > 0.015:
+                    if rms > 0.004:
                         self.processar_fala_usuario(audio_fala)
                 continue
 
@@ -295,11 +431,11 @@ class SessaoVoz:
 
             if len(audio) > 0:
                 rms = float(np.sqrt(np.mean(audio**2)))
-                if rms > 0.01:
+                if rms > 0.0035:
                     barramento.publicar("nivel_voz_usuario", min(1.0, rms * 4.0))
                     detectado, comando = self.detector.detectar_no_audio(audio)
                     if detectado:
-                        self.lidar_com_ativacao_wake_word(comando_imediato=comando)
+                        self.lidar_com_ativacao_wake_word(comando_imediato=comando, audio_ativacao=audio)
 
     def _saudar_ao_iniciar(self) -> None:
         """Fala a saudação de boas-vindas ao iniciar o sistema (uma vez por sessão/dia)."""

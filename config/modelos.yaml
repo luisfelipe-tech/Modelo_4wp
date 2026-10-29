@@ -4,7 +4,7 @@ provedores:
     nome: "Groq"
     base_url: "https://api.groq.com/openai/v1"
     env_key: "GROQ_API_KEY"
-    modelo_padrao: "llama-3.3-70b-versatile"
+    modelo_padrao: "openai/gpt-oss-120b"
     modelos_alternativos:
       - "llama-3.1-8b-instant"
     signup_url: "https://console.groq.com/keys"

@@ -71,6 +71,7 @@ def test_falar_dinamico_cai_no_espeak_se_piper_falhar(monkeypatch):
     sint = SintetizadorVoz()
     sint.motor = _motor_falso(False)
     sint.tocador = MagicMock()
+    sint.tocador._interrupcao_protegida = False
     chamadas = []
     processo = MagicMock()
     monkeypatch.setattr("voz.tts.shutil.which", lambda n: "/usr/bin/espeak-ng" if n == "espeak-ng" else None)

@@ -19,7 +19,7 @@ from voz.tts import AUDIO_DIR, SintetizadorVoz
 
 
 def test_latencia_audio_instantaneo():
-    """Garante que a resposta 'Sim, senhor' pré-gravada é carregada e iniciada em menos de 300 ms."""
+    """Garante que a resposta 'Sim, senhor' pré-gravada inicia em menos de 300 ms sem esperar o fim do áudio."""
     sintetizador = SintetizadorVoz()
     p_sim = AUDIO_DIR / "sim_senhor_1.wav"
     assert p_sim.exists()
@@ -28,21 +28,21 @@ def test_latencia_audio_instantaneo():
     inicio_reproducao = []
     mock_sd = SimpleNamespace(
         stop=MagicMock(),
-        wait=MagicMock(),
+        wait=MagicMock(side_effect=lambda: time.sleep(0.5)),
         play=MagicMock(side_effect=lambda *_: inicio_reproducao.append(time.perf_counter())),
     )
     t_inicio = time.perf_counter()
     with patch.dict("sys.modules", {"soundfile": mock_sf, "sounddevice": mock_sd}), \
             patch("voz.tts.random.choice", return_value=p_sim):
         sintetizador.falar_sim_senhor_instantaneo()
+        duracao_chamada_ms = (time.perf_counter() - t_inicio) * 1000.0
         t_inicio_reproducao_ms = (inicio_reproducao[0] - t_inicio) * 1000.0
         sintetizador.falar_sim_senhor_instantaneo()
 
     assert t_inicio_reproducao_ms < 300.0
+    assert duracao_chamada_ms < 300.0  # retorna sem esperar o fim do áudio
     assert len(inicio_reproducao) == 2
     assert mock_sf.read.call_count == 1
-    mock_sd.wait.assert_not_called()
-
 
 def test_nenhum_audio_gravado_em_disco(tmp_path):
     """Garante que a escuta e autenticação não persistem arquivos de áudio (.wav/.mp3) no disco."""

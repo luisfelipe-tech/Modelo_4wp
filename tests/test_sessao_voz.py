@@ -20,6 +20,21 @@ from voz.stt import TranscritorVoz
 from voz.wake_word import DetectorWakeWord
 
 
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _sem_audio_real(monkeypatch):
+    """Impede que qualquer teste de sessão toque o PortAudio real."""
+    import sys as _sys
+    from types import SimpleNamespace as _NS
+    from unittest.mock import MagicMock as _MM
+    monkeypatch.setitem(_sys.modules, "sounddevice", _NS(
+        stop=_MM(), play=_MM(), wait=_MM(),
+        InputStream=_MM(), OutputStream=_MM(),
+    ))
+
+
 def test_detector_wake_word_frases():
     detector = DetectorWakeWord()
 

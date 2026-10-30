@@ -104,6 +104,10 @@ class RoteadorModelos:
 
     def _obter_env_atualizado(self) -> Dict[str, str]:
         """Carrega variáveis do ambiente e do .env do projeto."""
+        # O executor de verificações usa um ambiente sem credenciais. Não abra
+        # o arquivo .env durante testes iniciados pelo fluxo de engenharia.
+        if os.environ.get("JARVIS_ENGINEERING_TEST") == "1":
+            return dict(os.environ)
         env_path = PROJETO_DIR / ".env"
         dados = dict(os.environ)
 

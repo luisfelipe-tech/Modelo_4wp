@@ -24,6 +24,13 @@ def test_classificacao_categoria():
     assert roteador.classificar_categoria("verifique as noticias de hoje") == "comando_simples"
 
 
+def test_executor_de_engenharia_nao_abre_dotenv(monkeypatch):
+    roteador = RoteadorModelos()
+    monkeypatch.setenv("JARVIS_ENGINEERING_TEST", "1")
+    with patch("core.roteador_modelos.dotenv_values", side_effect=AssertionError("não deve abrir .env")):
+        assert roteador._obter_env_atualizado()["JARVIS_ENGINEERING_TEST"] == "1"
+
+
 def test_especificacao_extensa_de_software_recebe_mais_saida_e_tempo(rate_tracker):
     mock_http = MagicMock()
     resp = MagicMock(status_code=200, headers={})

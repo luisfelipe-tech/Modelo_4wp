@@ -13,6 +13,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -255,12 +256,26 @@ class GerenciadorTarefas:
         return int(encontrados[-1]) if encontrados else 0
 
     def _rodar(self, comando: List[str], identificador: str, cancelamento: threading.Event, timeout: int) -> Dict[str, Any]:
-        ambiente = dict(os.environ)
-        ambiente["PYTHONDONTWRITEBYTECODE"] = "1"
-        processo = subprocess.Popen(
-            comando, cwd=self.raiz, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            start_new_session=True, env=ambiente,
-        )
+        """Roda o teste sem herdar credenciais nem o HOME/cache do usuário."""
+        with tempfile.TemporaryDirectory(prefix="jarvis-testes-") as home_temporario:
+            ambiente = {
+                "PATH": "/usr/bin:/bin", "HOME": home_temporario, "TMPDIR": home_temporario,
+                "XDG_CACHE_HOME": str(Path(home_temporario) / ".cache"),
+                "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
+                "JARVIS_ENGINEERING_TEST": "1",
+                "LANG": os.environ.get("LANG", "C.UTF-8"),
+                "LC_ALL": os.environ.get("LC_ALL", os.environ.get("LANG", "C.UTF-8")),
+            }
+            processo = subprocess.Popen(
+                comando, cwd=self.raiz, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, start_new_session=True, env=ambiente,
+            )
+            return self._acompanhar_processo(processo, identificador, cancelamento, timeout)
+
+    def _acompanhar_processo(
+        self, processo: subprocess.Popen, identificador: str,
+        cancelamento: threading.Event, timeout: int,
+    ) -> Dict[str, Any]:
         with self._lock:
             self._processos[identificador] = processo
         saida = bytearray()

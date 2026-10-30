@@ -129,7 +129,9 @@ class OrbeJarvis {
 
     this.canvas.width = this.largura * dpr;
     this.canvas.height = this.altura * dpr;
-    this.ctx.scale(dpr, dpr);
+    // Atribuir canvas.width limpa a transformação; usar setTransform evita
+    // multiplicar o devicePixelRatio a cada resize/DPR change.
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Ajusta o raio base da orbe conforme o tamanho do canvas
     const menorLado = Math.min(this.largura, this.altura);
@@ -420,9 +422,17 @@ class OrbeJarvis {
       const projY = cy + y2 * raio * escala3D;
 
       // Alpha baseado na proximidade Z
-      const alpha = Math.max(0.15, Math.min(1.0, (z2 + 1.2) * 0.5 * this.params.brilho));
+      const alpha = Math.max(0.08, Math.min(1.0, (z2 + 1.2) * 0.5 * this.params.brilho));
       const raioP = p.tam * escala3D * (1.0 + (z2 > 0 ? 0.4 : 0));
 
+      // Trilhas discretas dão sensação de volume e movimento sem exigir WebGL.
+      if (z2 > 0.72 && i % 9 === 0) {
+        this.ctx.beginPath();
+        this.ctx.arc(projX, projY, raioP * (2.2 + audioFator), 0, Math.PI * 2);
+        this.ctx.strokeStyle = `hsla(${h + 8}, 100%, ${Math.min(90, l + 24)}%, ${alpha * 0.28})`;
+        this.ctx.lineWidth = 0.7;
+        this.ctx.stroke();
+      }
       this.ctx.fillStyle = `hsla(${h}, 100%, ${l + (z2 > 0 ? 10 : -10)}%, ${alpha})`;
       this.ctx.beginPath();
       this.ctx.arc(projX, projY, raioP, 0, Math.PI * 2);

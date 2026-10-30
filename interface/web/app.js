@@ -454,6 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let grafoZoom = 1.0;
   let grafoPan = { x: 0, y: 0 };
   let noSelecionado = null;
+  let grafoProfundidade = 0.28;
 
   async function carregarGrafo() {
     try {
@@ -500,9 +501,15 @@ document.addEventListener('DOMContentLoaded', () => {
         posicoes[no.id] = { x: cx, y: cy };
       } else {
         const ang = (idx / (nosFiltrados.length - (nosFiltrados.some(n => n.id === 'jarvis_core') ? 1 : 0))) * Math.PI * 2;
+        // Projeção pseudo-3D estável: cada entidade mantém sua posição,
+        // enquanto profundidade controla escala, brilho e ordem visual.
+        const profundidade = Math.sin(ang + grafoProfundidade);
+        const escalaZ = 0.82 + ((profundidade + 1) / 2) * 0.28;
         posicoes[no.id] = {
-          x: cx + Math.cos(ang) * raioOrbita,
-          y: cy + Math.sin(ang) * raioOrbita,
+          x: cx + Math.cos(ang) * raioOrbita * escalaZ,
+          y: cy + Math.sin(ang) * raioOrbita * 0.78 * escalaZ,
+          z: profundidade,
+          escala: escalaZ,
         };
       }
     });
@@ -534,7 +541,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       circle.setAttribute('cx', p.x);
       circle.setAttribute('cy', p.y);
-      circle.setAttribute('r', no.id === 'jarvis_core' ? 24 : 16);
+      circle.setAttribute('r', no.id === 'jarvis_core' ? 26 : 13 + (p.escala || 1) * 4);
       
       const cores = {
         Usuario: '#46c2ff',
@@ -549,6 +556,8 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       const cor = cores[no.tipo] || '#ff8800';
       circle.setAttribute('fill', cor);
+      circle.setAttribute('color', cor);
+      circle.setAttribute('opacity', String(0.62 + ((p.z || 0) + 1) * 0.19));
       circle.setAttribute('stroke', '#ffffff');
       circle.setAttribute('stroke-width', no === noSelecionado ? '3' : '1.5');
       circle.style.cursor = 'pointer';
@@ -561,7 +570,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       label.setAttribute('x', p.x);
-      label.setAttribute('y', p.y + (no.id === 'jarvis_core' ? 34 : 26));
+      label.setAttribute('y', p.y + (no.id === 'jarvis_core' ? 38 : 23 * (p.escala || 1)));
       label.setAttribute('fill', '#e2e8f0');
       label.setAttribute('font-size', '11');
       label.setAttribute('font-family', 'inherit');

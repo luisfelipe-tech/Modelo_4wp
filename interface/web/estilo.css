@@ -775,6 +775,70 @@ body.modo-compacto .hud-sidebar {
   cursor: grab;
 }
 
+/* Camada de profundidade do grafo; as coordenadas permanecem ligadas aos dados reais. */
+#grafoSvg {
+  overflow: visible;
+  transform: perspective(1100px) rotateX(5deg);
+  transform-style: preserve-3d;
+  filter: drop-shadow(0 0 14px rgba(255, 135, 28, 0.12));
+}
+
+#grafoSvg line {
+  stroke-dasharray: 5 8;
+  animation: fluxo-grafo 7s linear infinite;
+}
+
+#grafoSvg circle {
+  filter: drop-shadow(0 0 7px currentColor);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulso-no 3.8s ease-in-out infinite;
+}
+
+#grafoSvg circle:hover {
+  filter: drop-shadow(0 0 13px currentColor);
+}
+
+@keyframes fluxo-grafo { to { stroke-dashoffset: -52; } }
+@keyframes pulso-no { 50% { opacity: .78; } }
+
+/* HUD com profundidade, hierarquia e estados mais legíveis. */
+body.hud-body {
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 128, 18, .11), transparent 42%),
+    radial-gradient(ellipse at 50% 105%, rgba(15, 75, 102, .12), transparent 50%),
+    linear-gradient(rgba(72, 157, 185, .035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(72, 157, 185, .035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.hud-header, .hud-card, .panel-toolbar, .grafo-inspector, .table-container {
+  background: linear-gradient(145deg, rgba(18, 23, 31, .88), rgba(8, 10, 15, .78));
+  border-color: rgba(255, 153, 61, .28);
+  box-shadow: inset 0 1px rgba(255,255,255,.035), 0 12px 34px rgba(0,0,0,.22);
+  backdrop-filter: blur(14px);
+}
+
+.hud-header { height: 50px; border-radius: 10px; }
+.hud-title { text-shadow: 0 0 18px rgba(255, 143, 31, .62); }
+.hud-nav-tabs { scrollbar-width: thin; }
+.nav-tab, .hud-btn-mini, .hud-btn-sm, .hud-btn, button {
+  transition: color .2s ease, background .2s ease, border-color .2s ease,
+    box-shadow .2s ease, transform .2s ease;
+}
+.nav-tab:hover, .hud-btn-mini:hover, .hud-btn-sm:hover, button:hover {
+  transform: translateY(-1px);
+}
+.hud-card { border-radius: 10px; }
+.canvas-wrapper { filter: drop-shadow(0 0 34px rgba(255, 123, 14, .13)); }
+#orbeCanvas { cursor: crosshair; }
+.orb-telemetry-overlay { pointer-events: none; }
+.status-indicator { box-shadow: inset 0 0 18px rgba(255, 138, 22, .06); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
+
 .grafo-canvas-area:active {
   cursor: grabbing;
 }

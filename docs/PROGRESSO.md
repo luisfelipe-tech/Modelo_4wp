@@ -1,5 +1,11 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase — HUD futurista, orbe e profundidade do grafo
+- HUD ganha camadas translúcidas, brilho e movimento em controles, respeitando `prefers-reduced-motion`.
+- Orbe adiciona halos sutis às partículas próximas e corrige a transformação do canvas ao redimensionar em telas de alta densidade.
+- Grafo usa projeção pseudo-3D estável com escala e opacidade por profundidade, sem alterar seus nós e relações reais.
+- Validação: 2 testes focados de interface aprovados; `node --check` em `app.js` e `orbe.js` e `git diff --check` aprovados. A suíte ampliada da interface travou em teste com TestClient.
+
 ## Fase — Botão CONVERSA e escuta contínua acionável
 - Botão recebe confirmação visual imediata pelo evento do servidor, fica vermelho em escuta contínua e retorna ao estilo normal ao desligar.
 - O servidor garante a criação e inicialização em background da sessão quando o modo é ativado; não repete saudação ao iniciar a sessão pelo HUD.

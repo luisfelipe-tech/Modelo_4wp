@@ -215,3 +215,15 @@ def test_hud_tem_copia_por_mensagem_e_exibe_evento_de_latencia():
     css = (web / "estilo.css").read_text(encoding="utf8")
     assert '.hud-btn-voice[aria-pressed="true"]' in css
     assert "background:#d71935" in css
+
+
+def test_orbe_hud_e_grafo_usam_profundidade_responsiva():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "interface" / "web"
+    orbe = (web / "orbe.js").read_text(encoding="utf8")
+    app = (web / "app.js").read_text(encoding="utf8")
+    css = (web / "estilo.css").read_text(encoding="utf8")
+    assert "this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)" in orbe
+    assert "const profundidade = Math.sin(ang + grafoProfundidade)" in app
+    assert "perspective(1100px) rotateX(5deg)" in css
+    assert "prefers-reduced-motion" in css

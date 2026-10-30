@@ -624,6 +624,118 @@ document.addEventListener('DOMContentLoaded', () => {
   let grafoRotacao = 0;
   let grafoUltimoFrame = 0;
   let grafoAnimacaoAgendada = false;
+  let grafoContextoGL = null;
+  let grafoProgramaGL = null;
+  let grafoBuffersGL = null;
+  let grafoFpsFrames = 0;
+  let grafoFpsInicio = 0;
+  let grafoFpsAtual = 0;
+  let grafoFpsAlvo = 30;
+
+  const coresGrafo = {
+    Usuario: '#46c2ff', Sistema: '#ff8800', Interface: '#ffaa00', Audio: '#22c55e',
+    IA: '#a855f7', Seguranca: '#ef4444', Armazenamento: '#eab308',
+    Ferramenta: '#06b6d4', Memória: '#f59e0b', documento: '#78d6ff',
+  };
+
+  function iniciarRenderizadorGrafoGL() {
+    if (grafoContextoGL !== null || grafoProgramaGL !== null) return Boolean(grafoProgramaGL);
+    const canvas = document.getElementById('grafoWebGL');
+    if (!canvas.dataset.contextEvents) {
+      canvas.dataset.contextEvents = 'true';
+      canvas.addEventListener('webglcontextlost', event => {
+        event.preventDefault();
+        grafoContextoGL = null;
+        grafoProgramaGL = null;
+        grafoBuffersGL = null;
+        canvas.style.display = 'none';
+        renderizarGrafo();
+      });
+      canvas.addEventListener('webglcontextrestored', () => {
+        canvas.style.display = '';
+        grafoContextoGL = null;
+        grafoProgramaGL = null;
+        grafoBuffersGL = null;
+        renderizarGrafo();
+      });
+    }
+    try {
+      grafoContextoGL = canvas.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'low-power' });
+      if (!grafoContextoGL) return false;
+      const gl = grafoContextoGL;
+      const vertex = gl.createShader(gl.VERTEX_SHADER);
+      gl.shaderSource(vertex, 'attribute vec3 a_pos; attribute vec4 a_cor; attribute float a_tamanho; varying vec4 v_cor; void main(){ gl_Position=vec4(a_pos,1.0); gl_PointSize=a_tamanho; v_cor=a_cor; }');
+      gl.compileShader(vertex);
+      if (!gl.getShaderParameter(vertex, gl.COMPILE_STATUS)) throw new Error('vertex shader');
+      const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+      gl.shaderSource(fragment, 'precision mediump float; varying vec4 v_cor; void main(){ float d=length(gl_PointCoord-vec2(0.5))*2.0; if(d>1.0) discard; float brilho=pow(1.0-d,2.0); gl_FragColor=vec4(v_cor.rgb,v_cor.a*brilho); }');
+      gl.compileShader(fragment);
+      if (!gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) throw new Error('fragment shader');
+      grafoProgramaGL = gl.createProgram();
+      gl.attachShader(grafoProgramaGL, vertex);
+      gl.attachShader(grafoProgramaGL, fragment);
+      gl.linkProgram(grafoProgramaGL);
+      if (!gl.getProgramParameter(grafoProgramaGL, gl.LINK_STATUS)) throw new Error('program link');
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      grafoBuffersGL = [gl.createBuffer(), gl.createBuffer(), gl.createBuffer()];
+      return true;
+    } catch (erro) {
+      console.info('WebGL do grafo indisponível; usando nós SVG acessíveis.', erro.message);
+      grafoProgramaGL = null;
+      return false;
+    }
+  }
+
+  function corGrafo(tipo) { return coresGrafo[tipo] || '#ff8800'; }
+
+  function renderizarPontosGrafoGL(nos, posicoes, largura, altura) {
+    if (!iniciarRenderizadorGrafoGL()) return false;
+    const gl = grafoContextoGL;
+    const canvas = gl.canvas;
+    const escala = Math.min(window.devicePixelRatio || 1, 1.5);
+    const cw = Math.max(1, Math.round(largura * escala));
+    const ch = Math.max(1, Math.round(altura * escala));
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+    gl.viewport(0, 0, cw, ch);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!nos.length) return true;
+
+    const vertices = new Float32Array(nos.length * 3);
+    const cores = new Float32Array(nos.length * 4);
+    const tamanhos = new Float32Array(nos.length);
+    const pontoMax = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
+    nos.forEach((no, indice) => {
+      const p = posicoes[no.id];
+      vertices[indice * 3] = (p.x / largura) * 2 - 1;
+      vertices[indice * 3 + 1] = 1 - (p.y / altura) * 2;
+      vertices[indice * 3 + 2] = Math.max(-0.8, Math.min(0.8, -(p.z || 0) * 0.55));
+      const hex = corGrafo(no.tipo).slice(1);
+      cores[indice * 4] = parseInt(hex.slice(0, 2), 16) / 255;
+      cores[indice * 4 + 1] = parseInt(hex.slice(2, 4), 16) / 255;
+      cores[indice * 4 + 2] = parseInt(hex.slice(4, 6), 16) / 255;
+      cores[indice * 4 + 3] = 0.28 + (((p.z || 0) + 1) / 2) * 0.62;
+      tamanhos[indice] = Math.min(pontoMax, (no.id === 'jarvis_core' ? 34 : 12 + (p.escala || 1) * 8) * escala);
+    });
+
+    gl.useProgram(grafoProgramaGL);
+    const buffers = [
+      ['a_pos', vertices, 3], ['a_cor', cores, 4], ['a_tamanho', tamanhos, 1],
+    ];
+    buffers.forEach(([nome, dados, componentes], indice) => {
+      const buffer = grafoBuffersGL[indice];
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, dados, gl.DYNAMIC_DRAW);
+      const atributo = gl.getAttribLocation(grafoProgramaGL, nome);
+      gl.enableVertexAttribArray(atributo);
+      gl.vertexAttribPointer(atributo, componentes, gl.FLOAT, false, 0, 0);
+    });
+    gl.drawArrays(gl.POINTS, 0, nos.length);
+    return true;
+  }
 
   async function carregarGrafo() {
     try {
@@ -650,7 +762,17 @@ document.addEventListener('DOMContentLoaded', () => {
       grafoAnimacaoAgendada = false;
       return;
     }
-    const intervalo = orbe.cpuAtual > 70 ? 100 : 1000 / 30;
+    if (!grafoFpsInicio) grafoFpsInicio = ts;
+    grafoFpsFrames += 1;
+    if (ts - grafoFpsInicio >= 1000) {
+      grafoFpsAtual = grafoFpsFrames * 1000 / (ts - grafoFpsInicio);
+      const badge = document.getElementById('grafoFpsBadge');
+      if (badge) badge.textContent = `FPS ${grafoFpsAtual.toFixed(0)} medidos`;
+      grafoFpsFrames = 0;
+      grafoFpsInicio = ts;
+    }
+    const intervalo = orbe.cpuAtual > 70 || (grafoFpsAtual > 0 && grafoFpsAtual < grafoFpsAlvo * 0.55)
+      ? 100 : 1000 / grafoFpsAlvo;
     if (ts - grafoUltimoFrame >= intervalo) {
       grafoUltimoFrame = ts;
       grafoRotacao = (grafoRotacao + (orbe.cpuAtual > 70 ? 0.008 : 0.018)) % (Math.PI * 2);
@@ -707,6 +829,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
+    const webglAtivo = renderizarPontosGrafoGL(nosFiltrados, posicoes, w, h);
+    const estadoRender = document.getElementById('grafoRenderBadge');
+    if (estadoRender) estadoRender.textContent = webglAtivo ? 'Pontos WebGL' : 'Fallback SVG';
+
     // Grupo com zoom
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
 
@@ -736,19 +862,8 @@ document.addEventListener('DOMContentLoaded', () => {
       circle.setAttribute('cy', p.y);
       circle.setAttribute('r', no.id === 'jarvis_core' ? 26 : 13 + (p.escala || 1) * 4);
       
-      const cores = {
-        Usuario: '#46c2ff',
-        Sistema: '#ff8800',
-        Interface: '#ffaa00',
-        Audio: '#22c55e',
-        IA: '#a855f7',
-        Seguranca: '#ef4444',
-        Armazenamento: '#eab308',
-        Ferramenta: '#06b6d4',
-        Memória: '#f59e0b',
-      };
-      const cor = cores[no.tipo] || '#ff8800';
-      circle.setAttribute('fill', cor);
+      const cor = corGrafo(no.tipo);
+      circle.setAttribute('fill', webglAtivo ? 'rgba(0,0,0,0)' : cor);
       circle.setAttribute('color', cor);
       circle.setAttribute('opacity', String(0.62 + ((p.z || 0) + 1) * 0.19));
       circle.setAttribute('stroke', '#ffffff');
@@ -1802,7 +1917,10 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('cfgMatizRange').value = cfg.interface.matiz_graus;
             document.getElementById('cfgMatizValor').textContent = `${cfg.interface.matiz_graus}°`;
           }
-          if (cfg.interface.fps) document.getElementById('cfgFps').value = cfg.interface.fps;
+          if (cfg.interface.fps) {
+            document.getElementById('cfgFps').value = cfg.interface.fps;
+            grafoFpsAlvo = Math.max(30, Math.min(60, Number(cfg.interface.fps) || 30));
+          }
         }
         if (cfg.pesquisa && typeof cfg.pesquisa.exibir_imagens_automatico === 'boolean') {
           document.getElementById('chkAutoImagens').checked = cfg.pesquisa.exibir_imagens_automatico;
@@ -1884,6 +2002,7 @@ document.addEventListener('DOMContentLoaded', () => {
       matiz_graus: parseInt(document.getElementById('cfgMatizRange').value, 10) || 28,
       fps: parseInt(document.getElementById('cfgFps').value, 10) || 30,
     };
+    grafoFpsAlvo = Math.max(30, Math.min(60, iface.fps));
     configModelosAtual.roteamento_manual = {
       modo: document.getElementById('cfgRoteamentoModo').value,
       provedor: document.getElementById('cfgProvedorManual').value,

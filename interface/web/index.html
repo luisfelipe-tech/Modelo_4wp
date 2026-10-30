@@ -189,6 +189,8 @@
             <div class="toolbar-group">
               <span class="toolbar-title">GRAFO DE CONHECIMENTO PERSISTENTE</span>
               <span class="card-badge" id="grafoStatusBadge">0 nós / 0 relações</span>
+              <span class="card-badge" id="grafoRenderBadge">Renderizador aguardando</span>
+              <span class="card-badge" id="grafoFpsBadge">FPS aguardando</span>
             </div>
             <div class="toolbar-group">
               <input type="text" id="grafoFiltroInput" placeholder="Filtrar nós por nome ou tipo..." class="hud-input-sm" />
@@ -214,6 +216,7 @@
 
           <div class="grafo-container-wrapper">
             <div class="grafo-canvas-area" id="grafoCanvasArea">
+              <canvas id="grafoWebGL" aria-hidden="true"></canvas>
               <svg id="grafoSvg" width="100%" height="100%"></svg>
             </div>
             <aside class="grafo-inspector" id="grafoInspector">

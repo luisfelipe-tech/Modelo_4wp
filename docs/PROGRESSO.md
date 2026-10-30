@@ -72,6 +72,12 @@
 - Formatos inválidos, arquivos vazios, conteúdo extraído acima de 10 MB e PDF sem utilitário disponível retornam erro explícito. OCR não é simulado.
 - Validação: `test_base_conhecimento.py` completo (5 aprovados), incluindo extração de um PDF real com o `pdftotext` instalado, além de HTML, DOCX e ODT; `compileall` e `git diff --check` aprovados.
 
+## Fase 4/14 — Grafo WebGL leve e FPS medido
+- Pontos reais do SQLite agora são enviados a um shader WebGL de pontos luminosos com profundidade; linhas, rótulos, foco e interação acessível permanecem na camada SVG.
+- HUD identifica WebGL ou fallback SVG, mede FPS real por janela de um segundo, respeita alvo configurado de 30/60 FPS, redução automática sob CPU alta/FPS baixo e restauração de contexto perdido.
+- Canvas usa resolução DPR limitada a 1,5, buffers reutilizados e `powerPreference=low-power`; nenhum framework ou CDN externo foi adicionado.
+- Validação: testes focados do grafo/WebGL e HUD (3 aprovados), `node --check` e `git diff --check` aprovados. Renderização física em WebKit/pywebview ainda depende de inspeção em desktop.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

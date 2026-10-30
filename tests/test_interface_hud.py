@@ -224,8 +224,10 @@ def test_orbe_hud_e_grafo_usam_profundidade_responsiva():
     app = (web / "app.js").read_text(encoding="utf8")
     css = (web / "estilo.css").read_text(encoding="utf8")
     assert "this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)" in orbe
-    assert "const profundidade = Math.sin(ang + grafoProfundidade)" in app
-    assert "perspective(1100px) rotateX(5deg)" in css
+    assert "vertices[indice * 3 + 2]" in app
+    assert "renderizarPontosGrafoGL" in app
+    assert 'id="grafoWebGL"' in (web / "index.html").read_text(encoding="utf8")
+    assert "Fallback SVG" in app
     assert "prefers-reduced-motion" in css
 
 
@@ -294,7 +296,8 @@ def test_grafo_oferece_edicao_de_nos_relacoes_e_historico():
     assert "textContent = typeof valor" in js
     assert "Projeção esférica em 3D" in js
     assert "function animarGrafo(ts)" in js
-    assert "orbe.cpuAtual > 70 ? 100 : 1000 / 30" in js
+    assert "grafoFpsAtual < grafoFpsAlvo * 0.55" in js
+    assert "grafoFpsAlvo = Math.max(30, Math.min(60" in js
 
 
 def test_rotas_crud_do_grafo_validam_relacoes_e_historico(tmp_path, monkeypatch):

@@ -19,6 +19,14 @@
 - A escuta em segundo plano inicializou, mas captura e reprodução físicas continuam sem validação: o ambiente não expõe dispositivos de áudio. O modo janela também não foi aberto: pywebview e navegadores não estão instalados neste ambiente.
 - `node --check`, `compileall` e `git diff --check` aprovados. A configuração local previamente alterada permanece fora do commit.
 
+## Fase 6 — Execução verificável de ferramentas locais
+- O modo consultivo apresenta ferramentas compatíveis e deixa explícito que a opção de análise não executa nada. Respostas textuais do LLM não são tratadas como prova de alteração no sistema.
+- Consultas reais locais agora incluem métricas de CPU/RAM/disco e listagem de diretórios usando a camada de permissões Linux; escrita, exclusão, comandos arbitrários e tarefas sem handler continuam sem execução automática.
+- O agente só marca tarefas como concluídas quando uma capacidade local compatível retorna resultado verificável. Caso contrário, audita como não verificada e informa que não executou; uma resposta genérica sem provedor também não afirma “feito”.
+- A HUD mostra estados planejada, em execução, concluída e não executada; descrições das etapas são inseridas como texto para impedir interpretação de HTML.
+- Validação: 209 testes aprovados e 1 caso async não executado; interface 16 aprovados e 4 TestClient não executados. Total: 225 aprovados, 5 não executados. Testes cobrem ferramenta real simulada por interface controlada, permissão negada, resultado local e estado visual. `node --check`, `compileall` e `git diff --check` aprovados.
+- Pendência explícita: ainda não existe executor genérico de objetivos nem plano multi-etapas com operações de escrita. O núcleo recusa afirmar conclusão quando a ferramenta não existe.
+
 ## Fase 1 — Idempotência de mensagens do chat
 - Interface atribui ID único aos envios e o servidor ignora somente retransmissões do mesmo ID por até cinco minutos.
 - Mensagens com texto igual e IDs diferentes continuam sendo processadas; clientes antigos mantêm deduplicação temporal compatível.

@@ -8,14 +8,14 @@ import re
 import inspect
 import time
 import unicodedata
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional
 
 from core.auditoria import auditoria
 from core.classificador_modo import ClassificadorModo
 from core.config_loader import ConfigManager
 from core.estimativa_tempo import EstimadorTempo
-from core.seguranca import comando_terminal_eh_critico, eh_acao_protegida
 from ferramentas.basicas import FerramentasBasicas
+from ferramentas.sistema_linux import FerramentasLinux
 
 
 def normalizar(texto: str) -> str:
@@ -37,6 +37,12 @@ _PESQUISA = re.compile(
     r"^(?:jarvis )?(?:por favor )?(?:pesquis\w*|procur\w*|busc\w*|busq\w*)\s+(?:(?:na|pela|no) (?:internet|web|google)\s+)?"
     r"(?:(?:por|sobre|a respeito de|para mim)\s+)?(?P<consulta>.+)$"
 )
+_PEDIDO_OPERACIONAL = re.compile(
+    r"^(?:jarvis )?(?:(?:por favor|preciso que(?: voce)?|quero que|pode) )?"
+    r"(?:crie|criar|organize|organizar|refatore|refatorar|apague|apagar|remova|remover|"
+    r"delete|instale|instalar|execute|executar|gere|gerar|escreva|escrever|modifique|"
+    r"modificar|edite|editar|copie|copiar|mova|mover|limpe|limpar|configure|configurar)\b"
+)
 
 
 class AgenteExecucao:
@@ -48,12 +54,14 @@ class AgenteExecucao:
         classificador_modo: Optional[ClassificadorModo] = None,
         estimador_tempo: Optional[EstimadorTempo] = None,
         roteador_llm: Optional[Any] = None,
+        ferramentas_linux: Optional[FerramentasLinux] = None,
         relogio: Callable[[], float] = time.time,
     ):
         self.config_mgr = config_mgr or ConfigManager()
         self.classificador = classificador_modo or ClassificadorModo(self.config_mgr)
         self.estimador = estimador_tempo or EstimadorTempo()
         self.roteador = roteador_llm
+        self.ferramentas_linux = ferramentas_linux or FerramentasLinux(self.config_mgr)
         self.relogio = relogio
 
         # Estado de consulta pendente (quando aguarda escolha do plano/opção)
@@ -135,12 +143,12 @@ class AgenteExecucao:
             "pedido": texto,
             "tempo_estimado_s": tempo_est_s,
             "etapas": [
-                f"Análise estrutural e preparação do ambiente.",
-                f"Aplicação da solução e testes de validação.",
+                "Executar uma capacidade disponível compatível com o pedido.",
+                "Verificar o resultado retornado pela ferramenta.",
             ],
             "opcoes": [
-                {"id": 1, "nome": "Execução com backup prévio (Recomendada)", "pros": "Segurança total contra perda de dados", "contras": "Ligeiramente mais lenta"},
-                {"id": 2, "nome": "Execução direta rápida", "pros": "Mais rápida", "contras": "Sem ponto de restauração automático"},
+                {"id": 1, "nome": "Executar ferramenta compatível (Recomendada)", "pros": "Executa capacidades disponíveis e verifica o retorno", "contras": "Pedidos sem ferramenta compatível não serão executados"},
+                {"id": 2, "nome": "Somente análise, sem executar", "pros": "Nenhuma ação é realizada no sistema", "contras": "A tarefa permanece pendente"},
             ],
             "opcao_recomendada": 1,
             "criado_em": self.relogio(),
@@ -150,6 +158,7 @@ class AgenteExecucao:
         from core.eventos import barramento
         barramento.publicar("tarefa", {
             "nome": texto,
+            "status": "planejada",
             "etapa_atual": 0,
             "total_etapas": len(plano["etapas"]),
             "progresso": 10,
@@ -198,45 +207,115 @@ class AgenteExecucao:
 
         from core.eventos import barramento
         barramento.publicar("opcoes", None)
-        barramento.publicar("estado", "pensando")
+        resultado_verificado = False
+        if opcao_escolhida == 2:
+            resultado = "Execução não iniciada: você escolheu somente análise."
+            tempo_real_s = 0.0
+        else:
+            barramento.publicar("estado", "pensando")
+            barramento.publicar("tarefa", {
+                "nome": plano["pedido"], "status": "em_execucao",
+                "etapa_atual": 1, "total_etapas": 2, "progresso": 10,
+                "tempo_estimado": self.estimador.formatar_estimativa(plano["tempo_estimado_s"]),
+                "tempo_decorrido": "0s",
+                "status_etapas": [
+                    {"descricao": plano["etapas"][0], "status": "em_andamento"},
+                    {"descricao": plano["etapas"][1], "status": "pendente"},
+                ],
+            })
+            resultado = self._executar_modo_direto(plano["pedido"], usuario, historico)
+            resultado_verificado = self._resultado_local_verificado(plano["pedido"], resultado)
+            tempo_real_s = max(0.0, self.relogio() - t_inicio)
 
-        # Executa de verdade o pedido original (antes isto só imprimia "concluído")
-        resultado = self._executar_modo_direto(plano["pedido"], usuario, historico)
-        tempo_real_s = max(0.1, self.relogio() - t_inicio)
-        self.estimador.registrar_execucao(
-            "tarefa_complexa",
-            tempo_estimado_s=plano["tempo_estimado_s"],
-            tempo_real_s=tempo_real_s,
-            descricao=plano["pedido"],
-        )
-
+        if resultado_verificado:
+            self.estimador.registrar_execucao(
+                "tarefa_complexa",
+                tempo_estimado_s=plano["tempo_estimado_s"],
+                tempo_real_s=tempo_real_s,
+                descricao=plano["pedido"],
+            )
+        status = "concluida" if resultado_verificado else "nao_executada"
+        etapa_status = "concluida" if resultado_verificado else "pendente"
         barramento.publicar("tarefa", {
-            "nome": plano["pedido"],
-            "etapa_atual": 2,
+            "nome": plano["pedido"], "status": status,
+            "etapa_atual": 2 if resultado_verificado else 0,
             "total_etapas": 2,
-            "progresso": 100,
+            "progresso": 100 if resultado_verificado else 0,
             "tempo_estimado": self.estimador.formatar_estimativa(plano["tempo_estimado_s"]),
             "tempo_decorrido": f"{round(tempo_real_s, 1)}s",
             "status_etapas": [
-                {"descricao": plano["etapas"][0], "status": "concluida"},
-                {"descricao": plano["etapas"][1], "status": "concluida"},
+                {"descricao": plano["etapas"][0], "status": etapa_status},
+                {"descricao": plano["etapas"][1], "status": etapa_status},
             ],
         })
         barramento.publicar("estado", "espera")
 
         auditoria.registrar(
-            "tarefa_consultiva_concluida",
+            "tarefa_consultiva_concluida" if resultado_verificado else "tarefa_consultiva_nao_verificada",
             {"pedido": plano["pedido"], "opcao": opcao_escolhida},
             usuario=usuario,
-            sucesso=True,
+            sucesso=resultado_verificado,
         )
 
+        titulo = "Resultado verificado" if resultado_verificado else "Execução não confirmada"
         return (
-            f"✅ **Resumo Final** (Opção {opcao_escolhida}):\n"
+            f"{'✅' if resultado_verificado else '⚠️'} **{titulo}** (Opção {opcao_escolhida}):\n"
             f"{resultado}\n"
-            f"• Tempo real: {round(tempo_real_s, 1)}s "
-            f"(estimado: {self.estimador.formatar_estimativa(plano['tempo_estimado_s'])})."
+            + (f"• Tempo real: {round(tempo_real_s, 1)}s (estimado: "
+               f"{self.estimador.formatar_estimativa(plano['tempo_estimado_s'])})."
+               if resultado_verificado else
+               f"Não marquei a tarefa como concluída porque não tenho uma ferramenta compatível que confirme a operação. "
+               f"Tempo decorrido nesta tentativa: {round(tempo_real_s, 1)}s.")
         )
+
+    @staticmethod
+    def _resultado_local_verificado(pedido: str, resultado: str) -> bool:
+        """Só considera concluídas as ferramentas locais com retorno verificável."""
+        pedido_norm = normalizar(pedido)
+        resultado_norm = normalizar(resultado)
+        if any(termo in pedido_norm for termo in ("horas", "que dia", "data de hoje")):
+            return resultado_norm.startswith("hoje e")
+        if "lembrete" in pedido_norm:
+            if any(termo in pedido_norm for termo in ("listar", "quais", "mostre")):
+                return resultado_norm.startswith(("lembretes registrados", "nenhum lembrete"))
+            return resultado_norm.startswith("lembrete salvo")
+        return resultado_norm.startswith(("status do sistema verificado:", "diretorio consultado:"))
+
+    def _executar_ferramenta_local(self, texto: str, usuario: str) -> Optional[str]:
+        """Executa somente consultas locais de leitura com verificações reais."""
+        pedido = normalizar(texto)
+        if any(termo in pedido for termo in (
+            "status do sistema", "estado do sistema", "uso do sistema",
+            "uso de memoria", "uso de cpu", "recursos do sistema",
+        )):
+            try:
+                import json
+                status = self.ferramentas_linux.obter_status_hardware()
+                return "Status do sistema verificado: " + json.dumps(status, ensure_ascii=False)
+            except Exception as exc:
+                return f"Falha ao consultar o sistema: {type(exc).__name__}."
+
+        intencao_lista = any(termo in pedido for termo in (
+            "liste arquivos", "liste os arquivos", "listar arquivos", "listar os arquivos",
+            "mostre arquivos", "mostre os arquivos", "liste itens",
+            "mostrar conteudo da pasta", "liste o conteudo", "listar diretorio",
+        ))
+        if not intencao_lista:
+            return None
+        caminho = re.search(r"\b(?:pasta|diret[oó]rio)\s+(.+)$", texto, re.IGNORECASE)
+        if caminho is None:
+            caminho = re.search(r"\bem\s+((?:~|/)[^,;.!?]+)$", texto, re.IGNORECASE)
+        if caminho is None:
+            return "Informe o caminho da pasta para eu listar; nenhuma pasta foi acessada."
+        destino = caminho.group(1).strip().strip("'\" ").rstrip(".,!? ")
+        if destino.lower().startswith("chamada "):
+            destino = destino[8:].strip()
+        sucesso, itens = self.ferramentas_linux.listar_diretorio(destino, usuario=usuario)
+        if not sucesso:
+            return f"Não consegui listar a pasta: {itens}"
+        linhas = [f"[{item['tipo']}] {item['nome']}" for item in itens]
+        conteudo = "\n".join(linhas) if linhas else "A pasta está vazia."
+        return f"Diretório consultado: {destino}; {len(itens)} item(ns).\n{conteudo}"
 
     def _pesquisar_e_resumir(
         self,
@@ -328,6 +407,10 @@ class AgenteExecucao:
                 m_pesquisa.group("consulta").strip(), texto, usuario, historico
             )
 
+        resultado_local = self._executar_ferramenta_local(texto, usuario)
+        if resultado_local is not None:
+            return resultado_local
+
         # Consultas de data e hora
         if "horas" in texto_norm or "que dia" in texto_norm or "data de hoje" in texto_norm:
             return FerramentasBasicas.data_e_hora()
@@ -340,8 +423,17 @@ class AgenteExecucao:
             termo = texto_norm.replace("anotar lembrete", "").replace("lembrete", "").strip()
             return FerramentasBasicas.salvar_lembrete(termo or "Lembrete sem descrição")
 
+        if _PEDIDO_OPERACIONAL.match(normalizar(texto)):
+            return (
+                f"Não executei essa ação, {t}: nenhuma ferramenta operacional autorizada atende "
+                "esse pedido. Posso orientar ou preparar um plano, mas não vou afirmar que alterei o sistema."
+            )
+
         # Se houver roteador LLM configurado, despacha para ele
         if self.roteador:
             return self._responder_roteador(texto, usuario, historico)
 
-        return f"Feito, {t}."
+        return (
+            f"Não executei essa solicitação, {t}: não há um provedor de linguagem nem uma ferramenta "
+            "operacional compatível disponível. Nenhuma alteração foi feita."
+        )

@@ -244,6 +244,18 @@ def test_hud_expoe_controles_integrados_de_conversa():
     assert "/ativar`" in js
 
 
+def test_hud_exibe_estado_real_da_tarefa_e_insere_descricoes_como_texto():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "interface" / "web" / "app.js").read_text(encoding="utf8")
+    inicio = js.index("function atualizarTarefaHUD")
+    fim = js.index("function atualizarOpcoesHUD", inicio)
+    trecho = js[inicio:fim]
+    assert "nao_executada: 'NÃO EXECUTADA'" in trecho
+    assert "planejada: 'AGUARDANDO CONFIRMAÇÃO'" in trecho
+    assert "li.append(marcador, descricao)" in trecho
+    assert "li.innerHTML" not in trecho
+
+
 def test_configuracao_de_roteamento_manual_tem_seletores_funcionais():
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "interface" / "web"

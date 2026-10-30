@@ -378,7 +378,15 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    taskStatus.textContent = 'EM EXECUÇÃO';
+    const statusTarefa = {
+      planejada: 'AGUARDANDO CONFIRMAÇÃO',
+      em_execucao: 'EM EXECUÇÃO',
+      concluida: 'CONCLUÍDA',
+      nao_executada: 'NÃO EXECUTADA',
+      falhou: 'FALHOU',
+      cancelada: 'CANCELADA'
+    };
+    taskStatus.textContent = statusTarefa[tarefa.status] || 'EM EXECUÇÃO';
     taskNome.textContent = tarefa.nome || 'Executando tarefa...';
     const prog = Math.min(100, Math.max(0, Math.round(tarefa.progresso || 0)));
     taskProgressFill.style.width = `${prog}%`;
@@ -391,7 +399,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const li = document.createElement('li');
         li.className = `task-step-item ${etapa.status || 'pendente'}`;
         const icone = etapa.status === 'concluida' ? '✓' : etapa.status === 'em_andamento' ? '▶' : '○';
-        li.innerHTML = `<span>${icone}</span><span>Etapa ${idx + 1}: ${etapa.descricao || ''}</span>`;
+        const marcador = document.createElement('span');
+        marcador.textContent = icone;
+        const descricao = document.createElement('span');
+        descricao.textContent = `Etapa ${idx + 1}: ${etapa.descricao || ''}`;
+        li.append(marcador, descricao);
         taskStepsList.appendChild(li);
       });
     }

@@ -62,7 +62,8 @@ def test_fluxo_modo_consultivo_aguarda_confirmacao():
 
     # Passo 2: Usuário escolhe a opção recomendada
     resp_exec = agente.executar("a recomendada")
-    assert "Resumo Final" in resp_exec
+    assert "Execução não confirmada" in resp_exec
+    assert "não executei" in resp_exec.lower()
     assert agente.plano_pendente is None
 
 

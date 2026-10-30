@@ -53,7 +53,103 @@ def test_opcao_2_com_acento_funciona(clique):
 def test_opcao_1_com_acento_funciona():
     agente = _agente_consultivo()
     agente.executar("refatore o codigo do sistema")
-    assert "Opção 1" in agente.executar("Opção 1")
+    resposta = agente.executar("Opção 1")
+    assert "Opção 1" in resposta
+    assert "não executei" in resposta.lower()
+
+
+def test_opcao_2_nao_executa_e_nao_marca_tarefa_concluida():
+    eventos = []
+    remover = barramento.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    try:
+        agente = _agente_consultivo()
+        agente.executar("organize meus arquivos da pasta downloads")
+        resposta = agente.executar("opção 2")
+    finally:
+        remover()
+
+    tarefa_final = [dados for tipo, dados in eventos if tipo == "tarefa"][-1]
+    assert "somente análise" in resposta.lower()
+    assert tarefa_final["status"] == "nao_executada"
+    assert tarefa_final["progresso"] == 0
+    assert all(etapa["status"] == "pendente" for etapa in tarefa_final["status_etapas"])
+
+
+def test_consultivo_so_marca_concluido_com_ferramenta_local_verificada():
+    eventos = []
+    remover = barramento.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    try:
+        agente = _agente_consultivo()
+        agente.executar("que horas são?")
+        resposta = agente.executar("a recomendada")
+    finally:
+        remover()
+
+    tarefa_final = [dados for tipo, dados in eventos if tipo == "tarefa"][-1]
+    assert "Resultado verificado" in resposta
+    assert tarefa_final["status"] == "concluida"
+    assert tarefa_final["progresso"] == 100
+
+
+def test_tarefa_generica_sem_roteador_nao_responde_feito():
+    resposta = _agente_direto().executar("refatore o código deste projeto")
+    assert "não executei" in resposta.lower()
+    assert "não vou afirmar" in resposta.lower()
+
+
+def test_modelo_nao_finge_executar_operacao_sem_ferramenta():
+    roteador = MagicMock()
+    roteador.responder.return_value = "Feito, criei os arquivos."
+    resposta = _agente_direto(roteador_llm=roteador).executar(
+        "Jarvis, crie um arquivo chamado teste.py"
+    )
+    roteador.responder.assert_not_called()
+    assert "não executei" in resposta.lower()
+    assert "não vou afirmar" in resposta.lower()
+
+
+def test_agente_lista_diretorio_somente_pela_ferramenta_com_permissao():
+    class FerramentaLeitura:
+        def __init__(self, sucesso=True):
+            self.chamadas = []
+            self.sucesso = sucesso
+
+        def listar_diretorio(self, caminho, usuario="Felipe"):
+            self.chamadas.append((caminho, usuario))
+            if not self.sucesso:
+                return False, "Acesso negado."
+            return True, [{"tipo": "arquivo", "nome": "notas.txt"}]
+
+    ferramenta = FerramentaLeitura()
+    resposta = _agente_direto(ferramentas_linux=ferramenta).executar(
+        "Jarvis, liste os arquivos da pasta ~/Downloads", usuario="Felipe"
+    )
+    assert ferramenta.chamadas == [("~/Downloads", "Felipe")]
+    assert "Diretório consultado" in resposta and "notas.txt" in resposta
+
+
+def test_agente_nao_marca_listagem_bloqueada_como_concluida():
+    class FerramentaBloqueada:
+        def listar_diretorio(self, caminho, usuario="Felipe"):
+            return False, "Acesso negado."
+
+    resposta = _agente_direto(ferramentas_linux=FerramentaBloqueada()).executar(
+        "liste arquivos da pasta /etc"
+    )
+    assert "acesso negado" in resposta.lower()
+    assert "diretório consultado" not in resposta.lower()
+
+
+def test_agente_consulta_metricas_locais_sem_provedor_remoto():
+    class FerramentaStatus:
+        def obter_status_hardware(self):
+            return {"cpu_percent": 12.5, "ram_percent": 44.0}
+
+    resposta = _agente_direto(ferramentas_linux=FerramentaStatus()).executar(
+        "qual é o status do sistema"
+    )
+    assert "Status do sistema verificado" in resposta
+    assert "12.5" in resposta and "44.0" in resposta
 
 
 def test_texto_sem_relacao_com_opcoes_nao_escolhe_por_acidente():
@@ -85,21 +181,16 @@ def test_pedidos_reais_de_parada_cancelam(frase):
     assert agente.plano_pendente is None
 
 
-def test_resumo_final_executa_o_pedido_de_verdade_e_nao_inventa_tempo():
-    relogio = {"t": 100.0}
-
-    def responder(texto, usuario="Felipe"):
-        relogio["t"] += 7.0  # o trabalho real leva 7 s
-        return "Resposta real do modelo."
-
+def test_plano_nao_confunde_resposta_do_modelo_com_execucao_real():
     roteador = MagicMock()
-    roteador.responder.side_effect = responder
-    agente = _agente_consultivo(roteador_llm=roteador, relogio=lambda: relogio["t"])
+    roteador.responder.return_value = "A refatoração foi concluída."
+    agente = _agente_consultivo(roteador_llm=roteador)
     agente.executar("refatore o codigo do sistema")
     resp = agente.executar("a recomendada")
-    roteador.responder.assert_called_once()
-    assert "Resposta real do modelo." in resp
-    assert "7.0s" in resp and "2.4" not in resp
+    roteador.responder.assert_not_called()
+    assert "Execução não confirmada" in resp
+    assert "não executei" in resp.lower()
+    assert "refatoração foi concluída" not in resp.lower()
 
 
 # ------------------------------------------------------------------ pesquisa na web

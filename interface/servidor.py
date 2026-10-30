@@ -54,6 +54,7 @@ class ServidorHUD:
         self._lock_requisicao_fallback = threading.Lock()
         self._requisicao_fallback: Optional[threading.Event] = None
         self._lock_duplicata = threading.Lock()
+        self._requisicoes_recebidas: Dict[str, float] = {}
         self._ultima_mensagem_texto: Optional[str] = None
         self._ultima_mensagem_ts = 0.0
 
@@ -545,12 +546,28 @@ class ServidorHUD:
                 return
             agora = time.monotonic()
             with self._lock_duplicata:
-                duplicada = (
-                    texto == self._ultima_mensagem_texto
-                    and agora - self._ultima_mensagem_ts < 0.5
-                )
-                self._ultima_mensagem_texto = texto
-                self._ultima_mensagem_ts = agora
+                # Deduplica retransmissões da mesma operação, não mensagens
+                # intencionais que por acaso repetem o mesmo texto.
+                request_id = msg.get("request_id")
+                if isinstance(request_id, str) and 0 < len(request_id) <= 128:
+                    self._requisicoes_recebidas = {
+                        chave: ts for chave, ts in self._requisicoes_recebidas.items()
+                        if agora - ts < 300.0
+                    }
+                    duplicada = request_id in self._requisicoes_recebidas
+                    if not duplicada:
+                        if len(self._requisicoes_recebidas) >= 2048:
+                            mais_antiga = min(self._requisicoes_recebidas, key=self._requisicoes_recebidas.get)
+                            self._requisicoes_recebidas.pop(mais_antiga, None)
+                        self._requisicoes_recebidas[request_id] = agora
+                else:
+                    # Compatibilidade com clientes antigos sem ID idempotente.
+                    duplicada = (
+                        texto == self._ultima_mensagem_texto
+                        and agora - self._ultima_mensagem_ts < 0.5
+                    )
+                    self._ultima_mensagem_texto = texto
+                    self._ultima_mensagem_ts = agora
             if duplicada:
                 return
 

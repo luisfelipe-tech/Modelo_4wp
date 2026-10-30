@@ -1,5 +1,11 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase 1 — Idempotência de mensagens do chat
+- Interface atribui ID único aos envios e o servidor ignora somente retransmissões do mesmo ID por até cinco minutos.
+- Mensagens com texto igual e IDs diferentes continuam sendo processadas; clientes antigos mantêm deduplicação temporal compatível.
+- Cache de IDs é limitado a 2.048 entradas.
+- Validação: `test_chat_web.py` (8 aprovados), `node --check` e `git diff --check` aprovados.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

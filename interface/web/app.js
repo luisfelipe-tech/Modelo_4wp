@@ -405,7 +405,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function enviarMensagemWS(tipo, dados) {
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ tipo, dados }));
+      const pacote = { tipo, dados };
+      if (['texto', 'opcao_clicada', 'cancelar'].includes(tipo)) {
+        pacote.request_id = globalThis.crypto?.randomUUID?.() ||
+          `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
+      ws.send(JSON.stringify(pacote));
       return true;
     }
     return false;

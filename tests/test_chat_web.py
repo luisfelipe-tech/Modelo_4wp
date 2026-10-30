@@ -88,6 +88,32 @@ def test_servidor_ignora_texto_duplicado_em_menos_de_500ms(monkeypatch):
     assert mensagens == ["processada"]
 
 
+def test_servidor_deduplica_por_id_sem_bloquear_texto_repetido():
+    server = ServidorHUD(gerenciador_memoria=MemoriaConversaFalsa())
+    processadas = []
+
+    async def processar(msg, _websocket, _token):
+        processadas.append(msg["request_id"])
+
+    server._tratar_mensagem_cliente_com_token = processar
+    server._iniciar_requisicao = lambda _origem: (asyncio.Event(), False)
+    server._finalizar_requisicao = lambda *_args: None
+
+    async def executar():
+        await server._tratar_mensagem_cliente(
+            {"tipo": "texto", "dados": "repita", "request_id": "a"}, None
+        )
+        await server._tratar_mensagem_cliente(
+            {"tipo": "texto", "dados": "repita", "request_id": "a"}, None
+        )
+        await server._tratar_mensagem_cliente(
+            {"tipo": "texto", "dados": "repita", "request_id": "b"}, None
+        )
+
+    asyncio.run(executar())
+    assert processadas == ["a", "b"]
+
+
 def test_resposta_antiga_nao_e_publicada_depois_da_nova(monkeypatch):
     import interface.servidor as modulo_servidor
 

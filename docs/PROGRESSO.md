@@ -12,6 +12,12 @@
 - Busca SQL usa parâmetros e restringe resultados a conversas e mensagens existentes.
 - Validação: `test_chat_web.py` e `test_memoria_persistente.py` (20 aprovados), teste estrutural do HUD (1 aprovado), `node --check`, `compileall` e `git diff --check` aprovados. A seleção ampla que incluía testes ASGI conhecidos travou e foi interrompida.
 
+## Fase 5 — Seleção e roteamento de provedores/modelos
+- HUD permite modo automático ou seleção manual de provedor e modelo configurados, com fallback automático opcional.
+- Credenciais não são enviadas para a interface; a lista só habilita APIs com chave configurada e o Ollama cadastrado localmente.
+- Rota `somente_local` mantém prioridade sobre seleção manual; telemetria identifica modo, categoria e motivo operacional do roteamento.
+- Validação: `test_roteador_modelos.py` (10 aprovados), teste estrutural do seletor HUD (1 aprovado), `node --check`, `compileall` e `git diff --check` aprovados. Suíte combinada da interface travou em teste ASGI e foi interrompida.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

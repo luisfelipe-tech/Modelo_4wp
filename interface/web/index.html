@@ -438,21 +438,25 @@
               <div class="card-header"><span class="card-title">PROVEDORES & MODELOS DE IA</span></div>
               <div class="form-grid">
                 <div class="form-field">
-                  <label>Prioridade 1 (Rápido):</label>
-                  <input type="text" id="cfgProv1" class="hud-input" value="groq" readonly />
+                  <label>Estratégia de seleção:</label>
+                  <select id="cfgRoteamentoModo" class="hud-select">
+                    <option value="automatico">Automático por tarefa</option>
+                    <option value="manual">Provedor e modelo escolhidos</option>
+                  </select>
                 </div>
                 <div class="form-field">
-                  <label>Prioridade 2 (Raciocínio):</label>
-                  <input type="text" id="cfgProv2" class="hud-input" value="gemini" readonly />
+                  <label>Provedor:</label>
+                  <select id="cfgProvedorManual" class="hud-select" disabled></select>
                 </div>
                 <div class="form-field">
-                  <label>Prioridade 3 (Amplo):</label>
-                  <input type="text" id="cfgProv3" class="hud-input" value="openrouter" readonly />
+                  <label>Modelo configurado:</label>
+                  <select id="cfgModeloManual" class="hud-select" disabled></select>
                 </div>
-                <div class="form-field">
-                  <label>Fallback Local (Offline):</label>
-                  <input type="text" id="cfgProvLocal" class="hud-input" value="ollama" readonly />
-                </div>
+                <label class="hud-checkbox-label form-field-full">
+                  <input type="checkbox" id="cfgFallbackProvedor" checked />
+                  <span>Permitir fallback automático se o provedor escolhido falhar</span>
+                </label>
+                <p id="cfgProvedorAjuda" class="card-subtitle form-field-full">A seleção manual é validada pelo roteador. O status de conexão só é confirmado durante uma requisição real.</p>
               </div>
             </div>
 

@@ -50,6 +50,12 @@ provedores:
       rpd: 999999
 
 # Ordem de prioridade dos provedores por tipo de tarefa
+roteamento_manual:
+  modo: automatico
+  provedor: ""
+  modelo: ""
+  permitir_fallback: true
+
 rotas:
   comando_simples:
     - groq

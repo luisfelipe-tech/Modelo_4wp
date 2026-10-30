@@ -120,6 +120,49 @@ def test_sem_chaves_faz_fallback_direto_ollama(rate_tracker):
     assert chamada.kwargs["json"]["think"] is False
 
 
+def test_selecao_manual_usa_modelo_escolhido(rate_tracker):
+    http = MagicMock()
+    resp = MagicMock(status_code=200, headers={})
+    resp.json.return_value = {
+        "choices": [{"message": {"content": "Resposta escolhida"}}],
+        "usage": {"prompt_tokens": 3, "completion_tokens": 4},
+    }
+    http.post.return_value = resp
+    roteador = RoteadorModelos(rate_tracker=rate_tracker, http_client=http)
+    config = roteador.config_mgr.obter_modelos()
+    config["roteamento_manual"] = {
+        "modo": "manual", "provedor": "groq",
+        "modelo": "llama-3.1-8b-instant", "permitir_fallback": False,
+    }
+    roteador.config_mgr.salvar_modelos(config)
+
+    with patch.object(roteador, "_obter_env_atualizado", return_value={"GROQ_API_KEY": "fake"}):
+        resultado = roteador.enviar_com_fallback("Olá", "conversa")
+
+    assert resultado.sucesso is True
+    assert resultado.provedor == "groq"
+    assert http.post.call_count == 1
+    assert http.post.call_args.kwargs["json"]["model"] == "llama-3.1-8b-instant"
+
+
+def test_selecao_manual_sem_fallback_nao_tenta_outro_provedor(rate_tracker):
+    http = MagicMock()
+    http.post.side_effect = ConnectionError("rede fora")
+    roteador = RoteadorModelos(rate_tracker=rate_tracker, http_client=http)
+    config = roteador.config_mgr.obter_modelos()
+    config["roteamento_manual"] = {
+        "modo": "manual", "provedor": "groq",
+        "modelo": "llama-3.1-8b-instant", "permitir_fallback": False,
+    }
+    roteador.config_mgr.salvar_modelos(config)
+
+    with patch.object(roteador, "_obter_env_atualizado", return_value={"GROQ_API_KEY": "fake"}):
+        resultado = roteador.enviar_com_fallback("Olá", "conversa")
+
+    assert resultado.sucesso is False
+    assert http.post.call_count == 1
+
+
 def test_ollama_indisponivel_nao_e_chamado_duas_vezes(rate_tracker):
     mock_http = MagicMock()
     falha = MagicMock()

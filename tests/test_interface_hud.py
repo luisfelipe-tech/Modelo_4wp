@@ -240,3 +240,15 @@ def test_hud_expoe_controles_integrados_de_conversa():
         assert f'id="{identificador}"' in html
     assert "/api/conversas?busca=" in js
     assert "/ativar`" in js
+
+
+def test_configuracao_de_roteamento_manual_tem_seletores_funcionais():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "interface" / "web"
+    html = (web / "index.html").read_text(encoding="utf8")
+    js = (web / "app.js").read_text(encoding="utf8")
+    assert 'id="cfgRoteamentoModo"' in html
+    assert 'id="cfgProvedorManual"' in html
+    assert 'id="cfgModeloManual"' in html
+    assert "carregarSelecaoModelo(configModelosAtual, cfg.provedores || [])" in js
+    assert "permitir_fallback" in js

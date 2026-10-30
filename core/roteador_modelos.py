@@ -140,10 +140,15 @@ class RoteadorModelos:
             info = provedores.get(nome, {})
             env_key = info.get("env_key")
             status.append({
+                "id": nome,
                 "provedor": info.get("nome", nome),
                 "modelo": info.get("modelo_padrao", ""),
+                "modelos": list(dict.fromkeys(
+                    [info.get("modelo_padrao", "")] + info.get("modelos_alternativos", [])
+                )),
                 "tipo": "local" if not env_key else "api",
                 "credencial_configurada": None if not env_key else bool(env.get(env_key)),
+                "disponivel_configuracao": True if not env_key else bool(env.get(env_key)),
             })
         return status
 
@@ -160,6 +165,17 @@ class RoteadorModelos:
         provedores_cfg = cfg.get("provedores", {})
         rotas = cfg.get("rotas", {})
         lista_provedores = rotas.get(categoria, ["ollama"])
+        selecao = cfg.get("roteamento_manual", {})
+        modo_manual = (
+            categoria != "somente_local"
+            and selecao.get("modo") == "manual"
+            and selecao.get("provedor") in provedores_cfg
+        )
+        if modo_manual:
+            provedor_escolhido = selecao["provedor"]
+            lista_provedores = [provedor_escolhido]
+            if selecao.get("permitir_fallback", True):
+                lista_provedores += [p for p in rotas.get(categoria, []) if p != provedor_escolhido]
 
         env = self._obter_env_atualizado()
         mensagens = self._montar_mensagens(
@@ -190,6 +206,11 @@ class RoteadorModelos:
             for modelo_alt in p_info.get("modelos_alternativos", []):
                 if modelo_alt and modelo_alt not in modelos:
                     modelos.append(modelo_alt)
+            if modo_manual and prov_nome == selecao.get("provedor"):
+                modelo_manual = selecao.get("modelo")
+                modelo_padrao = p_info.get("modelo_padrao")
+                escolhido = modelo_manual if modelo_manual in modelos else modelo_padrao
+                modelos = [escolhido] if escolhido else []
 
             for modelo in modelos:
                 bloqueado, _ = self.rate_tracker.esta_bloqueado(
@@ -204,6 +225,9 @@ class RoteadorModelos:
                     barramento.publicar(
                         "modelo_em_uso",
                         {"provedor": prov_nome, "modelo": modelo,
+                         "modo": "manual" if modo_manual else "automatico",
+                         "categoria": categoria,
+                         "motivo": "seleção manual" if modo_manual and prov_nome == selecao.get("provedor") else "roteamento por categoria e disponibilidade",
                          **({"contexto": int(p_info.get("contexto", 40960))} if prov_nome == "ollama" else {})},
                     )
 
@@ -309,7 +333,8 @@ class RoteadorModelos:
         p_ollama = provedores_cfg.get("ollama", {})
         modelo_local = p_ollama.get("modelo_padrao", "qwen3:1.7b")
 
-        if not ollama_ja_tentado:
+        fallback_local_permitido = not modo_manual or selecao.get("permitir_fallback", True)
+        if not ollama_ja_tentado and fallback_local_permitido:
             try:
                 sucesso, resultado, _, status = self._fazer_requisicao(
                     base_url=p_ollama.get("base_url", "http://localhost:11434/v1"),

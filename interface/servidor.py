@@ -339,9 +339,11 @@ class ServidorHUD:
         @self.app.get("/api/configuracoes")
         async def api_obter_configuracoes():
             cfg_mgr = getattr(self.cerebro, "config_mgr", None) or ConfigManager()
+            roteador = getattr(self.cerebro, "roteador_llm", None)
             return {
                 "voz": cfg_mgr.obter_voz(),
                 "modelos": cfg_mgr.obter_modelos(),
+                "provedores": roteador.obter_status_provedores() if roteador else [],
                 "interface": cfg_mgr.obter_interface(),
                 "pesquisa": cfg_mgr.obter_pesquisa(),
                 "personalidade": cfg_mgr.obter_personalidade(),

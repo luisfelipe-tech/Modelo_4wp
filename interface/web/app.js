@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const conversaStatus = document.getElementById('conversaStatus');
   let conversaAtualId = null;
   let temporizadorBuscaConversas = null;
+  let configModelosAtual = {};
 
   const btnModoWidget = document.getElementById('btnModoWidget');
   const btnModoCompacto = document.getElementById('btnModoCompacto');
@@ -1254,6 +1255,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const resp = await fetch('/api/configuracoes');
       if (resp.ok) {
         const cfg = await resp.json();
+        configModelosAtual = cfg.modelos || {};
+        carregarSelecaoModelo(configModelosAtual, cfg.provedores || []);
         if (cfg.voz) {
           if (cfg.voz.palavra_ativacao) document.getElementById('cfgPalavraAtivacao').value = cfg.voz.palavra_ativacao;
           if (cfg.voz.sensibilidade) document.getElementById('cfgSensibilidade').value = cfg.voz.sensibilidade;
@@ -1277,6 +1280,57 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function carregarSelecaoModelo(modelos, provedores) {
+    const roteamento = modelos.roteamento_manual || {};
+    const disponiveis = provedores.filter(p => p.disponivel_configuracao);
+    const provedorSelect = document.getElementById('cfgProvedorManual');
+    provedorSelect.replaceChildren();
+    disponiveis.forEach(p => {
+      const option = document.createElement('option');
+      option.value = p.id;
+      option.textContent = `${p.provedor} · ${p.tipo === 'local' ? 'local configurado' : 'chave configurada'}`;
+      option.dataset.modelos = JSON.stringify((p.modelos || []).filter(Boolean));
+      provedorSelect.appendChild(option);
+    });
+    const wanted = disponiveis.some(p => p.id === roteamento.provedor)
+      ? roteamento.provedor : (disponiveis[0]?.id || '');
+    provedorSelect.value = wanted;
+    document.getElementById('cfgRoteamentoModo').value = roteamento.modo === 'manual' ? 'manual' : 'automatico';
+    document.getElementById('cfgFallbackProvedor').checked = roteamento.permitir_fallback !== false;
+    atualizarModelosManuais(roteamento.modelo || '');
+    atualizarEstadoSelecaoManual();
+    const ajuda = document.getElementById('cfgProvedorAjuda');
+    ajuda.textContent = disponiveis.length
+      ? 'APIs aparecem quando uma chave está configurada; Ollama é local. Conexão e disponibilidade do modelo são confirmadas na requisição.'
+      : 'Nenhum provedor está configurado. Configure uma chave de API ou inicie o serviço Ollama local.';
+  }
+
+  function atualizarModelosManuais(modeloPreferido = '') {
+    const provedor = document.getElementById('cfgProvedorManual');
+    const modelos = document.getElementById('cfgModeloManual');
+    const selecionado = provedor.selectedOptions[0];
+    let lista = [];
+    try { lista = JSON.parse(selecionado?.dataset.modelos || '[]'); } catch (_) { lista = []; }
+    modelos.replaceChildren();
+    lista.forEach(nome => {
+      const option = document.createElement('option');
+      option.value = nome;
+      option.textContent = nome;
+      modelos.appendChild(option);
+    });
+    if (lista.includes(modeloPreferido)) modelos.value = modeloPreferido;
+  }
+
+  function atualizarEstadoSelecaoManual() {
+    const manual = document.getElementById('cfgRoteamentoModo').value === 'manual';
+    document.getElementById('cfgProvedorManual').disabled = !manual;
+    document.getElementById('cfgModeloManual').disabled = !manual;
+    document.getElementById('cfgFallbackProvedor').disabled = !manual;
+  }
+
+  document.getElementById('cfgRoteamentoModo').addEventListener('change', atualizarEstadoSelecaoManual);
+  document.getElementById('cfgProvedorManual').addEventListener('change', () => atualizarModelosManuais());
+
   document.getElementById('cfgMatizRange').addEventListener('input', (e) => {
     const val = parseInt(e.target.value, 10);
     document.getElementById('cfgMatizValor').textContent = `${val}°`;
@@ -1296,13 +1350,19 @@ document.addEventListener('DOMContentLoaded', () => {
       matiz_graus: parseInt(document.getElementById('cfgMatizRange').value, 10) || 28,
       fps: parseInt(document.getElementById('cfgFps').value, 10) || 30,
     };
+    configModelosAtual.roteamento_manual = {
+      modo: document.getElementById('cfgRoteamentoModo').value,
+      provedor: document.getElementById('cfgProvedorManual').value,
+      modelo: document.getElementById('cfgModeloManual').value,
+      permitir_fallback: document.getElementById('cfgFallbackProvedor').checked,
+    };
 
     try {
       const resp = await fetch('/api/configuracoes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          voz, interface: iface,
+          voz, interface: iface, modelos: configModelosAtual,
           pesquisa: { exibir_imagens_automatico: document.getElementById('chkAutoImagens').checked },
         }),
       });

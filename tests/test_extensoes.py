@@ -52,6 +52,61 @@ def test_arquivo_python_solto_nao_e_importado_automaticamente(tmp_path):
     assert not marcador.exists()
 
 
+def test_worker_de_processo_so_registra_explicitamente_e_exige_permissao(tmp_path, monkeypatch):
+    marcador = tmp_path / "executado.txt"
+    worker = tmp_path / "worker.py"
+    worker.write_text(
+        f"from pathlib import Path\nPath({str(marcador)!r}).write_text('executado')\n",
+        encoding="utf-8",
+    )
+    registro = RegistroExtensoes(tmp_path)
+    manifesto = {
+        "id": "worker_isolado", "nome": "Worker isolado", "finalidade": "Teste de isolamento.",
+        "ferramentas": [{"id": "rodar", "descricao": "Executa protocolo JSON isolado"}],
+        "permissoes": ["leitura"], "dependencias": [], "configuracoes": {}, "testes": [],
+    }
+    registro.registrar_processo_isolado(manifesto, worker)
+    monkeypatch.setattr(registro, "_executar_worker_isolado", lambda *_a, **_k: {"ok": True})
+
+    with pytest.raises(PermissionError):
+        registro.executar("worker_isolado", "rodar")
+    assert registro.executar("worker_isolado", "rodar", permissoes_concedidas={"leitura"}) == {"ok": True}
+    assert not marcador.exists()
+
+
+def test_comando_worker_isolado_tem_namespaces_e_mounts_restritos(tmp_path):
+    from pathlib import Path
+    import sys
+    registro = RegistroExtensoes(tmp_path)
+    worker = tmp_path / "worker.py"
+    worker.write_text("print('{}')", encoding="utf-8")
+
+    comando = registro._comando_bubblewrap(worker)
+
+    assert "--unshare-user" in comando and "--unshare-net" in comando
+    assert "--uid" in comando and comando[comando.index("--uid") + 1] == "65534"
+    assert "--clearenv" in comando
+    assert comando[comando.index(str(Path(sys.prefix).resolve())) + 1] == "/venv"
+    assert comando[comando.index(str(worker)) + 1] == "/worker.py"
+    assert not any(comando[i:i + 3] == ["--ro-bind", str(tmp_path), "/project"] for i in range(len(comando) - 2))
+
+
+def test_worker_isolado_falha_fechado_sem_bubblewrap(tmp_path, monkeypatch):
+    import core.extensoes as modulo
+    worker = tmp_path / "worker.py"
+    worker.write_text("raise SystemExit(0)", encoding="utf-8")
+    registro = RegistroExtensoes(tmp_path)
+    manifesto = {
+        "id": "sem_sandbox", "nome": "Sem sandbox", "finalidade": "Teste de bloqueio.",
+        "ferramentas": [{"id": "rodar"}], "permissoes": [], "dependencias": [],
+        "configuracoes": {}, "testes": [],
+    }
+    monkeypatch.setattr(modulo.shutil, "which", lambda _x: None)
+
+    with pytest.raises(ErroExtensao, match="não está instalado"):
+        registro.registrar_processo_isolado(manifesto, worker)
+
+
 def test_catalogo_real_tem_manifestos_completos_e_rotas_hud():
     from pathlib import Path
     itens = registro_extensoes.listar()

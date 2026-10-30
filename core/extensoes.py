@@ -2,8 +2,15 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 import re
+import shutil
+import signal
+import subprocess
+import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
@@ -22,7 +29,7 @@ class RegistroExtensoes:
     """Metadados, dependências e dispatch com autorização explícita."""
 
     def __init__(self, raiz_projeto: Optional[Path] = None):
-        self.raiz_projeto = Path(raiz_projeto or Path(__file__).resolve().parent.parent)
+        self.raiz_projeto = Path(raiz_projeto or Path(__file__).resolve().parent.parent).resolve()
         self._lock = threading.RLock()
         self._itens: Dict[str, Dict[str, Any]] = {}
 
@@ -66,6 +73,127 @@ class RegistroExtensoes:
             self._itens[identificador] = {"manifesto": normalizado, "handlers": dict(ferramentas)}
         auditoria.registrar("extensao_registrada", {"id": identificador, "ferramentas": nomes_ferramentas})
         return normalizado
+
+    def registrar_processo_isolado(self, manifesto: Dict[str, Any], arquivo_worker: Path) -> Dict[str, Any]:
+        """Registra um worker declarado pelo integrador sem importá-lo no processo do HUD.
+
+        O worker recebe JSON por stdin e devolve um único valor JSON por stdout. Só
+        executa quando bubblewrap consegue criar namespaces de usuário e rede.
+        """
+        arquivo = Path(arquivo_worker).resolve()
+        if (not arquivo.is_file() or arquivo.suffix != ".py"
+                or self.raiz_projeto not in arquivo.parents):
+            raise ErroExtensao("O worker precisa ser um arquivo Python regular dentro do projeto.")
+        if sys.prefix == sys.base_prefix:
+            raise ErroExtensao("O worker isolado exige o ambiente virtual do J.A.R.V.I.S.")
+        if not shutil.which("bwrap"):
+            raise ErroExtensao("bubblewrap não está instalado; o worker permanece desativado.")
+        if not shutil.which("prlimit"):
+            raise ErroExtensao("prlimit não está disponível; o worker permanece desativado.")
+        declaradas = manifesto.get("ferramentas") if isinstance(manifesto, dict) else None
+        if not isinstance(declaradas, list) or not declaradas:
+            raise ErroExtensao("Declare ferramentas para o worker isolado.")
+        handlers = {}
+        for ferramenta in declaradas:
+            if not isinstance(ferramenta, dict) or not ferramenta.get("id"):
+                raise ErroExtensao("Cada ferramenta do worker precisa de um ID.")
+            nome = str(ferramenta["id"])
+            handlers[nome] = lambda _nome=nome, **argumentos: self._executar_worker_isolado(
+                arquivo, _nome, argumentos
+            )
+        return self.registrar(manifesto, handlers)
+
+    def _comando_bubblewrap(self, arquivo: Path) -> List[str]:
+        """Monta apenas o Python virtual e o worker como leitura; não monta o projeto."""
+        raiz_venv = Path(sys.prefix).resolve()
+        executavel = Path(os.path.abspath(sys.executable))
+        try:
+            relativo = executavel.relative_to(raiz_venv)
+        except ValueError as exc:
+            raise ErroExtensao("O executável Python não pertence ao ambiente virtual.") from exc
+        comando = [
+            shutil.which("bwrap") or "bwrap", "--die-with-parent", "--new-session",
+            "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net",
+            "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL",
+            "--ro-bind", "/usr", "/usr",
+        ]
+        for caminho in ("/lib", "/lib64"):
+            if Path(caminho).exists():
+                comando.extend(["--ro-bind", caminho, caminho])
+        comando.extend([
+            "--ro-bind", str(raiz_venv), "/venv",
+            "--ro-bind", str(arquivo), "/worker.py",
+            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+            "--clearenv", "--chdir", "/tmp", "--",
+            str(Path("/venv") / relativo), "/worker.py",
+        ])
+        return comando
+
+    def _executar_worker_isolado(self, arquivo: Path, ferramenta: str, argumentos: Dict[str, Any]) -> Any:
+        try:
+            payload = json.dumps({"ferramenta": ferramenta, "argumentos": argumentos}, ensure_ascii=False).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ErroExtensao("Os argumentos precisam ser serializáveis em JSON.") from exc
+        if len(payload) > 65_536:
+            raise ErroExtensao("Os argumentos excedem o limite de 64 KB.")
+        try:
+            prlimit = shutil.which("prlimit")
+            if not prlimit:
+                raise ErroExtensao("prlimit não está disponível; o worker permanece desativado.")
+            comando = [
+                prlimit, "--cpu=8", "--as=1073741824", "--nproc=256", "--nofile=64",
+                "--fsize=1048576", "--", *self._comando_bubblewrap(arquivo),
+            ]
+            processo = subprocess.Popen(
+                comando, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True, env={},
+            )
+        except OSError as exc:
+            raise ErroExtensao(f"Não consegui iniciar bubblewrap ({type(exc).__name__}).") from exc
+        saida = bytearray()
+        volume = [0]
+
+        def ler():
+            while True:
+                bloco = processo.stdout.read(65536)
+                if not bloco:
+                    return
+                volume[0] += len(bloco)
+                saida.extend(bloco)
+                if volume[0] > 1_000_000:
+                    try: os.killpg(processo.pid, signal.SIGKILL)
+                    except ProcessLookupError: pass
+                    return
+
+        leitor = threading.Thread(target=ler, daemon=True)
+        leitor.start()
+        try:
+            processo.stdin.write(payload)
+            processo.stdin.close()
+            prazo = time.monotonic() + 10
+            while processo.poll() is None and time.monotonic() < prazo:
+                time.sleep(0.05)
+            if processo.poll() is None:
+                raise ErroExtensao("O worker isolado excedeu 10 segundos.")
+        except BrokenPipeError as exc:
+            raise ErroExtensao("O isolamento bubblewrap foi recusado pelo sistema.") from exc
+        finally:
+            # Mata também eventuais filhos que tenham herdado stdout e sobrevivido ao worker.
+            try: os.killpg(processo.pid, signal.SIGKILL)
+            except ProcessLookupError: pass
+            if processo.poll() is None:
+                processo.wait()
+            leitor.join(timeout=1)
+            if leitor.is_alive():
+                raise ErroExtensao("O worker deixou saída aberta após o encerramento.")
+        if volume[0] > 1_000_000:
+            raise ErroExtensao("A resposta do worker excedeu 1 MB.")
+        if processo.returncode != 0:
+            raise ErroExtensao("bubblewrap não conseguiu criar o isolamento exigido; nenhum worker foi habilitado.")
+        try:
+            return json.loads(saida.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ErroExtensao("O worker não devolveu um resultado JSON válido.") from exc
 
     def listar(self) -> List[Dict[str, Any]]:
         with self._lock:

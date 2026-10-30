@@ -44,53 +44,28 @@ def test_normalizar_tira_acento_e_pontuacao():
     assert normalizar("  Não,   CONFIRMO. ") == "nao confirmo"
 
 
-@pytest.mark.parametrize("clique", ["Opção 2", "opção 2", "a segunda", "2"])
-def test_opcao_2_com_acento_funciona(clique):
-    agente = _agente_consultivo()
-    agente.executar("organize meus arquivos da pasta downloads")
-    resp = agente.executar(clique)
-    assert "Opção 2" in resp and agente.plano_pendente is None
-
-
-def test_opcao_1_com_acento_funciona():
-    agente = _agente_consultivo()
-    agente.executar("refatore o codigo do sistema")
-    resposta = agente.executar("Opção 1")
-    assert "Opção 1" in resposta
+def test_modo_consultivo_nao_simula_plano_ou_progresso():
+    eventos = []
+    remover = barramento.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    try:
+        resposta = _agente_consultivo().executar("organize meus arquivos da pasta downloads")
+    finally:
+        remover()
     assert "não executei" in resposta.lower()
+    assert "não representa um plano persistente" in resposta.lower()
+    assert not [dados for tipo, dados in eventos if tipo == "tarefa"]
+    assert not [dados for tipo, dados in eventos if tipo == "opcoes"]
 
 
-def test_opcao_2_nao_executa_e_nao_marca_tarefa_concluida():
+def test_modo_consultivo_responde_consulta_local_sem_progresso_ficticio():
     eventos = []
     remover = barramento.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
     try:
-        agente = _agente_consultivo()
-        agente.executar("organize meus arquivos da pasta downloads")
-        resposta = agente.executar("opção 2")
+        resposta = _agente_consultivo().executar("que horas são?")
     finally:
         remover()
-
-    tarefa_final = [dados for tipo, dados in eventos if tipo == "tarefa"][-1]
-    assert "somente análise" in resposta.lower()
-    assert tarefa_final["status"] == "nao_executada"
-    assert tarefa_final["progresso"] == 0
-    assert all(etapa["status"] == "pendente" for etapa in tarefa_final["status_etapas"])
-
-
-def test_consultivo_so_marca_concluido_com_ferramenta_local_verificada():
-    eventos = []
-    remover = barramento.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
-    try:
-        agente = _agente_consultivo()
-        agente.executar("que horas são?")
-        resposta = agente.executar("a recomendada")
-    finally:
-        remover()
-
-    tarefa_final = [dados for tipo, dados in eventos if tipo == "tarefa"][-1]
-    assert "Resultado verificado" in resposta
-    assert tarefa_final["status"] == "concluida"
-    assert tarefa_final["progresso"] == 100
+    assert "Hoje é" in resposta
+    assert not [dados for tipo, dados in eventos if tipo == "tarefa"]
 
 
 def test_tarefa_generica_sem_roteador_nao_responde_feito():
@@ -272,65 +247,66 @@ def test_chat_le_arquivo_autorizado_e_roda_comando_git_allowlisted(tmp_path, mon
 
 
 def test_execucao_de_teste_allowlisted_exige_confirmacao_e_revalida(monkeypatch):
-    agente = _agente_direto()
+    class GerenciadorTeste:
+        def criar_tarefa_testes(self, arquivo, solicitante):
+            return {"id": "tarefa-teste", "arquivo": arquivo}
+
+    agente = _agente_direto(gerenciador_tarefas=GerenciadorTeste())
     chamadas = []
     monkeypatch.setattr(
         agente, "_executar_testes_verificados",
-        lambda caminho, usuario: chamadas.append((caminho, usuario)) or "Pytest terminou.",
+        lambda caminho, usuario, tarefa_id: chamadas.append((caminho, usuario, tarefa_id)) or "Pytest terminou.",
     )
     pedido = "rode os testes de tests/test_agente_correcoes.py"
 
     resposta = agente.executar(pedido)
     assert "Ainda não iniciei" in resposta
     assert not chamadas
+    assert agente.operacao_pendente["tarefa_id"] == "tarefa-teste"
 
     resultado = agente.executar("confirmo")
     assert resultado == "Pytest terminou."
     assert len(chamadas) == 1
     assert chamadas[0][0].name == "test_agente_correcoes.py"
     assert chamadas[0][1] == "Felipe"
+    assert chamadas[0][2] == "tarefa-teste"
 
 
 def test_executor_testes_usa_argv_fixo_e_compara_diff(monkeypatch):
-    agente = _agente_direto()
-    comandos = []
+    class GerenciadorTeste:
+        def criar_tarefa_testes(self, arquivo, solicitante):
+            return {"id": "fixa"}
 
-    def executar(argv, **kwargs):
-        comandos.append((argv, kwargs))
-        if argv[:2] == ["git", "diff"]:
-            return subprocess.CompletedProcess(argv, 0, "", "")
-        if argv[:2] == ["git", "status"]:
-            return subprocess.CompletedProcess(argv, 0, " M config/interface.yaml\n", "")
-        return subprocess.CompletedProcess(argv, 0, "3 passed in 0.1s\n", "")
+        def confirmar(self, identificador):
+            assert identificador == "fixa"
+            return {"id": identificador, "estado": "concluida", "resultado": {}, "etapas": [
+                {"acao": "pytest", "resumo": "3 aprovados, 0 falhos, 0 sem execução"},
+                {"acao": "verificar_diff", "resumo": "diff limpo"},
+            ]}
 
-    monkeypatch.setattr("core.agente.subprocess.run", executar)
+    agente = _agente_direto(gerenciador_tarefas=GerenciadorTeste())
     caminho = Path(__file__).resolve()
 
     resposta = agente._executar_testes_verificados(caminho, "Felipe")
 
     assert "3 aprovados" in resposta and "diff limpo" in resposta
-    chamada_pytest = comandos[2]
-    assert chamada_pytest[0][-2:] == ["-q", "tests/test_agente_correcoes.py"]
-    assert "shell" not in chamada_pytest[1]
+    assert "concluida" in resposta
 
 
 def test_executor_testes_nao_declara_sucesso_se_diff_mudar(monkeypatch):
-    agente = _agente_direto()
-    diffs = iter([0, 1])
+    class GerenciadorTeste:
+        def criar_tarefa_testes(self, arquivo, solicitante):
+            return {"id": "falha"}
 
-    def executar(argv, **kwargs):
-        if argv[:2] == ["git", "diff"]:
-            return subprocess.CompletedProcess(argv, next(diffs), "", "")
-        if argv[:2] == ["git", "status"]:
-            return subprocess.CompletedProcess(argv, 0, " M config/interface.yaml\n", "")
-        return subprocess.CompletedProcess(argv, 0, "1 passed in 0.1s\n", "")
+        def confirmar(self, identificador):
+            return {"id": identificador, "estado": "falhou", "resultado": {}, "etapas": [
+                {"acao": "pytest", "resumo": "1 aprovados, 0 falhos, 0 sem execução"},
+                {"acao": "verificar_diff", "resumo": "diff ou estado Git inesperado"},
+            ]}
 
-    monkeypatch.setattr("core.agente.subprocess.run", executar)
-
+    agente = _agente_direto(gerenciador_tarefas=GerenciadorTeste())
     resposta = agente._executar_testes_verificados(Path(__file__).resolve(), "Felipe")
-
-    assert "mudanças detectadas" in resposta
-    assert "diff limpo" not in resposta
+    assert "Tarefa falhou" in resposta and "diff ou estado Git inesperado" in resposta
 
 
 def test_comando_shell_arbitrario_nao_e_executado_pelo_agente(monkeypatch):
@@ -342,13 +318,6 @@ def test_comando_shell_arbitrario_nao_e_executado_pelo_agente(monkeypatch):
     assert "não executei" in resposta.lower()
 
 
-def test_texto_sem_relacao_com_opcoes_nao_escolhe_por_acidente():
-    agente = _agente_consultivo()
-    agente.executar("refatore o codigo do sistema")
-    resp = agente.executar("simples")  # contém "sim" como pedaço de palavra
-    assert "Perdoe-me" in resp and agente.plano_pendente is not None
-
-
 @pytest.mark.parametrize("frase", [
     "preparar o relatório de vendas",
     "separar os arquivos por data",
@@ -356,31 +325,23 @@ def test_texto_sem_relacao_com_opcoes_nao_escolhe_por_acidente():
     "me lembra de comprar café para a reunião",
 ])
 def test_palavra_para_dentro_da_frase_nao_cancela(frase):
-    agente = AgenteExecucao()
-    resp = agente.executar(frase)
-    assert "interrompida" not in resp.lower() and "cancelada" not in resp.lower()
+    resposta = AgenteExecucao().executar(frase)
+    assert "interrompida" not in resposta.lower() and "cancelada" not in resposta.lower()
 
 
 @pytest.mark.parametrize("frase", ["para", "Jarvis, para", "pare tudo", "cancela tudo", "Cancelar tudo", "espera"])
-def test_pedidos_reais_de_parada_cancelam(frase):
-    agente = _agente_consultivo()
-    agente.executar("refatore o codigo do sistema")
-    assert agente.plano_pendente is not None
-    resp = agente.executar(frase)
-    assert "cancelada" in resp.lower()
-    assert agente.plano_pendente is None
+def test_cancelamento_sem_tarefa_nao_inventa_estado(frase):
+    resposta = _agente_consultivo().executar(frase)
+    assert "interrompida" in resposta.lower()
 
 
-def test_plano_nao_confunde_resposta_do_modelo_com_execucao_real():
+def test_resposta_do_modelo_nao_e_reportada_como_execucao():
     roteador = MagicMock()
     roteador.responder.return_value = "A refatoração foi concluída."
-    agente = _agente_consultivo(roteador_llm=roteador)
-    agente.executar("refatore o codigo do sistema")
-    resp = agente.executar("a recomendada")
+    resposta = _agente_consultivo(roteador_llm=roteador).executar("refatore o codigo do sistema")
     roteador.responder.assert_not_called()
-    assert "Execução não confirmada" in resp
-    assert "não executei" in resp.lower()
-    assert "refatoração foi concluída" not in resp.lower()
+    assert "não executei" in resposta.lower()
+    assert "não representa um plano persistente" in resposta.lower()
 
 
 # ------------------------------------------------------------------ pesquisa na web

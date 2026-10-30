@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 import inspect
 import subprocess
-import sys
 import time
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional
@@ -16,7 +15,6 @@ from pathlib import Path
 from core.auditoria import auditoria
 from core.classificador_modo import ClassificadorModo
 from core.config_loader import ConfigManager
-from core.estimativa_tempo import EstimadorTempo
 from ferramentas.basicas import FerramentasBasicas
 from ferramentas.sistema_linux import FerramentasLinux
 
@@ -65,23 +63,19 @@ class AgenteExecucao:
         self,
         config_mgr: Optional[ConfigManager] = None,
         classificador_modo: Optional[ClassificadorModo] = None,
-        estimador_tempo: Optional[EstimadorTempo] = None,
         roteador_llm: Optional[Any] = None,
         ferramentas_linux: Optional[FerramentasLinux] = None,
+        gerenciador_tarefas: Optional[Any] = None,
         relogio: Callable[[], float] = time.time,
     ):
         self.config_mgr = config_mgr or ConfigManager()
         self.classificador = classificador_modo or ClassificadorModo(self.config_mgr)
-        self.estimador = estimador_tempo or EstimadorTempo()
         self.roteador = roteador_llm
         self.ferramentas_linux = ferramentas_linux or FerramentasLinux(self.config_mgr)
+        self.gerenciador_tarefas = gerenciador_tarefas
         self.relogio = relogio
 
-        # Estado de consulta pendente (quando aguarda escolha do plano/opção)
-        self.plano_pendente: Optional[Dict[str, Any]] = None
         self.operacao_pendente: Optional[Dict[str, Any]] = None
-        self.etapa_atual: int = 0
-        self.tempo_inicio_tarefa: float = 0.0
 
     def obter_tratamento(self) -> str:
         return self.config_mgr.obter_personalidade().get("tratamento", "senhor")
@@ -117,10 +111,13 @@ class AgenteExecucao:
             barramento.publicar("opcoes", None)
             barramento.publicar("tarefa", None)
             barramento.publicar("estado", "espera")
-            if self.plano_pendente or self.operacao_pendente:
-                self.plano_pendente = None
+            if self.operacao_pendente:
+                if self.operacao_pendente and self.operacao_pendente.get("tipo") == "executar_testes":
+                    try:
+                        self._obter_gerenciador_tarefas().cancelar(self.operacao_pendente["tarefa_id"])
+                    except Exception:
+                        pass
                 self.operacao_pendente = None
-                self.etapa_atual = 0
                 auditoria.registrar("tarefa_cancelada", {"texto": texto}, usuario=usuario)
                 return f"Tarefa interrompida e cancelada, {t}. Nenhuma alteração pendente foi aplicada."
             return f"Operação interrompida, {t}."
@@ -134,10 +131,6 @@ class AgenteExecucao:
         if self.operacao_pendente:
             return self._tratar_confirmacao_operacao(texto, usuario)
 
-        # 2. Resposta a plano pendente no modo consultivo
-        if self.plano_pendente:
-            return self._tratar_resposta_plano(texto, usuario, historico)
-
         # 3. Classificar modo da tarefa (direto ou consultivo)
         modo = self.classificador.classificar(texto)
 
@@ -147,148 +140,21 @@ class AgenteExecucao:
             return self._executar_modo_direto(texto, usuario, historico)
 
     def _iniciar_fluxo_consultivo(self, texto: str, usuario: str) -> str:
-        """
-        Fase 1 e 2 do Modo Consultivo:
-        1. PLANO com etapas e tempo estimado.
-        2. OPÇÕES com prós, contras e recomendada.
-        3. Pausa e aguarda resposta.
-        """
-        t = self.obter_tratamento()
-        tempo_est_s = self.estimador.estimar_segundos("tarefa_complexa", num_etapas=2)
-        tempo_str = self.estimador.formatar_estimativa(tempo_est_s)
-
-        plano = {
-            "pedido": texto,
-            "tempo_estimado_s": tempo_est_s,
-            "etapas": [
-                "Executar uma capacidade disponível compatível com o pedido.",
-                "Verificar o resultado retornado pela ferramenta.",
-            ],
-            "opcoes": [
-                {"id": 1, "nome": "Executar ferramenta compatível (Recomendada)", "pros": "Executa capacidades disponíveis e verifica o retorno", "contras": "Pedidos sem ferramenta compatível não serão executados"},
-                {"id": 2, "nome": "Somente análise, sem executar", "pros": "Nenhuma ação é realizada no sistema", "contras": "A tarefa permanece pendente"},
-            ],
-            "opcao_recomendada": 1,
-            "criado_em": self.relogio(),
-        }
-        self.plano_pendente = plano
-
-        from core.eventos import barramento
-        barramento.publicar("tarefa", {
-            "nome": texto,
-            "status": "planejada",
-            "etapa_atual": 0,
-            "total_etapas": len(plano["etapas"]),
-            "progresso": 10,
-            "tempo_estimado": tempo_str,
-            "tempo_decorrido": "0s",
-            "status_etapas": [
-                {"descricao": plano["etapas"][0], "status": "pendente"},
-                {"descricao": plano["etapas"][1], "status": "pendente"},
-            ],
-        })
-        barramento.publicar("opcoes", plano["opcoes"])
-        barramento.publicar("estado", "aguardando_decisao")
-
-        resposta_chat = (
-            f"Compreendi a sua solicitação, {t}.\n\n"
-            f"📋 **Plano de Execução** (Tempo estimado: {tempo_str}):\n"
-            f"1. {plano['etapas'][0]}\n"
-            f"2. {plano['etapas'][1]}\n\n"
-            f"⚙️ **Opções de Abordagem**:\n"
-            f"• **Opção 1 (Recomendada)**: {plano['opcoes'][0]['nome']}. Prós: {plano['opcoes'][0]['pros']}. Contras: {plano['opcoes'][0]['contras']}.\n"
-            f"• **Opção 2**: {plano['opcoes'][1]['nome']}. Prós: {plano['opcoes'][1]['pros']}. Contras: {plano['opcoes'][1]['contras']}.\n\n"
-            f"Como prefere prosseguir, {t}? Pode dizer 'a recomendada', 'a primeira', 'a segunda' ou 'cancelar'."
-        )
-        return resposta_chat
-
-    def _tratar_resposta_plano(
-        self,
-        resposta_usuario: str,
-        usuario: str,
-        historico: Optional[List[Dict[str, str]]] = None,
-    ) -> str:
-        """Executa após a confirmação/escolha da opção pelo usuário."""
-        t = self.obter_tratamento()
-        palavras = set(normalizar(resposta_usuario).split())
-
-        if palavras & {"segunda", "dois", "2"}:
-            opcao_escolhida = 2
-        elif palavras & {"primeira", "recomendada", "um", "1", "sim", "prossiga", "pode"}:
-            opcao_escolhida = 1
-        else:
-            return f"Perdoe-me, {t}. Por favor indique 'a recomendada', 'opção 1', 'opção 2' ou 'cancelar'."
-
-        plano = self.plano_pendente
-        self.plano_pendente = None
-        t_inicio = self.relogio()
-
-        from core.eventos import barramento
-        barramento.publicar("opcoes", None)
-        resultado_verificado = False
-        if opcao_escolhida == 2:
-            resultado = "Execução não iniciada: você escolheu somente análise."
-            tempo_real_s = 0.0
-        else:
-            barramento.publicar("estado", "pensando")
-            barramento.publicar("tarefa", {
-                "nome": plano["pedido"], "status": "em_execucao",
-                "etapa_atual": 1, "total_etapas": 2, "progresso": 10,
-                "tempo_estimado": self.estimador.formatar_estimativa(plano["tempo_estimado_s"]),
-                "tempo_decorrido": "0s",
-                "status_etapas": [
-                    {"descricao": plano["etapas"][0], "status": "em_andamento"},
-                    {"descricao": plano["etapas"][1], "status": "pendente"},
-                ],
-            })
-            resultado = self._executar_modo_direto(plano["pedido"], usuario, historico)
-            resultado_verificado = self._resultado_local_verificado(plano["pedido"], resultado)
-            tempo_real_s = max(0.0, self.relogio() - t_inicio)
-
-        if resultado_verificado:
-            self.estimador.registrar_execucao(
-                "tarefa_complexa",
-                tempo_estimado_s=plano["tempo_estimado_s"],
-                tempo_real_s=tempo_real_s,
-                descricao=plano["pedido"],
-            )
-        status = "concluida" if resultado_verificado else "nao_executada"
-        etapa_status = "concluida" if resultado_verificado else "pendente"
-        barramento.publicar("tarefa", {
-            "nome": plano["pedido"], "status": status,
-            "etapa_atual": 2 if resultado_verificado else 0,
-            "total_etapas": 2,
-            "progresso": 100 if resultado_verificado else 0,
-            "tempo_estimado": self.estimador.formatar_estimativa(plano["tempo_estimado_s"]),
-            "tempo_decorrido": f"{round(tempo_real_s, 1)}s",
-            "status_etapas": [
-                {"descricao": plano["etapas"][0], "status": etapa_status},
-                {"descricao": plano["etapas"][1], "status": etapa_status},
-            ],
-        })
-        barramento.publicar("estado", "espera")
-
+        """Responde pedidos consultivos sem inventar plano ou progresso operacional."""
+        resultado = self._executar_modo_direto(texto, usuario, None)
+        verificado = self._resultado_local_verificado(texto, resultado)
         auditoria.registrar(
-            "tarefa_consultiva_concluida" if resultado_verificado else "tarefa_consultiva_nao_verificada",
-            {"pedido": plano["pedido"], "opcao": opcao_escolhida},
-            usuario=usuario,
-            sucesso=resultado_verificado,
+            "pedido_consultivo_resposta_direta", {"resultado_local_verificavel": verificado},
+            usuario=usuario, sucesso=verificado,
         )
-
-        titulo = "Resultado verificado" if resultado_verificado else "Execução não confirmada"
-        return (
-            f"{'✅' if resultado_verificado else '⚠️'} **{titulo}** (Opção {opcao_escolhida}):\n"
-            f"{resultado}\n"
-            + (f"• Tempo real: {round(tempo_real_s, 1)}s (estimado: "
-               f"{self.estimador.formatar_estimativa(plano['tempo_estimado_s'])})."
-               if resultado_verificado else
-               f"Não marquei a tarefa como concluída porque não tenho uma ferramenta compatível que confirme a operação. "
-               f"Tempo decorrido nesta tentativa: {round(tempo_real_s, 1)}s.")
-        )
+        if verificado:
+            return resultado
+        return (f"{resultado}\n\nEsta resposta não representa um plano persistente nem a execução de várias etapas. "
+                "O pedido foi respondido sem marcar alterações como concluídas.")
 
     @staticmethod
     def _resultado_local_verificado(pedido: str, resultado: str) -> bool:
-        """Só considera concluídas as ferramentas locais com retorno verificável."""
+        """Reconhece somente resultados já confirmados pelas ferramentas locais existentes."""
         pedido_norm = normalizar(pedido)
         resultado_norm = normalizar(resultado)
         if any(termo in pedido_norm for termo in ("horas", "que dia", "data de hoje")):
@@ -311,17 +177,16 @@ class AgenteExecucao:
             pasta_testes = (raiz / "tests").resolve()
             if destino_teste.parent != pasta_testes or not destino_teste.is_file():
                 return "Não agendei os testes: informe um arquivo existente tests/test_*.py."
+            try:
+                tarefas = self._obter_gerenciador_tarefas()
+                tarefa = tarefas.criar_tarefa_testes(destino_teste.name, usuario)
+            except Exception as exc:
+                return f"Não preparei a tarefa de testes ({type(exc).__name__})."
             self.operacao_pendente = {
                 "tipo": "executar_testes", "caminho": teste.group("caminho"),
-                "destino_resolvido": str(destino_teste), "criado_em": self.relogio(), "usuario": usuario,
+                "destino_resolvido": str(destino_teste), "tarefa_id": tarefa["id"],
+                "criado_em": self.relogio(), "usuario": usuario,
             }
-            from core.eventos import barramento
-            barramento.publicar("tarefa", {
-                "nome": f"Executar testes {destino_teste.name}", "status": "aguardando_confirmacao",
-                "etapa_atual": 0, "total_etapas": 1, "progresso": 0,
-                "tempo_estimado": "aguardando confirmação", "tempo_decorrido": "0s",
-                "status_etapas": [{"descricao": f"Executar {destino_teste.name}", "status": "pendente"}],
-            })
             return (f"A execução de {destino_teste.name} pode alterar arquivos temporários. "
                     "Ainda não iniciei os testes. Responda 'sim, confirmo' para executar ou 'cancelar'.")
 
@@ -426,6 +291,11 @@ class AgenteExecucao:
         if operacao is None:
             return "Não há operação aguardando confirmação."
         if self.relogio() - operacao["criado_em"] > 120:
+            if operacao.get("tipo") == "executar_testes":
+                try:
+                    self._obter_gerenciador_tarefas().cancelar(operacao["tarefa_id"])
+                except Exception:
+                    pass
             self.operacao_pendente = None
             from core.eventos import barramento
             barramento.publicar("tarefa", None)
@@ -449,7 +319,9 @@ class AgenteExecucao:
                 barramento.publicar("tarefa", None)
                 return "Não executei os testes: o arquivo mudou ou deixou de ser válido."
             self.operacao_pendente = None
-            return self._executar_testes_verificados(destino_teste, usuario or operacao["usuario"])
+            return self._executar_testes_verificados(
+                destino_teste, usuario or operacao["usuario"], operacao["tarefa_id"]
+            )
         try:
             destino_atual = self.ferramentas_linux.permissoes.resolver_caminho(operacao["caminho"])
             if (str(destino_atual) != operacao["destino_resolvido"]
@@ -474,75 +346,36 @@ class AgenteExecucao:
             operacao["caminho"], operacao["conteudo"], usuario or operacao["usuario"], confirmado=True
         )
 
-    def _executar_testes_verificados(self, caminho: Path, usuario: str) -> str:
-        raiz = Path(__file__).resolve().parent.parent
+    def _obter_gerenciador_tarefas(self):
+        if self.gerenciador_tarefas is None:
+            from core.tarefas import tarefas_verificadas
+            self.gerenciador_tarefas = tarefas_verificadas
+        return self.gerenciador_tarefas
+
+    def _executar_testes_verificados(
+        self, caminho: Path, usuario: str, tarefa_id: Optional[str] = None
+    ) -> str:
         from core.eventos import barramento
-        barramento.publicar("tarefa", {
-            "nome": f"Executar testes {caminho.name}", "status": "em_execucao",
-            "etapa_atual": 1, "total_etapas": 1, "progresso": 20,
-            "tempo_estimado": "até 180 segundos", "tempo_decorrido": "iniciado",
-            "status_etapas": [{"descricao": "Executar e verificar teste/diff", "status": "em_andamento"}],
-        })
-
-        def estado_git():
-            diff = subprocess.run(
-                ["git", "diff", "--quiet", "--", ".", ":!config/interface.yaml"],
-                cwd=raiz, capture_output=True, check=False, timeout=10,
-            )
-            status = subprocess.run(
-                ["git", "status", "--porcelain", "--untracked-files=all"],
-                cwd=raiz, capture_output=True, text=True, check=False, timeout=10,
-            )
-            arquivos = {
-                linha[3:].split(" -> ")[-1] for linha in status.stdout.splitlines()
-                if len(linha) > 3 and linha[3:].split(" -> ")[-1] != "config/interface.yaml"
-            }
-            return diff.returncode, arquivos
-
+        tarefas = self._obter_gerenciador_tarefas()
+        if tarefa_id is None:
+            tarefa_id = tarefas.criar_tarefa_testes(caminho.name, usuario)["id"]
         try:
-            antes = estado_git()
-            if antes[0] != 0:
-                barramento.publicar("tarefa", None)
-                return "Não executei os testes: há alterações locais além de config/interface.yaml; revise o diff primeiro."
-            resultado = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", str(caminho.relative_to(raiz))],
-                cwd=raiz, capture_output=True, text=True, timeout=180, check=False,
-            )
-            depois = estado_git()
-        except subprocess.TimeoutExpired:
-            auditoria.registrar("agente_testes_expirados", {"arquivo": caminho.name}, usuario=usuario, sucesso=False)
+            tarefa = tarefas.confirmar(tarefa_id)
+        except Exception as exc:
+            try:
+                atual = tarefas.obter(tarefa_id)
+                if atual and atual["estado"] == "aguardando_confirmacao":
+                    tarefas.cancelar(tarefa_id)
+            except Exception:
+                pass
             barramento.publicar("tarefa", None)
-            return f"A execução de {caminho.name} excedeu 180 segundos e foi interrompida."
-        except OSError as exc:
-            barramento.publicar("tarefa", None)
-            return f"Não consegui iniciar {caminho.name} ({type(exc).__name__})."
-
-        saida = resultado.stdout + "\n" + resultado.stderr
-        def contagem(padrao):
-            encontrados = re.findall(padrao, saida)
-            return int(encontrados[-1]) if encontrados else 0
-        aprovados = contagem(r"(\d+) passed")
-        falhos = contagem(r"(\d+) failed")
-        sem_execucao = contagem(r"(\d+) (?:skipped|deselected|xfailed)")
-        diff_limpo = depois == antes
-        sucesso = resultado.returncode == 0 and diff_limpo
-        auditoria.registrar(
-            "agente_testes_concluidos" if sucesso else "agente_testes_falharam",
-            {"arquivo": caminho.name, "codigo_saida": resultado.returncode,
-             "aprovados": aprovados, "falhos": falhos, "diff_limpo": diff_limpo},
-            usuario=usuario, sucesso=sucesso,
-        )
-        estado = "concluida" if sucesso else "falhou"
-        barramento.publicar("tarefa", {
-            "nome": f"Executar testes {caminho.name}", "status": estado,
-            "etapa_atual": 1 if sucesso else 0, "total_etapas": 1,
-            "progresso": 100 if sucesso else 0,
-            "tempo_estimado": "resultado do pytest", "tempo_decorrido": "concluído" if sucesso else "falhou",
-            "status_etapas": [{"descricao": "Executar e verificar teste/diff", "status": estado}],
-        })
-        verificacao = "diff limpo" if diff_limpo else "mudanças detectadas no repositório; revise o diff"
-        return (f"Pytest de {caminho.name}: código {resultado.returncode}, {aprovados} aprovados, "
-                f"{falhos} falhos, {sem_execucao} sem execução; {verificacao}.")
+            return f"Não executei os testes de {caminho.name} ({type(exc).__name__})."
+        resultado = tarefa["resultado"]
+        etapas = tarefa["etapas"]
+        resumo_pytest = next((e["resumo"] for e in etapas if e["acao"] == "pytest"), "sem resultado de pytest")
+        resumo_diff = next((e["resumo"] for e in etapas if e["acao"] == "verificar_diff"), "diff não verificado")
+        return (f"Tarefa {tarefa['estado']}: pytest de {caminho.name}: {resumo_pytest}; "
+                f"verificação final: {resumo_diff}. ID {tarefa_id}.")
 
     def _gravar_arquivo_verificado(
         self, caminho: str, conteudo: str, usuario: str, *, confirmado: bool
@@ -689,7 +522,7 @@ class AgenteExecucao:
         if _PEDIDO_OPERACIONAL.match(normalizar(texto)):
             return (
                 f"Não executei essa ação, {t}: nenhuma ferramenta operacional autorizada atende "
-                "esse pedido. Posso orientar ou preparar um plano, mas não vou afirmar que alterei o sistema."
+                "esse pedido. Posso explicar alternativas; não vou afirmar que alterei o sistema."
             )
 
         # Se houver roteador LLM configurado, despacha para ele

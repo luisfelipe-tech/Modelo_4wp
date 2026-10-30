@@ -115,6 +115,46 @@ def test_api_salvar_arquivo_exige_confirmacao_explicita(tmp_path, monkeypatch):
     assert chamadas[0][1]["confirmar_substituicao"] is True
 
 
+def test_api_de_tarefas_persistentes_expoe_controle_explicito(monkeypatch):
+    import core.tarefas as modulo_tarefas
+
+    class GestorTeste:
+        def listar(self, limite):
+            return [{"id": "tarefa-1", "estado": "pausada", "etapas": []}]
+
+        def pausar(self, identificador):
+            return {"id": identificador, "estado": "pausa_solicitada"}
+
+        def cancelar(self, identificador):
+            return {"id": identificador, "estado": "cancelada"}
+
+        def confirmar(self, identificador, retomar=False):
+            return {"id": identificador, "estado": "concluida" if retomar else "em_execucao"}
+
+    monkeypatch.setattr(modulo_tarefas, "tarefas_verificadas", GestorTeste())
+    servidor = ServidorHUD()
+    rotas = {rota.path: rota.endpoint for rota in servidor.app.routes if hasattr(rota, "path") and hasattr(rota, "endpoint")}
+
+    async def executar():
+        assert (await rotas["/api/tarefas"](limite=5))[0]["id"] == "tarefa-1"
+        assert (await rotas["/api/tarefas/{tarefa_id}/pausar"]("tarefa-1"))["estado"] == "pausa_solicitada"
+        assert (await rotas["/api/tarefas/{tarefa_id}/retomar"]("tarefa-1"))["estado"] == "concluida"
+        assert (await rotas["/api/tarefas/{tarefa_id}/cancelar"]("tarefa-1"))["estado"] == "cancelada"
+
+    _rodar_loop_sem_join_do_executor(executar())
+
+
+def test_hud_exibe_controles_para_pausar_retomar_e_cancelar_tarefa():
+    from pathlib import Path
+    raiz = Path(__file__).parents[1]
+    html = (raiz / "interface/web/index.html").read_text(encoding="utf-8")
+    js = (raiz / "interface/web/app.js").read_text(encoding="utf-8")
+    for identificador in ("btnPausarTarefa", "btnRetomarTarefa", "btnCancelarTarefa"):
+        assert f'id="{identificador}"' in html
+        assert identificador in js
+    assert "/api/tarefas/" in js
+
+
 def test_controle_hud_alterna_conversa_continua():
     eventos = []
     modos = []

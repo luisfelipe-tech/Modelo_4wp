@@ -29,6 +29,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const taskEstTime = document.getElementById('taskEstTime');
   const taskElapsedTime = document.getElementById('taskElapsedTime');
   const taskStepsList = document.getElementById('taskStepsList');
+  const taskControls = document.getElementById('taskControls');
+  const btnPausarTarefa = document.getElementById('btnPausarTarefa');
+  const btnRetomarTarefa = document.getElementById('btnRetomarTarefa');
+  const btnCancelarTarefa = document.getElementById('btnCancelarTarefa');
+  let tarefaAtualId = null;
 
   const optionsCard = document.getElementById('optionsCard');
   const optionsContainer = document.getElementById('optionsContainer');
@@ -369,6 +374,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // =========================================================================
   function atualizarTarefaHUD(tarefa) {
     if (!tarefa) {
+      tarefaAtualId = null;
+      if (taskControls) taskControls.hidden = true;
       taskStatus.textContent = 'OCIOSO';
       taskNome.textContent = 'Aguardando comando operacional...';
       taskProgressFill.style.width = '0%';
@@ -382,6 +389,8 @@ document.addEventListener('DOMContentLoaded', () => {
       planejada: 'AGUARDANDO CONFIRMAÇÃO',
       aguardando_confirmacao: 'AGUARDANDO CONFIRMAÇÃO',
       em_execucao: 'EM EXECUÇÃO',
+      pausa_solicitada: 'PAUSA AO FINAL DA ETAPA',
+      pausada: 'PAUSADA',
       concluida: 'CONCLUÍDA',
       nao_executada: 'NÃO EXECUTADA',
       falhou: 'FALHOU',
@@ -389,6 +398,15 @@ document.addEventListener('DOMContentLoaded', () => {
       interrompida: 'INTERROMPIDA NO ENCERRAMENTO'
     };
     taskStatus.textContent = statusTarefa[tarefa.status] || 'EM EXECUÇÃO';
+    tarefaAtualId = tarefa.id || null;
+    if (taskControls) {
+      const ativo = Boolean(tarefa.id) && ['aguardando_confirmacao', 'em_execucao', 'pausa_solicitada'].includes(tarefa.status);
+      const retomavel = ['pausada', 'interrompida'].includes(tarefa.status);
+      taskControls.hidden = !(ativo || retomavel);
+      if (btnPausarTarefa) btnPausarTarefa.hidden = tarefa.status !== 'em_execucao';
+      if (btnRetomarTarefa) btnRetomarTarefa.hidden = !retomavel;
+      if (btnCancelarTarefa) btnCancelarTarefa.hidden = !ativo;
+    }
     taskNome.textContent = tarefa.nome || 'Executando tarefa...';
     const prog = Math.min(100, Math.max(0, Math.round(tarefa.progresso || 0)));
     taskProgressFill.style.width = `${prog}%`;
@@ -443,6 +461,30 @@ document.addEventListener('DOMContentLoaded', () => {
   btnCancelarTudo.addEventListener('click', () => {
     enviarMensagemWS('cancelar', 'cancelar');
   });
+
+  async function acionarTarefa(acao) {
+    if (!tarefaAtualId) return;
+    try {
+      const resposta = await fetch(`/api/tarefas/${encodeURIComponent(tarefaAtualId)}/${acao}`, { method: 'POST' });
+      const dados = await resposta.json();
+      if (!resposta.ok) throw new Error(dados.detail || 'A tarefa não pôde ser atualizada.');
+      if (dados.id) atualizarTarefaHUD({
+        id: dados.id, nome: `Testes controlados: ${dados.arquivo}`, status: dados.estado,
+        etapa_atual: dados.etapa_atual, total_etapas: dados.etapas?.length || 2,
+        progresso: dados.estado === 'concluida' ? 100 : Math.round(100 * dados.etapa_atual / (dados.etapas?.length || 2)),
+        tempo_estimado: 'limite por etapa: 180s', tempo_decorrido: dados.atualizada_em,
+        status_etapas: (dados.etapas || []).map((etapa) => ({
+          descricao: etapa.acao === 'pytest' ? 'Executar pytest do arquivo autorizado' : 'Verificar diff sem alterações locais inesperadas',
+          status: etapa.estado,
+        })),
+      });
+    } catch (erro) {
+      adicionarMensagemChat('system', erro.message || 'Falha ao atualizar a tarefa.');
+    }
+  }
+  btnPausarTarefa?.addEventListener('click', () => acionarTarefa('pausar'));
+  btnRetomarTarefa?.addEventListener('click', () => acionarTarefa('retomar'));
+  btnCancelarTarefa?.addEventListener('click', () => acionarTarefa('cancelar'));
 
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();

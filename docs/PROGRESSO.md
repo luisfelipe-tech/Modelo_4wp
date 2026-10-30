@@ -2,21 +2,25 @@
 
 ## Fase 3 — Recuperação segura do diário de execuções
 - Na inicialização, registros deixados em `em_andamento` por encerramento abrupto são fechados como `interrompida`, com erro genérico e auditoria apenas da quantidade. O sistema não repete solicitações automaticamente, evitando duplicar ações potencialmente externas. O estado aparece na interface.
-- As execuções atuais são processamento síncrono de mensagens e não têm checkpoint seguro para pausa/retomada. Automação de diagnóstico já possui pausa/reativação persistida; retomada genérica de tarefas permanece fora das capacidades disponíveis.
-- Validação: `tests/test_execucoes.py` (5 aprovados), incluindo reinicialização simulada e ausência de replay; validação estática concluída abaixo.
+- Novo fluxo persistente e limitado para uma tarefa de engenharia autorizada: executar um arquivo versionado `tests/test_*.py` e depois verificar diff/Git. Cada etapa, hash do arquivo, estado, contagens e horários são persistidos; conteúdo do chat e stdout bruto não são armazenados. Exige confirmação antes de iniciar, pode ser cancelado e pausa entre etapas. Retomar após pausa/reinício é explícito; etapas interrompidas nunca são repetidas automaticamente.
+- A HUD oferece pausar, retomar e cancelar. No encerramento abrupto, tarefas ativas e confirmações pendentes viram `interrompida`; retomar requer ação explícita, revalida hash e estado Git. Escritas pendentes continuam sem replay após reinício porque seu conteúdo não é persistido.
+- O modo consultivo genérico não exibe mais plano, opções, progresso ou conclusão de etapas que não executa. A resposta informa quando o pedido não teve execução multi-etapas.
+- Fluxos genéricos de objetivos ainda não têm checkpoint/replay seguro; a persistência cobre somente o executor allowlisted descrito acima. Automações de diagnóstico existentes seguem pausáveis/reativáveis.
+- Validação: `tests/test_execucoes.py` (5 aprovados), `tests/test_tarefas.py` e suítes relacionadas; fase de tarefas (80 aprovados), cobrindo cancelamento, pausa por checkpoint, retomada, hash alterado, reinício sem replay, permissão Git e API/HUD.
 
 ## Fase 5 — Dependências fixadas e adaptação do harness HTTP/WebSocket
 - `instalar.sh` agora instala o lock `requirements-linux-py312.lock`, exportado do ambiente Linux x86_64/Python 3.12 validado, com 93 distribuições em versões exatas; PyTorch recebe o índice oficial CPU. `pip check` passou no ambiente atual e teste estrutural confirma que o lock está integrado ao instalador. O instalador não foi executado e nenhum pacote foi instalado nesta sessão.
 - `Starlette TestClient` foi isolado contra ASGI puro e FastAPI mínimo. Em ambos, a chamada trava em `TestClient.handle_request` esperando `response_available`, enquanto o loop do portal permanece ocioso em `selectors.select`; por isso os quatro testes foram migrados para HTTPX `ASGITransport` assíncrono e harness WebSocket ASGI direto. `tests/test_interface_hud.py`: 20 aprovados.
 - O caso de concorrência que travava foi ajustado para fechar explicitamente o loop de teste sem `asyncio.run()` aguardar o encerramento do executor padrão; passou sem exclusão.
-- Revalidação integral após a confirmação obrigatória de gravações e execução controlada de testes: 253 aprovados, 0 falhas, 0 bloqueados/não executados (`.venv/bin/python -m pytest -q`). Suítes focadas de agente, permissões e HUD: 83 aprovados. `bash -n instalar.sh`, `node --check` nos dois scripts, `compileall` em core/ferramentas/interface/tests, `pip check` e `git diff --check` aprovados. Avisos ALSA/PulseAudio apareceram, sem falha nos testes; hardware real continua não validado.
-- Ainda não foi feito `pip install` a partir do novo lock; isso exigiria baixar pacotes e não faz parte da validação local. O lock representa as 93 distribuições instaladas e testadas neste checkout, não dependências do sistema GTK/WebKit/ALSA.
+- Revalidação integral anterior a esta fase: 253 aprovados, 0 falhas e 0 testes omitidos (`.venv/bin/python -m pytest -q`). Verificações estáticas passaram; áudio físico continua sem validação.
+- Ainda não foi feito `pip install` a partir do novo lock. O lock representa as 93 distribuições instaladas e testadas neste checkout, não dependências do sistema GTK/WebKit/ALSA.
 - Smoke test do HEAD `a96f4f8`: servidor iniciado numa porta livre (35393); página com token válido 200 e inválido 403, status 200, WebSocket entregou snapshot/histórico e pong. Uma pergunta real de horário retornou resposta, persistiu exatamente duas mensagens e fechou a execução como `concluida`; conversa/execução temporárias foram removidas. A instância anterior na porta padrão não foi interrompida.
 - No HEAD `658dc6a`, repetido o smoke HTTP/WebSocket/chat e validada a ferramenta de engenharia ponta a ponta: o pedido de testes ficou aguardando confirmação; após `sim, confirmo`, o arquivo allowlisted executou pytest, retornou contagem aprovada e diff limpo. As seis mensagens e três registros temporários foram conferidos e removidos. A instância final deste HEAD permanece ativa na porta 35393; a aplicação anterior não foi interrompida.
 
 ## Fase 4 — Limites de segurança das extensões
 - O catálogo e dispatch continuam restritos a handlers registrados explicitamente no código; arquivos Python soltos não são importados nem executados. As permissões declaradas são verificadas no dispatch.
 - Limite documentado: handlers rodam no mesmo processo e com a identidade/permissões Linux do J.A.R.V.I.S.; o registro não cria sandbox nem isola dependências. Só código confiável e revisado deve ser registrado. Isolamento real exigiria processo/contêiner separado com política do sistema operacional.
+- Validação: `tests/test_extensoes.py` (4 aprovados), incluindo prova de que plugin `.py` solto não é importado; `compileall` e `git diff --check` aprovados.
 - Validação: `tests/test_extensoes.py` (4 aprovados), incluindo prova de que plugin `.py` solto não é importado; `compileall` e `git diff --check` aprovados.
 
 ## Fase 2 — Leitura segura e verificações de engenharia allowlisted
@@ -30,8 +34,8 @@
 - Validação final: as três suítes focadas (`tests/test_sistema_linux_e_permissoes.py`, `tests/test_agente_correcoes.py` e `tests/test_interface_hud.py`) somam 83 aprovados. A suíte integral atual soma 253 aprovados e inclui a confirmação da API HUD e a criação somente após confirmação no chat.
 
 ## Fase 6 — Disponibilidade de GUI e áudio neste ambiente
-- `DISPLAY` está definido e o pacote Python `pywebview` está instalado, mas não há `gi`/GTK, PySide6 nem Firefox/Chromium/Chrome/WebKit driver. A janela desktop não foi iniciada nem validada porque não há backend gráfico utilizável.
-- `sounddevice.query_devices()` retornou 0 dispositivos de entrada e 0 de saída. Captura e reprodução em hardware físico permanecem não validadas; não foram simuladas.
+- `DISPLAY` está definido e o pacote Python `pywebview` está instalado, mas `gi`, PySide6 e navegadores Chromium/Chrome/Firefox não foram encontrados. A janela desktop não foi iniciada porque falta backend WebKit/GTK utilizável.
+- `arecord -l` retornou `no soundcards found`; uma consulta PortAudio anterior contou 0 entradas/saídas. Captura e reprodução físicas continuam bloqueadas pela falta de dispositivos, sem simulação.
 
 ## Fase 1 — Escrita segura de arquivos pelo chat
 - Fluxo de criação/sobrescrita finalizado com verificação de caminho autorizado, bloqueio de destinos com credenciais/chaves, limite de 1 MB e confirmação explícita antes de qualquer gravação; a política `bloqueado` continua impedindo a operação.

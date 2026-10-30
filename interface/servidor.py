@@ -70,6 +70,13 @@ class ServidorHUD:
 
         self.app = FastAPI(title="J.A.R.V.I.S. HUD Interface", docs_url=None, redoc_url=None, lifespan=lifespan)
         self._configurar_rotas()
+        try:
+            from core.tarefas import tarefas_verificadas
+            recentes = tarefas_verificadas.listar(1)
+            if recentes:
+                tarefas_verificadas.publicar(recentes[0]["id"])
+        except Exception as exc:
+            auditoria.registrar("tarefas_persistentes_indisponiveis", {"erro": type(exc).__name__}, sucesso=False)
 
     def _configurar_rotas(self):
         # 1. Verificação de segurança de host local
@@ -386,6 +393,36 @@ class ServidorHUD:
             return {"sucesso": removido}
 
         # --- API: relatórios locais de execução ---
+        @self.app.get("/api/tarefas")
+        async def api_listar_tarefas(limite: int = 50):
+            from core.tarefas import tarefas_verificadas
+            return tarefas_verificadas.listar(limite)
+
+        @self.app.post("/api/tarefas/{tarefa_id}/pausar")
+        async def api_pausar_tarefa(tarefa_id: str):
+            from core.tarefas import tarefas_verificadas
+            try:
+                return tarefas_verificadas.pausar(tarefa_id)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
+
+        @self.app.post("/api/tarefas/{tarefa_id}/cancelar")
+        async def api_cancelar_tarefa(tarefa_id: str):
+            from core.tarefas import tarefas_verificadas
+            try:
+                return tarefas_verificadas.cancelar(tarefa_id)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
+
+        @self.app.post("/api/tarefas/{tarefa_id}/retomar")
+        async def api_retomar_tarefa(tarefa_id: str):
+            from core.tarefas import tarefas_verificadas
+            try:
+                loop = asyncio.get_running_loop()
+                return await loop.run_in_executor(None, lambda: tarefas_verificadas.confirmar(tarefa_id, retomar=True))
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
+
         @self.app.get("/api/execucoes")
         async def api_listar_execucoes(limite: int = 50):
             from core.execucoes import registro_execucoes

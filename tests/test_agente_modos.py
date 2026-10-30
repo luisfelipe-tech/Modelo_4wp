@@ -8,7 +8,6 @@ import pytest
 
 from core.agente import AgenteExecucao
 from core.classificador_modo import ClassificadorModo
-from core.estimativa_tempo import EstimadorTempo
 from core.seguranca import comando_terminal_eh_critico, eh_acao_protegida
 from ferramentas.basicas import FerramentasBasicas
 
@@ -48,37 +47,32 @@ def test_especificacao_grande_de_software_no_modo_automatico_vai_direto():
     assert classificador.classificar(pedido) == "direto"
 
 
-def test_fluxo_modo_consultivo_aguarda_confirmacao():
-    classificador = ClassificadorModo()
-    classificador.processar_comando_configuracao("modo consultivo sempre")
-
-    agente = AgenteExecucao(classificador_modo=classificador)
-
-    # Passo 1: Usuário pede tarefa complexa -> Agente apresenta plano e para
-    resposta = agente.executar("organize meus arquivos da pasta downloads")
-    assert "Plano de Execução" in resposta
-    assert "Opção 1 (Recomendada)" in resposta
-    assert agente.plano_pendente is not None  # Nada executado ainda!
-
-    # Passo 2: Usuário escolhe a opção recomendada
-    resp_exec = agente.executar("a recomendada")
-    assert "Execução não confirmada" in resp_exec
-    assert "não executei" in resp_exec.lower()
-    assert agente.plano_pendente is None
+def test_consultivo_nao_emite_plano_ou_progresso_ficticio():
+    from core.eventos import barramento
+    eventos = []
+    remover = barramento.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    try:
+        classificador = ClassificadorModo()
+        classificador.processar_comando_configuracao("modo consultivo sempre")
+        resposta = AgenteExecucao(classificador_modo=classificador).executar(
+            "organize meus arquivos da pasta downloads"
+        )
+    finally:
+        remover()
+    assert "não executei" in resposta.lower()
+    assert "não representa um plano persistente" in resposta.lower()
+    assert not [dados for tipo, dados in eventos if tipo in {"tarefa", "opcoes"}]
 
 
-def test_modo_consultivo_cancelamento():
+def test_cancelamento_sem_tarefa_persistente_nao_mostra_falso_cancelamento():
     classificador = ClassificadorModo()
     classificador.processar_comando_configuracao("modo consultivo sempre")
     agente = AgenteExecucao(classificador_modo=classificador)
-
-    agente.executar("refatore o codigo do sistema")
-    assert agente.plano_pendente is not None
-
-    # Cancelar
-    res_cancela = agente.executar("cancela tudo")
-    assert "cancelada" in res_cancela.lower()
-    assert agente.plano_pendente is None
+    primeira = agente.executar("refatore o codigo do sistema")
+    assert "não executei" in primeira.lower()
+    assert not agente.operacao_pendente
+    resposta = agente.executar("cancela tudo")
+    assert "interrompida" in resposta.lower()
 
 
 def test_ferramentas_basicas_lembretes_e_hora(tmp_path, monkeypatch):

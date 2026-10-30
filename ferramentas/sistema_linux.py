@@ -142,27 +142,36 @@ class FerramentasLinux:
         except Exception as e:
             return False, f"Erro ao acessar diretório: {e}"
 
-    def ler_arquivo(self, caminho_str: str, max_linhas: int = 200, usuario: str = "Felipe") -> Tuple[bool, str]:
-        """Lê o conteúdo de um arquivo em diretório autorizado."""
+    def ler_arquivo(
+        self, caminho_str: str, max_linhas: int = 200, usuario: str = "Felipe",
+        max_bytes: int = 1_000_000,
+    ) -> Tuple[bool, str]:
+        """Lê texto limitado em diretório autorizado, bloqueando arquivos sensíveis."""
         p = self.permissoes.resolver_caminho(caminho_str)
-        if not self.permissoes.caminho_permitido(p):
+        if not self.permissoes.caminho_permitido(p) or self._caminho_sensivel(p):
             return False, f"Acesso negado ao arquivo '{caminho_str}'."
 
         if not p.is_file():
             return False, f"Arquivo '{caminho_str}' não encontrado."
 
         try:
-            linhas = []
-            with open(p, "r", encoding="utf-8", errors="replace") as f:
-                for idx, linha in enumerate(f):
-                    if idx >= max_linhas:
-                        linhas.append(f"\n... [Truncado nas primeiras {max_linhas} linhas]")
-                        break
-                    linhas.append(linha)
+            if p.stat().st_size > max_bytes:
+                return False, f"Arquivo excede o limite de leitura de {max_bytes} bytes."
+            conteudo = p.read_bytes()
+            if len(conteudo) > max_bytes:
+                return False, f"Arquivo excede o limite de leitura de {max_bytes} bytes."
+            texto = conteudo.decode("utf-8")
+            linhas = texto.splitlines(keepends=True)
+            truncado = len(linhas) > max_linhas
+            resultado = "".join(linhas[:max_linhas])
+            if truncado:
+                resultado += f"\n... [Truncado nas primeiras {max_linhas} linhas]"
             auditoria.registrar("ler_arquivo", {"caminho": str(p)}, usuario=usuario, sucesso=True)
-            return True, "".join(linhas)
-        except Exception as e:
-            return False, f"Erro ao ler arquivo: {e}"
+            return True, resultado
+        except UnicodeDecodeError:
+            return False, "O arquivo não é texto UTF-8 e não foi exibido."
+        except OSError as e:
+            return False, f"Erro ao ler arquivo ({type(e).__name__})."
 
     def escrever_arquivo(
         self, caminho_str: str, conteudo: str, usuario: str = "Felipe",

@@ -3,6 +3,7 @@ tests/test_agente_correcoes.py - Regressões dos bugs encontrados no agente, no 
 acento nas opções, cancelamento por substring, pesquisa na web, "não confirmo" e servidor sem travar.
 """
 import asyncio
+import subprocess
 import threading
 import time
 from unittest.mock import MagicMock
@@ -246,6 +247,33 @@ def test_confirmacao_revalida_caminho_autorizado(tmp_path, monkeypatch):
     assert "destino mudou" in resposta.lower()
     assert destino.read_text() == "original"
     assert not outro.exists()
+
+
+def test_chat_le_arquivo_autorizado_e_roda_comando_git_allowlisted(tmp_path, monkeypatch):
+    destino = tmp_path / "codigo.txt"
+    destino.write_text("linha real")
+    ferramenta = _ferramenta_escrita_teste(monkeypatch, destino)
+    agente = _agente_direto(ferramentas_linux=ferramenta)
+    resposta = agente.executar(f"leia arquivo {destino}")
+    assert "Arquivo lido e verificado" in resposta and "linha real" in resposta
+
+    chamadas = []
+    monkeypatch.setattr("core.agente.subprocess.run", lambda argv, **kw: (
+        chamadas.append((argv, kw)) or subprocess.CompletedProcess(argv, 0, "## branch\n", "")
+    ))
+    resposta = agente.executar("verifique o estado do git")
+    assert "código 0" in resposta and "## branch" in resposta
+    assert chamadas[0][0] == ["git", "status", "--short", "--branch"]
+    assert "shell" not in chamadas[0][1]
+
+
+def test_comando_shell_arbitrario_nao_e_executado_pelo_agente(monkeypatch):
+    agente = _agente_direto()
+    chamadas = []
+    monkeypatch.setattr("core.agente.subprocess.run", lambda *a, **k: chamadas.append((a, k)))
+    resposta = agente.executar("execute git status; cat /etc/passwd")
+    assert chamadas == []
+    assert "não executei" in resposta.lower()
 
 
 def test_texto_sem_relacao_com_opcoes_nao_escolhe_por_acidente():

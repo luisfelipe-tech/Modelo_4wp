@@ -1,5 +1,10 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase 2 — Leitura segura e verificações de engenharia allowlisted
+- Leitura pelo chat agora usa a camada de permissões, bloqueia nomes/caminhos sensíveis, aceita somente UTF-8 e limita cada arquivo a 1 MB/200 linhas.
+- Adicionados comandos de engenharia com argv fixo e diretório de projeto controlado: `git status --short --branch`, `git diff --stat` e `git diff --check`. Não há `shell=True`, interpolação de argumentos ou execução do texto arbitrário do usuário/modelo. Pedidos não allowlisted continuam recusados pelo agente.
+- Validação: permissões/leitura (10 aprovados); agente (46 aprovados, 1 caso async de encerramento excluído pelo bloqueio já documentado); `node --check`, `compileall` e `git diff --check` aprovados. Testes cobrem limite e bloqueio de arquivo sensível, leitura de conteúdo real, argv allowlisted e recusa de comando shell arbitrário.
+
 ## Fase 1 — Escrita segura de arquivos pelo chat
 - Fluxo de criação/sobrescrita finalizado com verificação de caminho autorizado, bloqueio de destinos com credenciais/chaves, limite de 1 MB e confirmação explícita para sobrescrita ou política configurada como `confirmacao`.
 - Confirmações expiram em 120 segundos, podem ser canceladas e revalidam o caminho canônico, as permissões e o tipo do destino antes de gravar. A escrita é atômica; backups usam nomes exclusivos e nunca substituem cópias anteriores. O agente relê os bytes gravados antes de informar sucesso; auditoria não registra o conteúdo.

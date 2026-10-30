@@ -139,6 +139,23 @@ def test_falha_de_disco_nao_substitui_arquivo_existente(tmp_path, monkeypatch):
     assert not list(tmp_path.glob(".config.txt.*.tmp"))
 
 
+def test_ler_arquivo_bloqueia_sensivel_e_limita_tamanho(tmp_path):
+    ferramentas = FerramentasLinux()
+    sensivel = tmp_path / ".env"
+    sensivel.write_text("TOKEN=privado")
+    normal = tmp_path / "nota.txt"
+    normal.write_text("texto")
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(ferramentas.permissoes, "caminho_permitido", lambda _p: True)
+        m.setattr(ferramentas.permissoes, "resolver_caminho", lambda caminho: Path(caminho))
+        ok, _ = ferramentas.ler_arquivo(str(sensivel))
+        assert not ok
+        ok, conteudo = ferramentas.ler_arquivo(str(normal))
+        assert ok and conteudo == "texto"
+        ok, mensagem = ferramentas.ler_arquivo(str(normal), max_bytes=2)
+        assert not ok and "limite" in mensagem
+
+
 def test_status_hardware():
     ferramentas = FerramentasLinux()
     status = ferramentas.obter_status_hardware()

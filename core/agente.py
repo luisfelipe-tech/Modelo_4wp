@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import inspect
+import subprocess
 import time
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional
@@ -296,6 +297,37 @@ class AgenteExecucao:
 
     def _executar_ferramenta_local(self, texto: str, usuario: str) -> Optional[str]:
         """Executa somente consultas locais de leitura com verificações reais."""
+        pedido = normalizar(texto)
+        leitura = re.search(
+            r"^(?:jarvis )?(?:leia|ler|mostre|mostrar|abra|abrir) (?:o )?(?:arquivo|conteudo do arquivo) (.+)$",
+            texto.strip(), re.IGNORECASE,
+        )
+        if leitura:
+            caminho = leitura.group(1).strip().strip("'\" ").rstrip(".,!? ")
+            sucesso, conteudo = self.ferramentas_linux.ler_arquivo(caminho, usuario=usuario)
+            if not sucesso:
+                return f"Não consegui ler o arquivo: {conteudo}"
+            return f"Arquivo lido e verificado ({caminho}):\n{conteudo}"
+
+        comandos_dev = (
+            (("verifique o estado do git", "estado do git", "git status do projeto"), ["git", "status", "--short", "--branch"], "Estado Git"),
+            (("resuma o diff", "resumo do diff", "git diff stat"), ["git", "diff", "--stat"], "Resumo do diff"),
+            (("verifique o diff", "git diff check", "verifique whitespace do diff"), ["git", "diff", "--check"], "Verificação do diff"),
+        )
+        for frases, argv, rotulo in comandos_dev:
+            if any(frase in pedido for frase in frases):
+                try:
+                    resultado = subprocess.run(
+                        argv, cwd=str(Path(__file__).resolve().parent.parent),
+                        capture_output=True, text=True, timeout=15, check=False,
+                    )
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    return f"{rotulo} não executado ({type(exc).__name__})."
+                if resultado.returncode != 0:
+                    return f"{rotulo} falhou (código {resultado.returncode})."
+                saida = (resultado.stdout or "Sem alterações ou problemas encontrados.").strip()
+                return f"{rotulo} executado (código 0):\n{saida[:12000]}"
+
         criar = _CRIAR_ARQUIVO.match(texto.strip())
         if criar:
             caminho = criar.group("caminho").strip().strip("'\" ").rstrip(".,!? ")
@@ -331,7 +363,6 @@ class AgenteExecucao:
                 return f"Não criei o arquivo: validação falhou ({type(exc).__name__})."
             return self._gravar_arquivo_verificado(caminho, conteudo, usuario, confirmado=False)
 
-        pedido = normalizar(texto)
         if any(termo in pedido for termo in (
             "status do sistema", "estado do sistema", "uso do sistema",
             "uso de memoria", "uso de cpu", "recursos do sistema",

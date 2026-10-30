@@ -112,12 +112,7 @@ def main():
             print(f"[Jarvis] Escuta por voz em segundo plano desativada: {e}")
 
     url_hud = f"http://127.0.0.1:{args.porta}/?token={token}"
-    print(f"[Jarvis] HUD disponível em: {url_hud}")
-
-    # Abrir janela se não for --sem-janela
-    if not args.sem_janela:
-        janela = GerenciadorJanela(url=url_hud, config_mgr=config_mgr)
-        threading.Thread(target=janela.abrir, daemon=True).start()
+    print(f"[Jarvis] HUD disponível em http://127.0.0.1:{args.porta}/")
 
     # Iniciar servidor Uvicorn no loop de eventos
     config_uvicorn = uvicorn.Config(
@@ -128,25 +123,58 @@ def main():
     )
     server = uvicorn.Server(config_uvicorn)
 
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    servidor_hud.iniciar_transmissao_eventos(loop)
+    def executar_servidor() -> None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        servidor_hud.iniciar_transmissao_eventos(loop)
+        try:
+            loop.run_until_complete(server.serve())
+        finally:
+            tarefas_pendentes = asyncio.all_tasks(loop)
+            for tarefa in tarefas_pendentes:
+                tarefa.cancel()
+            if tarefas_pendentes:
+                loop.run_until_complete(asyncio.gather(*tarefas_pendentes, return_exceptions=True))
+            loop.close()
+
+    thread_servidor = None
     try:
-        loop.run_until_complete(server.serve())
+        if args.sem_janela:
+            executar_servidor()
+        else:
+            # GTK/WebKit deve controlar o loop gráfico na thread principal.
+            # O servidor fica em uma thread própria enquanto a janela usa essa thread.
+            thread_servidor = threading.Thread(target=executar_servidor, name="jarvis-http", daemon=True)
+            thread_servidor.start()
+            import time
+            prazo = time.monotonic() + 30.0
+            while not server.started and thread_servidor.is_alive() and time.monotonic() < prazo:
+                time.sleep(0.05)
+            if not server.started:
+                server.should_exit = True
+                thread_servidor.join(timeout=5.0)
+                raise RuntimeError("O servidor não iniciou em até 30 segundos.")
+
+            janela = GerenciadorJanela(url=url_hud, config_mgr=config_mgr)
+            janela_nativa = janela.abrir()
+            if janela_nativa:
+                # Fechar a janela nativa encerra também o servidor local.
+                server.should_exit = True
+            else:
+                # O navegador externo não mantém este processo; o servidor
+                # continua ativo até Ctrl+C no terminal.
+                thread_servidor.join()
     except KeyboardInterrupt:
         # Uvicorn encerra o servidor normalmente; a sessão de voz também é
         # finalizada abaixo antes que o runtime de áudio seja descarregado.
         pass
     finally:
+        server.should_exit = True
+        if thread_servidor is not None:
+            thread_servidor.join(timeout=10.0)
         if sessao is not None:
             sessao.parar()
         servidor_hud.parar()
-        tarefas_pendentes = asyncio.all_tasks(loop)
-        for tarefa in tarefas_pendentes:
-            tarefa.cancel()
-        if tarefas_pendentes:
-            loop.run_until_complete(asyncio.gather(*tarefas_pendentes, return_exceptions=True))
-        loop.close()
 
 
 if __name__ == "__main__":

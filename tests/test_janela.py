@@ -1,6 +1,7 @@
 """
 tests/test_janela.py - Testes unitários do gerenciador de janelas e comandos fixos de interface.
 """
+import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -79,6 +80,26 @@ def test_venv_inclui_bindings_gtk_instalados_pelo_linux(tmp_path, monkeypatch):
 
     assert modulo._incluir_bindings_gtk_do_sistema()
     assert str(raiz_sistema) in sys.path
+
+
+def test_abrir_webview_usa_thread_chamadora_e_indica_janela_nativa(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    import interface.janela as modulo
+
+    thread_janela = []
+    webview = SimpleNamespace(
+        create_window=lambda **_kwargs: object(),
+        start=lambda **_kwargs: thread_janela.append(threading.current_thread()),
+    )
+    monkeypatch.setitem(sys.modules, "webview", webview)
+    monkeypatch.setattr(modulo, "_incluir_bindings_gtk_do_sistema", lambda: True)
+    configuracao = MagicMock()
+    configuracao.obter_interface.return_value = {"modo_janela": "compacto"}
+    janela = GerenciadorJanela(url="http://127.0.0.1:8765", config_mgr=configuracao)
+
+    assert janela.abrir() is True
+    assert thread_janela == [threading.current_thread()]
 
 
 def test_tela_cheia_alterna_e_restauracao_sincroniza_janela():

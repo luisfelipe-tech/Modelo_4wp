@@ -1,5 +1,11 @@
 # Progresso J.A.R.V.I.S.
 
+## Correção da inicialização da HUD desktop
+- Corrigido o travamento/ausência de resposta da janela GTK: `webview.start(gui="gtk")` agora roda na thread principal, conforme exigido pelo pywebview. O servidor Uvicorn atende em uma thread separada, inicia antes de abrir a HUD e encerra junto com a janela nativa; o fallback de navegador mantém o servidor até Ctrl+C.
+- O log de inicialização não exibe mais o token de sessão; a interface recebe o token diretamente pela URL interna.
+- Verificação: `tests/test_main.py` e `tests/test_janela.py` (7 aprovados); suíte integral `.venv/bin/python -X faulthandler -m pytest -q` (270 aprovados, 0 falhas, 0 não executados, código 0). A integração GTK pós-correção não foi repetida nesta fase; o teste confirma que a janela é aberta pela thread principal. A janela e áudio já tinham sido validados fisicamente no host na Fase 6.
+- A porta padrão 8765 estava ocupada por um processo Python antes da reprodução; ele foi preservado. Portanto, a inicialização padrão não foi usada para iniciar uma segunda instância.
+
 ## Fase 3 — Recuperação segura do diário de execuções
 - Na inicialização, registros deixados em `em_andamento` por encerramento abrupto são fechados como `interrompida`, com erro genérico e auditoria apenas da quantidade. O sistema não repete solicitações automaticamente, evitando duplicar ações potencialmente externas. O estado aparece na interface.
 - Fluxo persistente e limitado de engenharia cobre executar um arquivo versionado `tests/test_*.py` e uma validação completa do projeto com cinco etapas fixas: suíte pytest, compileall, sintaxe de `app.js`, sintaxe de `orbe.js` e diff/Git. Cada etapa, revisão/hash do alvo, estado, contagens e horários são persistidos; conteúdo do chat e stdout bruto não são armazenados. Exige confirmação, pode ser cancelado ou pausado; retomada após pausa/reinício é explícita e começa no checkpoint verificado.

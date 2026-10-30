@@ -70,8 +70,12 @@ class GerenciadorJanela:
             elif acao in ["mostrar", "abrir"] and not self.visivel:
                 self.mostrar(publicar_evento=False)
 
-    def abrir(self) -> None:
-        """Tenta abrir a janela com pywebview; se indisponível, usa navegador em modo app."""
+    def abrir(self) -> bool:
+        """Abre a janela nativa; retorna False quando usa navegador de fallback.
+
+        O chamador executa este método na thread principal porque GTK exige
+        que o loop de eventos do pywebview rode nessa thread.
+        """
         cfg = self.config_mgr.obter_interface()
         self.modo_atual = cfg.get("modo_janela", "compacto")
 
@@ -92,10 +96,11 @@ class GerenciadorJanela:
                 background_color="#06070a",
             )
             webview.start(gui="gtk")
-            return
+            return True
         except Exception:
             # Fallback seguro para navegador em modo app
             self._abrir_navegador_modo_app()
+            return False
 
     def _obter_dimensoes_modo(self, modo: str) -> tuple[int, int, bool, bool]:
         if modo == "widget":

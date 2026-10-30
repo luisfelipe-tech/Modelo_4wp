@@ -89,7 +89,9 @@ class SessaoVoz:
 
         # Estados: "ouvindo", "mudo", "processando", "em conversa", "aguardando senha"
         self.estado: str = "ouvindo"
-        self.em_modo_conversa: bool = False
+        cfg_voz_inicio = self.config_mgr.obter_voz() or {}
+        self.em_modo_conversa: bool = cfg_voz_inicio.get("modo_conversa_inicio") is True
+        barramento.publicar("modo_voz", {"conversa_continua": self.em_modo_conversa})
         self.ultimo_comando_ts: float = 0.0
         self.ultima_sessao_ts: float = 0.0
         self._fim_fala_perf_counter: Optional[float] = None
@@ -244,6 +246,7 @@ class SessaoVoz:
 
     def _avisar_microfone(self, e: Exception) -> None:
         """Mostra a falha do microfone uma vez, em vez de fingir que só havia silêncio."""
+        barramento.publicar("microfone_status", {"status": "erro", "mensagem": str(e)})
         if not getattr(self, "_aviso_mic_dado", False):
             self._aviso_mic_dado = True
             print(f"[Jarvis] Não consegui usar o microfone ({type(e).__name__}: {e}). "
@@ -254,6 +257,7 @@ class SessaoVoz:
         try:
             import sounddevice as sd
             self._captura_microfone_ativa = True
+            barramento.publicar("microfone_status", {"status": "conectado"})
             self._publicar_estado_captura()
             audio = sd.rec(int(segundos * SR), samplerate=SR, channels=1, dtype="float32")
             sd.wait()
@@ -298,8 +302,10 @@ class SessaoVoz:
         try:
             with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=bloco) as fluxo:
                 self._captura_microfone_ativa = True
+                barramento.publicar("microfone_status", {"status": "conectado"})
                 self._publicar_estado_captura()
-                while total_s < max_s and self._rodando_ou_manual():
+                while (total_s < max_s and self._rodando_ou_manual()
+                       and (max_s != float("inf") or self.em_modo_conversa)):
                     dados, _ = fluxo.read(bloco)
                     b = np.asarray(dados[:, 0], dtype=np.float32).copy()
                     total_s += 0.1
@@ -492,6 +498,8 @@ class SessaoVoz:
 
         # Comandos de controle de escuta
         if any(p in texto_norm for p in ["para de ouvir", "pare de ouvir", "modo mudo"]):
+            self.em_modo_conversa = False
+            barramento.publicar("modo_voz", {"conversa_continua": False})
             self.definir_estado("mudo")
             msg = f"Microfone pausado, {t}. Retome via chat ou atalho."
             self.sintetizador.falar_dinamico(msg)
@@ -506,6 +514,7 @@ class SessaoVoz:
         # Verificação de encerramento do modo conversa
         if self.em_modo_conversa and any(d in texto_norm for d in FRASES_DISPENSA):
             self.em_modo_conversa = False
+            barramento.publicar("modo_voz", {"conversa_continua": False})
             self.definir_estado("ouvindo")
             self.sintetizador.falar_despedida()
             return registrar_turno_local("Às ordens, senhor.")
@@ -641,7 +650,8 @@ class SessaoVoz:
         self._interromper_fala_por_entrada("wake_word")
         periodo = self.obter_periodo_do_dia()
 
-        if self.verificar_abertura_sessao():
+        sessao_nova = self.verificar_abertura_sessao()
+        if sessao_nova:
             self.sintetizador.falar_saudacao_periodo(periodo)
             self.em_modo_conversa = True
             self.definir_estado("em conversa")
@@ -652,6 +662,7 @@ class SessaoVoz:
 
         # Qualquer ativação explícita inicia conversa contínua, não apenas a saudação inicial.
         self.em_modo_conversa = True
+        barramento.publicar("modo_voz", {"conversa_continua": True})
 
         self.detector.retomar()
 
@@ -663,15 +674,21 @@ class SessaoVoz:
             self.processar_fala_usuario(audio_comando, texto_previamente_transcrito=comando_imediato)
             return
 
-        # Só "Jarvis": espera o comando em seguida (no modo conversa o loop já escuta sozinho).
-        if not self.em_modo_conversa:
-            audio_cmd = self._ouvir_ate_silencio(
-                max_s=float("inf"), silencio_s=1.0, espera_inicio_s=5.0
-            )
-            if len(audio_cmd) > 0 and float(np.sqrt(np.mean(audio_cmd ** 2))) > 0.0035:
-                self.processar_fala_usuario(audio_cmd)
-            else:
-                self.definir_estado("ouvindo")
+        # Na primeira saudação, o loop de conversa contínua começa a escutar
+        # logo em seguida. Em ativações posteriores, capturamos a frase aqui.
+        if sessao_nova:
+            return
+
+        # Mesmo com conversa contínua ativa, a ativação isolada deve capturar
+        # imediatamente a frase seguinte, sem exigir uma segunda palavra de
+        # ativação nem depender de outra volta do loop de escuta.
+        audio_cmd = self._ouvir_ate_silencio(
+            max_s=float("inf"), silencio_s=1.0, espera_inicio_s=5.0
+        )
+        if len(audio_cmd) > 0 and float(np.sqrt(np.mean(audio_cmd ** 2))) > 0.0035:
+            self.processar_fala_usuario(audio_cmd)
+        else:
+            self.definir_estado("ouvindo")
 
     def iniciar_loop(self) -> None:
         """Loop de escuta contínua no terminal / microfone."""

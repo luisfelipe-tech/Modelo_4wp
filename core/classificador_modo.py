@@ -5,6 +5,7 @@ respeitando a configuração persistida em config/modo.yaml e comandos por voz.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Optional, Tuple
 
 from core.config_loader import ConfigManager
@@ -53,7 +54,17 @@ class ClassificadorModo:
             return modo_definido
 
         # Modo 'auto': classificar complexidade
-        texto_norm = texto.lower()
+        texto_norm = unicodedata.normalize("NFKD", texto.lower())
+        texto_norm = "".join(c for c in texto_norm if not unicodedata.combining(c))
+
+        termos_software = (
+            "software", "aplicativo", "aplicacao", "sistema", "programa", "codigo",
+            "api", "backend", "frontend", "interface", "projeto", "desenvolvimento",
+            "desenvolver", "implementar", "requisito", "requisitos", "refatorar",
+        )
+        especificacao_extensa = len(texto_norm.split()) >= 80 or len(texto_norm) >= 900
+        if especificacao_extensa and any(termo in texto_norm for termo in termos_software):
+            return "direto"
 
         # Indicadores claros de tarefa complexa (consultivo)
         palavras_consultivas = [

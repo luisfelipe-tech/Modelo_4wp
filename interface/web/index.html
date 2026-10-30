@@ -52,10 +52,11 @@
             <canvas id="orbeCanvas"></canvas>
             <div class="orb-telemetry-overlay">
               <div class="telemetry-item left">
-                <span class="tel-label">MIC IN:</span>
+                <span class="tel-label" id="micLabel">MIC IN: AGUARDANDO</span>
                 <div class="tel-bar-wrapper">
                   <div class="tel-bar" id="micLevelBar"></div>
                 </div>
+                <span class="tel-label stt-label" id="sttStatus">STT: AGUARDANDO</span>
               </div>
               <div class="telemetry-item right">
                 <span class="tel-label">TTS OUT:</span>
@@ -137,9 +138,27 @@
             </div>
             <div class="ai-info-row">
               <span class="ai-label">CONSUMO HOJE:</span>
-              <span class="ai-val" id="aiConsumo">0 req / 0 tokens</span>
+              <span class="ai-val" id="aiConsumo">Carregando...</span>
             </div>
           </div>
+
+          <section class="hud-card visual-card" aria-live="polite">
+            <div class="card-header">
+              <span class="card-title">INTELIGÊNCIA VISUAL</span>
+              <button class="hud-btn-mini" id="btnAbrirPesquisa">ABRIR BUSCA</button>
+            </div>
+            <p class="visual-query" id="visualConsulta">Aguardando pesquisa</p>
+            <div class="visual-snippets" id="visualTextos"><span class="text-muted">Sínteses e fontes recentes aparecerão aqui.</span></div>
+            <div class="visual-gallery" id="visualImagens"></div>
+          </section>
+
+          <section class="hud-card quick-files-card">
+            <div class="card-header">
+              <span class="card-title">ARQUIVOS RÁPIDOS</span>
+              <button class="hud-btn-mini" id="btnAbrirArquivos">EXPLORAR</button>
+            </div>
+            <div id="arquivosRapidos"><span class="text-muted">Arquivos autorizados serão listados aqui.</span></div>
+          </section>
         </aside>
       </div>
 
@@ -407,6 +426,10 @@
                   <label>Voz Neural TTS (Piper):</label>
                   <input type="text" id="cfgPiperModelo" class="hud-input" value="pt_BR-faber-medium" />
                 </div>
+                <label class="hud-checkbox-label form-field-full">
+                  <input type="checkbox" id="cfgConversaContinua" checked />
+                  <span>Iniciar em conversa contínua, sem exigir “Jarvis” antes de cada fala</span>
+                </label>
               </div>
             </div>
 
@@ -491,6 +514,7 @@
         </div>
       </div>
       <form class="chat-input-bar" id="chatForm">
+        <button type="button" id="btnModoConversa" class="hud-btn-voice" aria-pressed="false" title="Ativar escuta contínua sem palavra de ativação">◉ CONVERSA</button>
         <input 
           type="text" 
           id="chatInput" 
@@ -500,6 +524,29 @@
         <button type="submit" class="hud-btn-send">TRANSMITIR</button>
       </form>
     </footer>
+
+    <div class="hud-modal" id="editorArquivoModal" role="dialog" aria-modal="true" aria-labelledby="editorArquivoTitulo" hidden>
+      <section class="hud-modal-panel file-editor-panel">
+        <header class="modal-heading">
+          <div><span class="card-title">EDITOR DE ARQUIVO</span><h2 id="editorArquivoTitulo">Arquivo</h2></div>
+          <button type="button" class="hud-btn-mini" data-close-modal="editorArquivoModal">FECHAR</button>
+        </header>
+        <textarea id="editorArquivoTexto" spellcheck="false" aria-label="Conteúdo do arquivo"></textarea>
+        <footer class="modal-actions">
+          <span id="editorArquivoStatus" class="text-muted"></span>
+          <button type="button" id="btnBaixarArquivo" class="hud-btn-secondary">BAIXAR</button>
+          <button type="button" id="btnSalvarArquivo" class="hud-btn-action">SALVAR</button>
+        </footer>
+      </section>
+    </div>
+
+    <div class="hud-modal image-modal" id="imagemModal" role="dialog" aria-modal="true" aria-label="Visualizador de imagem" hidden>
+      <section class="image-modal-panel">
+        <button type="button" class="hud-btn-mini image-modal-close" data-close-modal="imagemModal">FECHAR</button>
+        <img id="imagemModalImg" alt="Imagem pesquisada" />
+        <div class="image-modal-caption"><span id="imagemModalTitulo"></span><a id="imagemModalFonte" target="_blank" rel="noopener noreferrer">ABRIR FONTE ↗</a></div>
+      </section>
+    </div>
 
   </div>
 

@@ -1,5 +1,30 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase — Pesquisa web funcional e especificações extensas de software
+- Pesquisa textual usa parser HTML para recuperar título, trecho e URL de destino, incluindo normalização de links de redirecionamento do DuckDuckGo.
+- Agente não dispara uma segunda requisição redundante quando a busca web não retorna resultados; avisa claramente quando não conseguiu obter fontes.
+- Especificações com pelo menos 80 palavras ou 900 caracteres e termos de desenvolvimento seguem pelo modo direto automático; o roteador reserva até 2.200 tokens de saída e prazos maiores (90 s API, 240 s Ollama).
+- Validação: suíte completa com 179 testes aprovados; busca real ao DuckDuckGo retornou dois resultados com URLs válidas. `compileall`, `node --check` e `git diff --check` aprovados.
+- Correção de regressão detectada ao vivo: parser não chama `close()` dentro do callback do HTMLParser, evitando recursão ao atingir o limite de resultados.
+
+## Fase — Comunicação por voz, modelo local e consumo diário
+- HUD exibe o estado do microfone e sinaliza falhas de captura na etiqueta MIC IN; o estado faz parte do snapshot e é atualizado na captura.
+- O HUD recebe o total diário real ao conectar e após cada resposta concluída, incluindo fallback Ollama.
+- Ollama local usa Qwen3 1.7B (`qwen3:1.7b`), com contexto de 40.960 tokens pela API nativa e contagens devolvidas pelo Ollama.
+- Ollama foi instalado e `qwen3:1.7b` baixado (aprox. 1,4 GB); roteador do JARVIS produziu uma resposta real usando o modelo. O modelo foi descarregado da RAM após o teste para liberar memória.
+- Validação: suíte completa com 179 testes aprovados; `node --check`, `compileall` e `git diff --check` aprovados.
+- Captura física do microfone e reprodução real não foram validadas neste ambiente, que não expõe placas de som (`arecord -l`: nenhuma placa encontrada).
+
+## Fase — HUD interativa, voz contínua e arquivos locais
+- Pesquisa de voz/chat publica textos e imagens reais no painel lateral; as consultas de texto e imagem rodam em paralelo e o painel exibe primeiro os textos.
+- Galeria da aba Pesquisa abre imagens ampliadas com fonte externa validada; miniaturas e links são inseridos como nós DOM seguros.
+- O controle CONVERSA ativa/desativa o ciclo contínuo de escuta sem exigir wake word; a sessão também sincroniza o controle quando a conversa começa ou termina por voz.
+- Explorador nas pastas autorizadas permite abrir, editar e baixar arquivos; gravação exige confirmação, cria `.bak`, limita o editor a 1 MB e oculta caminhos comuns de credenciais.
+- A HUD ganha prévia lateral de resultados e arquivos, feedback visual por estado, modais interativos e ajustes para telas menores.
+- O painel MIC IN diferencia dispositivo ativo de STT indisponível; o consumo diário segue a data local do sistema.
+- Validação: suíte completa com 179 testes aprovados, incluindo TestClient/ASGI; `node --check`, `compileall` e `git diff --check` aprovados.
+- Renderização visual em janela e captura física de áudio permanecem sem validação manual neste ambiente headless, sem dispositivos de áudio.
+
 ## Fase 1, latência do áudio instantâneo (642144d): concluído
 - `TocadorAudio` mantém WAVs em cache e inicia reprodução sem esperar por padrão.
 - A sessão de voz solicita reprodução bloqueante para evitar captar o próprio áudio.

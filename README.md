@@ -54,7 +54,7 @@ python autenticacao_voz.py --testar
 
 ## 🔑 4. Como Configurar as Chaves de API (Depois)
 
-O Jarvis é **100% funcional offline**, utilizando comandos fixos imediatos e o **Ollama local** (`qwen2.5:3b`). Quando você quiser adicionar provedores em nuvem gratuitos (Groq, Google Gemini, OpenRouter), execute o assistente interativo:
+O Jarvis funciona offline com comandos fixos e o **Qwen3 1.7B pelo Ollama** (`qwen3:1.7b`), configurado para até 40.960 tokens de contexto. Essa variante ocupa cerca de 1,4 GB no catálogo do Ollama e prioriza manter espaço de RAM para o sistema num notebook de 8 GB. Quando você quiser adicionar provedores em nuvem (Groq, Google Gemini, OpenRouter), execute o assistente interativo:
 
 ```bash
 python -m jarvis.configurar_chaves

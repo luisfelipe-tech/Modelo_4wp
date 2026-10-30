@@ -1,6 +1,8 @@
 """
 tests/test_audio_diagnosticos_e_correcoes.py - Testes de estados de voz, diagnósticos e correções de áudio.
 """
+import sys
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
@@ -62,17 +64,19 @@ def test_comandos_fixos_resposta_imediata_escuta():
     assert "Reprodução de áudio" in res3.resposta
 
 
-def test_diagnostico_microfone():
+def test_diagnostico_microfone(monkeypatch):
     sessao = SessaoVoz()
-    with patch("sounddevice.rec") as mock_rec, patch("sounddevice.wait"):
-        amostra = np.full((32000, 1), 0.05, dtype=np.float32)
-        mock_rec.return_value = amostra
-        
-        diag = sessao.testar_microfone(segundos=2.0)
-        assert diag["sucesso"] is True
-        assert diag["rms"] > 0
-        assert diag["status"] in ["excelente", "adequado"]
-        assert "Microfone ativo" in diag["mensagem"]
+    amostra = np.full((32000, 1), 0.05, dtype=np.float32)
+    modulo_audio = SimpleNamespace(rec=MagicMock(return_value=amostra), wait=MagicMock())
+    # Injetar o mock evita importar PortAudio, cujo probe de dispositivos
+    # bloqueia neste ambiente sem placa de som exposta ao container.
+    monkeypatch.setitem(sys.modules, "sounddevice", modulo_audio)
+
+    diag = sessao.testar_microfone(segundos=2.0)
+    assert diag["sucesso"] is True
+    assert diag["rms"] > 0
+    assert diag["status"] in ["excelente", "adequado"]
+    assert "Microfone ativo" in diag["mensagem"]
 
 
 def test_roteador_system_prompt_consciencia_audio():

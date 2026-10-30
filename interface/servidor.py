@@ -71,7 +71,9 @@ class ServidorHUD:
 
         # 2. Servir a página principal injetando o token de sessão
         @self.app.get("/", response_class=HTMLResponse)
-        async def index():
+        async def index(token: Optional[str] = Query(None)):
+            if token != self.token_sessao:
+                return HTMLResponse(content="Acesso negado.", status_code=403)
             index_path = WEB_DIR / "index.html"
             if not index_path.exists():
                 return HTMLResponse("<h1>J.A.R.V.I.S. HUD em inicialização...</h1>")
@@ -101,6 +103,9 @@ class ServidorHUD:
             try:
                 # Estado e mensagens persistidas são reenviados após cada reconexão.
                 snapshot = barramento.obter_snapshot()
+                rate_tracker = getattr(self.cerebro, "rate_tracker", None)
+                if rate_tracker is not None:
+                    snapshot["uso_do_dia"] = rate_tracker.obter_uso_hoje()
                 await websocket.send_text(json.dumps({"tipo": "snapshot", "dados": snapshot}))
                 with self._lock_conversa:
                     conversa_id = self._conversa_atual_id
@@ -270,8 +275,45 @@ class ServidorHUD:
         @self.app.get("/api/sistema/diretorio")
         async def api_listar_diretorio(caminho: str = Query("~")):
             from ferramentas.sistema_linux import ferramentas_linux
+            if self._caminho_tem_credenciais(caminho):
+                raise HTTPException(status_code=404, detail="Diretório não disponível no explorador do HUD.")
             sucesso, resultado = ferramentas_linux.listar_diretorio(caminho)
+            if sucesso:
+                resultado = [item for item in resultado if not self._arquivo_sensivel(item["nome"])
+                             and item["nome"] not in {".ssh", ".aws", ".gnupg"}]
             return {"sucesso": sucesso, "resultado": resultado}
+
+        @self.app.get("/api/sistema/arquivo")
+        async def api_ler_arquivo(caminho: str = Query(...)):
+            arquivo = self._resolver_arquivo_usuario(caminho)
+            if arquivo.stat().st_size > 1_000_000:
+                raise HTTPException(status_code=413, detail="Arquivo maior que 1 MB não pode ser editado pelo HUD.")
+            try:
+                return {"caminho": str(arquivo), "conteudo": arquivo.read_text(encoding="utf-8")}
+            except UnicodeDecodeError:
+                raise HTTPException(status_code=415, detail="Arquivo binário não pode ser editado como texto.")
+
+        @self.app.get("/api/sistema/arquivo/baixar")
+        async def api_baixar_arquivo(caminho: str = Query(...)):
+            arquivo = self._resolver_arquivo_usuario(caminho)
+            return FileResponse(arquivo, filename=arquivo.name)
+
+        @self.app.put("/api/sistema/arquivo")
+        async def api_salvar_arquivo(dados: Dict[str, Any]):
+            from ferramentas.sistema_linux import ferramentas_linux
+            caminho = str(dados.get("caminho") or "")
+            conteudo = dados.get("conteudo")
+            if not isinstance(conteudo, str):
+                raise HTTPException(status_code=400, detail="Conteúdo de texto inválido.")
+            if len(conteudo.encode("utf-8")) > 1_000_000:
+                raise HTTPException(status_code=413, detail="O arquivo excede o limite de 1 MB.")
+            arquivo = self._resolver_arquivo_usuario(caminho, permitir_novo=True)
+            sucesso, mensagem, precisa_confirmacao = ferramentas_linux.escrever_arquivo(str(arquivo), conteudo)
+            if precisa_confirmacao:
+                raise HTTPException(status_code=409, detail=mensagem)
+            if not sucesso:
+                raise HTTPException(status_code=400, detail=mensagem)
+            return {"sucesso": True, "mensagem": mensagem}
 
         # --- API: Configurações Gerais ---
         @self.app.get("/api/configuracoes")
@@ -310,7 +352,7 @@ class ServidorHUD:
         async def api_diag_microfone():
             loop = asyncio.get_running_loop()
             def _testar():
-                sessao = getattr(self.cerebro, "sessao", None)
+                sessao = getattr(self.cerebro, "sessao_voz", None) or getattr(self.cerebro, "sessao", None)
                 if not sessao:
                     from voz.sessao import SessaoVoz
                     sessao = SessaoVoz(cerebro=self.cerebro)
@@ -321,7 +363,7 @@ class ServidorHUD:
         async def api_diag_falante():
             loop = asyncio.get_running_loop()
             def _testar():
-                sessao = getattr(self.cerebro, "sessao", None)
+                sessao = getattr(self.cerebro, "sessao_voz", None) or getattr(self.cerebro, "sessao", None)
                 if not sessao:
                     from voz.sessao import SessaoVoz
                     sessao = SessaoVoz(cerebro=self.cerebro)
@@ -349,6 +391,32 @@ class ServidorHUD:
         # Servir arquivos estáticos (CSS, JS)
         if WEB_DIR.exists():
             self.app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+    @staticmethod
+    def _arquivo_sensivel(nome: str) -> bool:
+        nome = nome.lower()
+        return (nome == ".env" or nome.startswith(".env.") or
+                any(marca in nome for marca in ("secret", "senha", "password", "credential", "token")) or
+                nome.endswith((".key", ".pem", ".p12", ".pfx")))
+
+    @staticmethod
+    def _caminho_tem_credenciais(caminho: str) -> bool:
+        partes = Path(caminho).parts
+        return any(p in {".ssh", ".aws", ".gnupg"} for p in partes)
+
+    @classmethod
+    def _resolver_arquivo_usuario(cls, caminho: str, permitir_novo: bool = False) -> Path:
+        from ferramentas.sistema_linux import ferramentas_linux
+        arquivo = ferramentas_linux.permissoes.resolver_caminho(caminho)
+        if cls._arquivo_sensivel(arquivo.name) or cls._caminho_tem_credenciais(str(arquivo)):
+            raise HTTPException(status_code=404, detail="Arquivo não disponível no explorador do HUD.")
+        if not ferramentas_linux.permissoes.caminho_permitido(arquivo):
+            raise HTTPException(status_code=403, detail="Caminho fora das pastas autorizadas.")
+        if arquivo.exists() and not arquivo.is_file():
+            raise HTTPException(status_code=400, detail="O caminho não é um arquivo.")
+        if not arquivo.exists() and not permitir_novo:
+            raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
+        return arquivo
 
     def _falar_resposta(self, texto: str, cancelamento: Optional[threading.Event] = None) -> None:
         """Fala a resposta do chat do HUD em segundo plano, sem travar a interface."""
@@ -505,7 +573,23 @@ class ServidorHUD:
         tipo = msg.get("tipo")
         dados = msg.get("dados")
 
-        if tipo == "texto":
+        if tipo == "modo_voz":
+            sessao = getattr(self.cerebro, "sessao_voz", None)
+            if sessao is None:
+                barramento.publicar("mensagem", {
+                    "origem": "jarvis", "texto": "A sessão de voz não está iniciada.", "canal": "hud",
+                })
+                return
+            conversa_continua = bool((dados or {}).get("conversa_continua"))
+            sessao.em_modo_conversa = conversa_continua
+            sessao.estado = "em conversa" if conversa_continua else "ouvindo"
+            cfg_voz = sessao.config_mgr.obter_voz() or {}
+            cfg_voz["modo_conversa_inicio"] = conversa_continua
+            sessao.config_mgr.salvar_voz(cfg_voz)
+            barramento.publicar("modo_voz", {"conversa_continua": conversa_continua})
+            sessao._publicar_estado_captura()
+
+        elif tipo == "texto":
             # Entrada de texto do chat do HUD -> envia para o pipeline do cérebro
             texto_usuario = str(dados or "").strip()
             if not texto_usuario:

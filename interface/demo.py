@@ -32,7 +32,7 @@ def executar_loop_simulacao():
         barramento.publicar("tarefa", None)
         barramento.publicar("opcoes", None)
         barramento.publicar("sistema", {"cpu_percent": 14.5, "ram_percent": 32.1})
-        barramento.publicar("modelo_em_uso", {"provedor": "local", "modelo": "qwen2.5:3b (Ollama)"})
+        barramento.publicar("modelo_em_uso", {"provedor": "local", "modelo": "qwen3:1.7b (Ollama)"})
         barramento.publicar("uso_do_dia", {"requisicoes": 0, "tokens": 0})
         
         # Simula pequenos ruídos de ambiente durante a espera

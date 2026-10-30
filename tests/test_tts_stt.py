@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from core.cerebro import JarvisCerebro
+from core.eventos import barramento
 from voz.stt import TranscritorVoz
 from voz.tts import GeradorAudioPredefinido, SintetizadorVoz, TocadorAudio
 
@@ -124,13 +125,19 @@ def test_sim_senhor_bloqueante_nao_e_interrompido_pelo_microfone(tmp_path, monke
 def test_stt_transcrever_com_funcao_mock():
     mock_stt_func = MagicMock(return_value="Jarvis aumente o volume")
     transcritor = TranscritorVoz(transcritor_custom=mock_stt_func)
+    eventos = []
+    remover = barramento.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
 
-    audio_dummy = np.zeros(16000, dtype=np.float32)
-    texto = transcritor.transcrever(audio_dummy)
+    try:
+        audio_dummy = np.zeros(16000, dtype=np.float32)
+        texto = transcritor.transcrever(audio_dummy)
+    finally:
+        remover()
     assert texto == "Jarvis aumente o volume"
     mock_stt_func.assert_called_once()
     assert transcritor.ultima_latencia_ms is not None
     assert transcritor.ultima_latencia_ms >= 0
+    assert ("stt_status", {"status": "pronto", "motor": "transcritor personalizado"}) in eventos
 
 
 def test_cerebro_processar_audio():

@@ -249,25 +249,49 @@ class AgenteExecucao:
         t = self.obter_tratamento()
         from core.eventos import barramento
         barramento.publicar("estado", "pensando")
-        resultado = FerramentasBasicas.buscar_web(consulta)
-        if resultado is None:
-            return (f"Não consegui obter resultados da web para '{consulta}' agora, {t}. "
-                    "Verifique a conexão com a internet.")
-
-        # Busca e envia imagens reais se configurado ou se solicitado visualmente
+        pesquisador_web = None
+        textos = []
+        imagens_automaticas = False
         try:
+            from concurrent.futures import ThreadPoolExecutor
             from core.pesquisa_web import pesquisador_web
             cfg_pesquisa = self.config_mgr.carregar_yaml("pesquisa.yaml", {})
-            if cfg_pesquisa.get("exibir_imagens_automatico", True) or any(w in texto_original.lower() for w in ["foto", "imagem", "figura", "visual", "veja"]):
-                imgs = pesquisador_web.buscar_imagens(consulta, max_imagens=4)
-                if imgs:
-                    barramento.publicar("imagens_encontradas", {
-                        "consulta": consulta,
-                        "imagens": imgs,
-                        "total_imagens": len(imgs),
-                    })
+            imagens_automaticas = cfg_pesquisa.get("exibir_imagens_automatico", True) or any(
+                w in texto_original.lower() for w in ["foto", "imagem", "figura", "visual", "veja"]
+            )
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futuro_textos = pool.submit(pesquisador_web.buscar_texto, consulta, 3)
+                futuro_imagens = (
+                    pool.submit(pesquisador_web.buscar_imagens, consulta, 4)
+                    if imagens_automaticas else None
+                )
+                textos = futuro_textos.result()
+                barramento.publicar("imagens_encontradas", {
+                    "consulta": consulta, "textos": textos, "imagens": [], "total_imagens": 0,
+                })
+                imgs = futuro_imagens.result() if futuro_imagens else []
+        except Exception:
+            imgs = []
+        resultado = "\n".join(
+            f"- {item.get('titulo', 'Resultado')}: {item.get('snippet', '')} ({item.get('url', '')})"
+            for item in textos
+        )
+
+        # Publica resultados verificáveis no painel visual lateral do HUD.
+        try:
+            if pesquisador_web is None:
+                from core.pesquisa_web import pesquisador_web
+            barramento.publicar("imagens_encontradas", {
+                "consulta": consulta,
+                "textos": textos,
+                "imagens": imgs,
+                "total_imagens": len(imgs),
+            })
         except Exception:
             pass
+        if not resultado:
+            return (f"Não consegui obter resultados textuais da web para '{consulta}' agora, {t}. "
+                    "Verifique a conexão com a internet. Exibi no painel as imagens que consegui recuperar.")
         if self.roteador:
             prompt = (
                 f"Pedido do usuário: {texto_original}\n\n"

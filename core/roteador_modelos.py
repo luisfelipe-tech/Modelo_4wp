@@ -7,6 +7,7 @@ modelos alternativos e Ollama local.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -75,7 +76,10 @@ class RoteadorModelos:
 
         termos_codigo = [
             "funcao", "def ", "class ", "script", "python",
-            "codigo", "implemente", "bug", "terminal", "bash", "regex",
+            "codigo", "implemente", "implementar", "bug", "terminal", "bash", "regex",
+            "software", "desenvolvimento", "desenvolver", "aplicativo", "aplicacao",
+            "projeto", "frontend", "backend", "api", "interface",
+            "site", "website", "html", "javascript", "css",
         ]
         if any(termo in msg for termo in termos_codigo):
             return "codigo"
@@ -108,13 +112,21 @@ class RoteadorModelos:
             if apenas_local
             else self.classificar_categoria(mensagem)
         )
+        especificacao_extensa = self._especificacao_codigo_extensa(mensagem, categoria)
         resposta = self.enviar_com_fallback(
             mensagem,
             categoria,
             historico=historico,
             usuario=usuario,
+            especificacao_extensa=especificacao_extensa,
         )
         return resposta.conteudo
+
+    @staticmethod
+    def _especificacao_codigo_extensa(mensagem: str, categoria: str) -> bool:
+        """Identifica pedidos de software longos que precisam de mais contexto e saída."""
+        palavras = re.findall(r"\w+", mensagem, flags=re.UNICODE)
+        return categoria == "codigo" and (len(palavras) >= 80 or len(mensagem) >= 900)
 
     def obter_status_provedores(self) -> List[Dict[str, Any]]:
         """Expõe somente se as credenciais estão configuradas, nunca seus valores."""
@@ -142,6 +154,7 @@ class RoteadorModelos:
         historico: Optional[List[Dict[str, str]]] = None,
         usuario: str = "Felipe",
         tools: Optional[List[Dict[str, Any]]] = None,
+        especificacao_extensa: bool = False,
     ) -> RespostaLLM:
         cfg = self.config_mgr.carregar_yaml("modelos.yaml", {})
         provedores_cfg = cfg.get("provedores", {})
@@ -149,8 +162,12 @@ class RoteadorModelos:
         lista_provedores = rotas.get(categoria, ["ollama"])
 
         env = self._obter_env_atualizado()
-        mensagens = self._montar_mensagens(mensagem, historico)
+        mensagens = self._montar_mensagens(
+            mensagem, historico, especificacao_extensa=especificacao_extensa
+        )
+        limite_saida = 2200 if especificacao_extensa else (1000 if categoria == "codigo" else 500)
         ultimo_erro = "Nenhum provedor configurado ou disponível."
+        ollama_ja_tentado = False
 
         for prov_nome in lista_provedores:
             p_info = provedores_cfg.get(prov_nome)
@@ -182,9 +199,12 @@ class RoteadorModelos:
                     continue
 
                 try:
+                    if prov_nome == "ollama":
+                        ollama_ja_tentado = True
                     barramento.publicar(
                         "modelo_em_uso",
-                        {"provedor": prov_nome, "modelo": modelo},
+                        {"provedor": prov_nome, "modelo": modelo,
+                         **({"contexto": int(p_info.get("contexto", 40960))} if prov_nome == "ollama" else {})},
                     )
 
                     self.rate_tracker.registrar_requisicao_feita(prov_nome)
@@ -195,6 +215,9 @@ class RoteadorModelos:
                         modelo=modelo,
                         mensagens=mensagens,
                         tools=tools,
+                        contexto=int(p_info.get("contexto", 40960)) if prov_nome == "ollama" else None,
+                        timeout=(240.0 if especificacao_extensa else 120.0) if prov_nome == "ollama" else (90.0 if especificacao_extensa else 20.0),
+                        max_tokens=limite_saida,
                     )
 
                     if headers:
@@ -216,6 +239,7 @@ class RoteadorModelos:
                         self.rate_tracker.registrar_consumo(
                             prov_nome, modelo, tokens_p, tokens_r
                         )
+                        barramento.publicar("uso_do_dia", self.rate_tracker.obter_uso_hoje())
 
                         try:
                             auditoria.registrar(
@@ -283,37 +307,46 @@ class RoteadorModelos:
 
         # Última tentativa: Ollama local, se configurado.
         p_ollama = provedores_cfg.get("ollama", {})
-        modelo_local = p_ollama.get("modelo_padrao", "qwen2.5:3b")
+        modelo_local = p_ollama.get("modelo_padrao", "qwen3:1.7b")
 
-        try:
-            sucesso, resultado, _, status = self._fazer_requisicao(
-                base_url=p_ollama.get(
-                    "base_url", "http://localhost:11434/v1"
-                ),
-                api_key="local-ollama",
-                modelo=modelo_local,
-                mensagens=mensagens,
-                tools=tools,
-            )
-
-            if sucesso:
-                escolha = resultado.get("choices", [{}])[0]
-                conteudo = escolha.get("message", {}).get("content") or ""
-                return RespostaLLM(
-                    conteudo=conteudo.strip(),
-                    provedor="ollama",
+        if not ollama_ja_tentado:
+            try:
+                sucesso, resultado, _, status = self._fazer_requisicao(
+                    base_url=p_ollama.get("base_url", "http://localhost:11434/v1"),
+                    api_key="local-ollama",
                     modelo=modelo_local,
+                    mensagens=mensagens,
+                    tools=tools,
+                    contexto=int(p_ollama.get("contexto", 40960)),
+                    timeout=240.0 if especificacao_extensa else 120.0,
+                    max_tokens=limite_saida,
                 )
 
-            detalhe = resultado.get("error", {})
-            ultimo_erro += (
-                f"; Ollama HTTP {status}: {detalhe}"
-            )
+                if sucesso:
+                    escolha = resultado.get("choices", [{}])[0]
+                    conteudo = escolha.get("message", {}).get("content") or ""
+                    usage = resultado.get("usage", {})
+                    tokens_p = int(usage.get("prompt_tokens", 0) or 0)
+                    tokens_r = int(usage.get("completion_tokens", 0) or 0)
+                    self.rate_tracker.registrar_consumo("ollama", modelo_local, tokens_p, tokens_r)
+                    barramento.publicar("modelo_em_uso", {
+                        "provedor": "ollama", "modelo": modelo_local,
+                        "contexto": int(p_ollama.get("contexto", 40960)),
+                    })
+                    barramento.publicar("uso_do_dia", self.rate_tracker.obter_uso_hoje())
+                    return RespostaLLM(
+                        conteudo=conteudo.strip(),
+                        provedor="ollama",
+                        modelo=modelo_local,
+                        tokens_prompt=tokens_p,
+                        tokens_resposta=tokens_r,
+                    )
 
-        except Exception as exc:
-            ultimo_erro += (
-                f"; Ollama indisponível: {type(exc).__name__}: {exc}"
-            )
+                detalhe = resultado.get("error", {})
+                ultimo_erro += f"; Ollama HTTP {status}: {detalhe}"
+
+            except Exception as exc:
+                ultimo_erro += f"; Ollama indisponível: {type(exc).__name__}: {exc}"
 
         try:
             tratamento = self.config_mgr.obter_personalidade().get(
@@ -337,6 +370,7 @@ class RoteadorModelos:
         self,
         mensagem: str,
         historico: Optional[List[Dict[str, str]]],
+        especificacao_extensa: bool = False,
     ) -> List[Dict[str, str]]:
         """Monta o prompt e inclui as últimas mensagens do histórico."""
         p_info = self.config_mgr.obter_personalidade()
@@ -365,13 +399,18 @@ class RoteadorModelos:
         except Exception:
             pass
 
+        instrucao_tarefa = (
+            "Para especificações extensas de software, trate cada requisito como obrigatório; organize a resposta por etapas, explique decisões e limitações, produza a implementação completa solicitada e indique os arquivos e verificações pertinentes. Não reduza a entrega a um resumo.\n"
+            if especificacao_extensa else
+            "Seja conciso, normalmente em 2 a 3 frases, exceto quando uma explicação longa for solicitada.\n"
+        )
         system_prompt = (
             "Você é o J.A.R.V.I.S., assistente pessoal inteligente, elegante e "
             "operacional executando em Linux Mint. "
             f"Seu criador é {criador}; quando perguntarem sua identidade ou autoria, responda isso com clareza. "
             f"Trate o usuário por '{tratamento}'. "
-            "Seja conciso, normalmente em 2 a 3 frases, exceto quando "
-            f"uma explicação longa for solicitada.\n"
+            + instrucao_tarefa
+            +
             "DIRETRIZES DE ÁUDIO E VOZ:\n"
             "1. Você opera com microfone real ativo via reconhecimento de voz (STT) e síntese de voz (TTS). "
             "Portanto, quando o usuário fala com você ou pergunta se você o ouve, você DE FATO o escuta com clareza. "
@@ -406,9 +445,16 @@ class RoteadorModelos:
         mensagens: List[Dict[str, str]],
         tools: Optional[List[Dict[str, Any]]] = None,
         timeout: float = 20.0,
+        contexto: Optional[int] = None,
+        max_tokens: int = 500,
     ) -> Tuple[bool, Dict[str, Any], Dict[str, str], int]:
         """Faz a chamada HTTP compatível com a API OpenAI."""
-        url = f"{base_url.rstrip('/')}/chat/completions"
+        local_ollama = "localhost:11434" in base_url or "127.0.0.1:11434" in base_url
+        if local_ollama:
+            raiz_ollama = base_url.rstrip("/").removesuffix("/v1")
+            url = f"{raiz_ollama}/api/chat"
+        else:
+            url = f"{base_url.rstrip('/')}/chat/completions"
 
         headers = {
             "Content-Type": "application/json",
@@ -420,8 +466,14 @@ class RoteadorModelos:
             "model": modelo,
             "messages": mensagens,
             "temperature": 0.4,
-            "max_tokens": 500,
+            "max_tokens": max_tokens,
         }
+
+        if local_ollama:
+            corpo.pop("max_tokens")
+            corpo["stream"] = False
+            corpo["think"] = False
+            corpo["options"] = {"num_ctx": int(contexto or 40960), "num_predict": max_tokens}
 
         if tools:
             corpo["tools"] = tools
@@ -436,7 +488,16 @@ class RoteadorModelos:
             headers_dict = dict(resp.headers)
 
             if resp.status_code == 200:
-                return True, resp.json(), headers_dict, 200
+                dados = resp.json()
+                if local_ollama:
+                    mensagem = dados.get("message", {})
+                    dados = {
+                        "choices": [{"message": {"content": mensagem.get("content", ""),
+                                                   "tool_calls": mensagem.get("tool_calls", [])}}],
+                        "usage": {"prompt_tokens": dados.get("prompt_eval_count", 0),
+                                  "completion_tokens": dados.get("eval_count", 0)},
+                    }
+                return True, dados, headers_dict, 200
 
             try:
                 erro = resp.json()

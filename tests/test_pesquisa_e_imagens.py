@@ -3,7 +3,19 @@ tests/test_pesquisa_e_imagens.py - Testes de busca web e recuperação de imagen
 """
 from unittest.mock import MagicMock, patch
 import pytest
-from core.pesquisa_web import PesquisadorWeb
+from core.pesquisa_web import PesquisadorWeb, _ParserDuckDuckGo
+
+
+def test_parser_duckduckgo_extrai_titulo_trecho_e_link_real():
+    html = '''<div class="result results_links">
+      <h2><a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fdoc">Documentação</a></h2>
+      <a class="result__snippet">Trecho útil da documentação.</a>
+    </div>'''
+    parser = _ParserDuckDuckGo(2)
+    parser.feed(html)
+    assert parser.resultados == [{
+        "titulo": "Documentação", "snippet": "Trecho útil da documentação.", "url": "https://example.org/doc"
+    }]
 
 
 def test_pesquisador_web_estrutura_imagens():

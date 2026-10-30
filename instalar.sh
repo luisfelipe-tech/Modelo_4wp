@@ -74,8 +74,8 @@ echo "[6/7] Verificando Ollama..."
 if ! command -v ollama > /dev/null 2>&1; then
     echo "Ollama não encontrado. Para instalar execute: curl -fsSL https://ollama.com/install.sh | sh"
 else
-    echo "Ollama instalado. Baixando modelo local recomendado (qwen2.5:3b)..."
-    ollama pull qwen2.5:3b || echo "Certifique-se de que o serviço ollama esteja rodando ('ollama serve')."
+    echo "Ollama instalado. Baixando modelo local recomendado para 8 GB de RAM (qwen3:1.7b)..."
+    ollama pull qwen3:1.7b || echo "Certifique-se de que o serviço ollama esteja rodando ('ollama serve')."
 fi
 
 # 7. Baixar a voz do Jarvis (Piper) e gerar os áudios de ativação/saudação

@@ -8,7 +8,7 @@ import json
 import os
 import time
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -29,8 +29,9 @@ class RateLimitTracker:
     def _chave(self, provedor: str, modelo: str) -> str:
         return f"{provedor}:{modelo}"
 
-    def _data_hoje_utc(self) -> str:
-        return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    def _data_hoje_local(self) -> str:
+        """Usa a data local do sistema para que 'hoje' coincida com a tela do usuário."""
+        return datetime.now().astimezone().strftime("%Y-%m-%d")
 
     def _carregar_dados(self) -> Dict[str, Any]:
         if not self.caminho.exists():
@@ -139,7 +140,7 @@ class RateLimitTracker:
     ) -> None:
         """Acumula o consumo de tokens e requisições no arquivo persistente."""
         dados = self._carregar_dados()
-        hoje = self._data_hoje_utc()
+        hoje = self._data_hoje_local()
         dia_dados = dados.setdefault(hoje, {})
         chave = self._chave(provedor, modelo)
         mod_dados = dia_dados.setdefault(
@@ -157,7 +158,7 @@ class RateLimitTracker:
     def obter_resumo_uso_hoje(self) -> str:
         """Gera string elegante informando o total de uso hoje."""
         dados = self._carregar_dados()
-        hoje = self._data_hoje_utc()
+        hoje = self._data_hoje_local()
         dia_dados = dados.get(hoje, {})
 
         if not dia_dados:
@@ -176,3 +177,11 @@ class RateLimitTracker:
 
         linhas.append(f"Total: {total_geral_req} requisições e {total_geral_tokens} tokens.")
         return "\n".join(linhas)
+
+    def obter_uso_hoje(self) -> Dict[str, int]:
+        """Retorna os totais reais do dia para a telemetria da interface."""
+        dados = self._carregar_dados().get(self._data_hoje_local(), {})
+        return {
+            "requisicoes": sum(int(info.get("requisicoes", 0)) for info in dados.values()),
+            "tokens": sum(int(info.get("total_tokens", 0)) for info in dados.values()),
+        }

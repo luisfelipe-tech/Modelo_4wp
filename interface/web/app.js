@@ -11,6 +11,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const statusTexto = document.getElementById('statusTexto');
   const statusDot = document.getElementById('statusDot');
   const micLevelBar = document.getElementById('micLevelBar');
+  const micLabel = document.getElementById('micLabel');
+  const sttStatus = document.getElementById('sttStatus');
+  const btnModoConversa = document.getElementById('btnModoConversa');
   const ttsLevelBar = document.getElementById('ttsLevelBar');
   
   const cpuBadge = document.getElementById('cpuBadge');
@@ -171,6 +174,29 @@ document.addEventListener('DOMContentLoaded', () => {
         orbe.atualizarNiveisAudio(nMic, orbe.nivelTTS);
         break;
 
+      case 'microfone_status':
+        if (micLabel && dados) {
+          micLabel.textContent = dados.status === 'erro' ? 'MIC IN: ERRO' :
+            dados.status === 'conectado' ? 'MIC IN: ATIVO' : 'MIC IN: AGUARDANDO';
+          micLabel.title = dados.mensagem || '';
+        }
+        break;
+
+      case 'modo_voz':
+        if (btnModoConversa && dados) {
+          btnModoConversa.setAttribute('aria-pressed', String(Boolean(dados.conversa_continua)));
+          btnModoConversa.textContent = dados.conversa_continua ? '◉ ESCUTA ATIVA' : '◉ CONVERSA';
+        }
+        break;
+
+      case 'stt_status':
+        if (sttStatus && dados) {
+          sttStatus.textContent = dados.status === 'pronto' ? `STT: ${dados.motor || 'PRONTO'}` : 'STT: INDISPONÍVEL';
+          sttStatus.title = dados.status === 'pronto' ? 'Reconhecimento de fala pronto' : 'Verifique faster-whisper ou a conexão da API de voz.';
+          sttStatus.classList.toggle('stt-error', dados.status !== 'pronto');
+        }
+        break;
+
       case 'nivel_voz_jarvis':
         const nTTS = parseFloat(dados) || 0.0;
         if (ttsLevelBar) ttsLevelBar.style.width = `${Math.min(100, Math.round(nTTS * 100))}%`;
@@ -193,7 +219,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
       case 'modelo_em_uso':
         if (dados && dados.modelo) {
-          aiModelo.textContent = `${dados.modelo} (${dados.provedor || 'Local'})`;
+          const contexto = Number(dados.contexto);
+          aiModelo.textContent = `${dados.modelo} (${dados.provedor || 'Local'})${contexto > 0 ? ` · ${contexto.toLocaleString('pt-BR')} ctx` : ''}`;
         }
         break;
 
@@ -248,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function atualizarEstadoVisual(estado) {
+    document.body.dataset.jarvisState = estado;
     orbe.definirEstado(estado);
     const titulos = {
       espera: 'ESPERA',
@@ -365,6 +393,13 @@ document.addEventListener('DOMContentLoaded', () => {
       chatInput.value = '';
     } else {
       adicionarMensagemChat('system', 'Sem conexão com o núcleo. Mensagem não enviada.');
+    }
+  });
+
+  btnModoConversa.addEventListener('click', () => {
+    const ativar = btnModoConversa.getAttribute('aria-pressed') !== 'true';
+    if (!enviarMensagemWS('modo_voz', { conversa_continua: ativar })) {
+      adicionarMensagemChat('system', 'Sem conexão com a sessão de voz.');
     }
   });
 
@@ -724,6 +759,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const dados = await resp.json();
         renderizarResultadosPesquisa(dados);
         badge.textContent = 'Concluído';
+      } else {
+        badge.textContent = `Erro ${resp.status}`;
       }
     } catch (e) {
       badge.textContent = 'Erro';
@@ -735,45 +772,125 @@ document.addEventListener('DOMContentLoaded', () => {
     const txtContainer = document.getElementById('pesquisaTextosContainer');
     const galeria = document.getElementById('pesquisaGaleriaContainer');
     const contadorBadge = document.getElementById('imagensContadorBadge');
+    const miniConsulta = document.getElementById('visualConsulta');
+    const miniTextos = document.getElementById('visualTextos');
+    const miniImagens = document.getElementById('visualImagens');
+    const textos = Array.isArray(dados.textos) ? dados.textos : [];
+    const imagens = Array.isArray(dados.imagens) ? dados.imagens : [];
 
     txtContainer.innerHTML = '';
     galeria.innerHTML = '';
+    miniTextos.replaceChildren();
+    miniImagens.replaceChildren();
+    miniConsulta.textContent = dados.consulta ? `Consulta: ${dados.consulta}` : 'Pesquisa recente';
 
-    if (dados.textos && dados.textos.length > 0) {
-      dados.textos.forEach(snip => {
+    if (textos.length > 0) {
+      textos.forEach(snip => {
         const card = document.createElement('div');
         card.className = 'snippet-card';
-        card.innerHTML = `
-          <div class="snippet-title">${escapeHTML(snip.titulo)}</div>
-          <div class="snippet-text">${escapeHTML(snip.snippet)}</div>
-          ${snip.url ? `<a href="${snip.url}" target="_blank" class="snippet-link">Acessar fonte original ↗</a>` : ''}
-        `;
+        const titulo = document.createElement('div');
+        titulo.className = 'snippet-title';
+        titulo.textContent = snip.titulo || 'Resultado sem título';
+        const trecho = document.createElement('div');
+        trecho.className = 'snippet-text';
+        trecho.textContent = snip.snippet || '';
+        card.append(titulo, trecho);
+        const fonte = criarLinkWeb(snip.url, 'Acessar fonte original ↗', 'snippet-link');
+        if (fonte) card.appendChild(fonte);
         txtContainer.appendChild(card);
+      });
+      textos.slice(0, 3).forEach(snip => {
+        const item = document.createElement('div');
+        item.className = 'visual-snippet';
+        const titulo = document.createElement('strong');
+        titulo.textContent = snip.titulo || 'Resultado sem título';
+        const trecho = document.createElement('span');
+        trecho.textContent = snip.snippet || '';
+        item.append(titulo, trecho);
+        miniTextos.appendChild(item);
       });
     } else {
       txtContainer.innerHTML = '<p class="text-muted">Nenhum resultado textual encontrado para esta consulta.</p>';
+      miniTextos.innerHTML = '<span class="text-muted">Sem sínteses textuais.</span>';
     }
 
-    if (dados.imagens && dados.imagens.length > 0) {
-      contadorBadge.textContent = `${dados.imagens.length} imagens`;
-      dados.imagens.forEach(img => {
+    if (imagens.length > 0) {
+      contadorBadge.textContent = `${imagens.length} imagens`;
+      imagens.forEach(img => {
         const card = document.createElement('div');
         card.className = 'imagem-card';
-        card.innerHTML = `
-          <div class="imagem-thumb-wrapper">
-            <img src="${img.thumbnail || img.url}" alt="${escapeHTML(img.titulo)}" class="imagem-thumb" onerror="this.onerror=null; this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22><rect width=%22100%22 height=%22100%22 fill=%22%23222%22/><text x=%2250%%22 y=%2250%%22 fill=%22%23777%22 font-size=%2212%22 text-anchor=%22middle%22 dy=%22.3em%22>Imagem Indisponível</text></svg>';" />
-          </div>
-          <div class="imagem-info">
-            <span class="imagem-titulo" title="${escapeHTML(img.titulo)}">${escapeHTML(img.titulo)}</span>
-            <a href="${img.link_original || img.url}" target="_blank" class="imagem-fonte">Fonte: ${escapeHTML(img.fonte || 'Web')} ↗</a>
-          </div>
-        `;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'imagem-thumb-wrapper';
+        const image = document.createElement('img');
+        image.className = 'imagem-thumb';
+        image.alt = img.titulo || 'Imagem pesquisada';
+        image.loading = 'lazy';
+        image.src = urlWebValida(img.thumbnail) || urlWebValida(img.url) || '';
+        image.addEventListener('error', () => { image.alt = 'Imagem indisponível'; image.removeAttribute('src'); });
+        wrapper.appendChild(image);
+        wrapper.addEventListener('click', () => abrirImagem(img));
+        wrapper.tabIndex = 0;
+        wrapper.setAttribute('role', 'button');
+        const info = document.createElement('div');
+        info.className = 'imagem-info';
+        const titulo = document.createElement('span');
+        titulo.className = 'imagem-titulo';
+        titulo.title = img.titulo || '';
+        titulo.textContent = img.titulo || 'Imagem pesquisada';
+        const fonte = criarLinkWeb(img.link_original || img.url, `Fonte: ${img.fonte || 'Web'} ↗`, 'imagem-fonte');
+        info.appendChild(titulo);
+        if (fonte) info.appendChild(fonte);
+        card.append(wrapper, info);
         galeria.appendChild(card);
+      });
+      imagens.slice(0, 4).forEach(img => {
+        const url = urlWebValida(img.thumbnail) || urlWebValida(img.url);
+        if (!url) return;
+        const button = document.createElement('button');
+        button.className = 'visual-thumb';
+        button.type = 'button';
+        button.title = img.titulo || 'Abrir imagem';
+        const image = document.createElement('img');
+        image.src = url;
+        image.alt = img.titulo || 'Imagem pesquisada';
+        image.loading = 'lazy';
+        button.appendChild(image);
+        button.addEventListener('click', () => abrirImagem(img));
+        miniImagens.appendChild(button);
       });
     } else {
       contadorBadge.textContent = '0 imagens';
       galeria.innerHTML = '<p class="text-muted">Nenhuma imagem real encontrada para os termos pesquisados.</p>';
     }
+  }
+
+  function urlWebValida(valor) {
+    try {
+      const url = new URL(valor);
+      return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+    } catch (_) { return ''; }
+  }
+
+  function criarLinkWeb(url, texto, classe) {
+    const href = urlWebValida(url);
+    if (!href) return null;
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.className = classe;
+    link.textContent = texto;
+    return link;
+  }
+
+  function abrirImagem(img) {
+    const url = urlWebValida(img.url) || urlWebValida(img.thumbnail);
+    if (!url) return;
+    document.getElementById('imagemModalImg').src = url;
+    document.getElementById('imagemModalTitulo').textContent = img.titulo || 'Imagem pesquisada';
+    const fonte = document.getElementById('imagemModalFonte');
+    fonte.href = urlWebValida(img.link_original || img.url) || url;
+    document.getElementById('imagemModal').hidden = false;
   }
 
   document.getElementById('btnExecutarPesquisa').addEventListener('click', () => {
@@ -817,9 +934,30 @@ document.addEventListener('DOMContentLoaded', () => {
             const div = document.createElement('div');
             div.className = 'dir-item';
             const icone = item.tipo === 'diretorio' ? '📁' : '📄';
-            div.innerHTML = `<span>${icone} ${escapeHTML(item.nome)}</span><span class="text-muted">${item.modificado}</span>`;
+            const nome = document.createElement('span');
+            nome.className = 'dir-item-name';
+            nome.textContent = `${icone} ${item.nome}`;
+            const modificado = document.createElement('span');
+            modificado.className = 'text-muted';
+            modificado.textContent = item.modificado || '';
+            div.append(nome, modificado);
             if (item.tipo === 'diretorio') {
               div.addEventListener('click', () => carregarDiretorio(`${caminho}/${item.nome}`));
+            } else {
+              div.addEventListener('dblclick', () => abrirEditorArquivo(`${caminho}/${item.nome}`));
+              const acoes = document.createElement('span');
+              acoes.className = 'dir-item-actions';
+              const editar = document.createElement('button');
+              editar.type = 'button';
+              editar.textContent = 'EDITAR';
+              editar.addEventListener('click', event => { event.stopPropagation(); abrirEditorArquivo(`${caminho}/${item.nome}`); });
+              const baixar = document.createElement('button');
+              baixar.type = 'button';
+              baixar.textContent = '↓';
+              baixar.title = 'Baixar arquivo';
+              baixar.addEventListener('click', event => { event.stopPropagation(); baixarArquivo(`${caminho}/${item.nome}`); });
+              acoes.append(editar, baixar);
+              div.appendChild(acoes);
             }
             container.appendChild(div);
           });
@@ -830,6 +968,120 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {
       console.error('Erro ao listar diretório:', e);
     }
+  }
+
+  let arquivoAtual = '';
+  let arquivoConteudoOriginal = '';
+
+  async function abrirEditorArquivo(caminho) {
+    const modal = document.getElementById('editorArquivoModal');
+    const status = document.getElementById('editorArquivoStatus');
+    status.textContent = 'Carregando arquivo…';
+    try {
+      const resp = await fetch(`/api/sistema/arquivo?caminho=${encodeURIComponent(caminho)}`);
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || 'Não foi possível abrir o arquivo.');
+      arquivoAtual = dados.caminho;
+      document.getElementById('editorArquivoTitulo').textContent = arquivoAtual;
+      document.getElementById('editorArquivoTexto').value = dados.conteudo;
+      arquivoConteudoOriginal = dados.conteudo;
+      status.textContent = 'Arquivo carregado. Alterações são gravadas com cópia de segurança.';
+      modal.hidden = false;
+      document.getElementById('editorArquivoTexto').focus();
+    } catch (erro) {
+      status.textContent = erro.message;
+      if (!modal.hidden) return;
+      adicionarMensagemChat('system', erro.message);
+    }
+  }
+
+  function baixarArquivo(caminho) {
+    const link = document.createElement('a');
+    link.href = `/api/sistema/arquivo/baixar?caminho=${encodeURIComponent(caminho)}`;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  document.getElementById('btnSalvarArquivo').addEventListener('click', async () => {
+    if (!arquivoAtual || !confirm(`Salvar alterações em ${arquivoAtual}? Uma cópia .bak será mantida.`)) return;
+    const status = document.getElementById('editorArquivoStatus');
+    status.textContent = 'Salvando…';
+    try {
+      const resp = await fetch('/api/sistema/arquivo', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ caminho: arquivoAtual, conteudo: document.getElementById('editorArquivoTexto').value }),
+      });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || 'Falha ao salvar.');
+      status.textContent = dados.mensagem;
+      arquivoConteudoOriginal = document.getElementById('editorArquivoTexto').value;
+      carregarArquivosRapidos();
+      carregarDiretorio(document.getElementById('dirAtualBadge').textContent);
+    } catch (erro) { status.textContent = erro.message; }
+  });
+
+  document.getElementById('btnBaixarArquivo').addEventListener('click', () => {
+    if (arquivoAtual) baixarArquivo(arquivoAtual);
+  });
+
+  async function carregarArquivosRapidos() {
+    const painel = document.getElementById('arquivosRapidos');
+    painel.replaceChildren();
+    const diretorios = ['~/Documentos', '~/Downloads', '~/Documentos/Javis'];
+    try {
+      const respostas = await Promise.all(diretorios.map(async caminho => {
+        const resp = await fetch(`/api/sistema/diretorio?caminho=${encodeURIComponent(caminho)}`);
+        return resp.ok ? { caminho, ...(await resp.json()) } : { caminho, sucesso: false };
+      }));
+      const arquivos = respostas.filter(r => r.sucesso).flatMap(r => (r.resultado || [])
+        .filter(item => item.tipo === 'arquivo').slice(0, 2)
+        .map(item => ({ ...item, caminho: `${r.caminho}/${item.nome}` })));
+      if (!arquivos.length) {
+        painel.textContent = 'Nenhum arquivo autorizado encontrado nessas pastas.';
+        painel.className = 'text-muted';
+        return;
+      }
+      painel.className = '';
+      arquivos.slice(0, 5).forEach(arquivo => {
+        const row = document.createElement('div');
+        row.className = 'quick-file-row';
+        const nome = document.createElement('button');
+        nome.className = 'quick-file-name';
+        nome.textContent = arquivo.nome;
+        nome.title = arquivo.caminho;
+        nome.addEventListener('click', () => abrirEditorArquivo(arquivo.caminho));
+        const baixar = document.createElement('button');
+        baixar.textContent = '↓';
+        baixar.title = 'Baixar arquivo';
+        baixar.addEventListener('click', () => baixarArquivo(arquivo.caminho));
+        row.append(nome, baixar);
+        painel.appendChild(row);
+      });
+    } catch (_) { painel.textContent = 'Não foi possível acessar as pastas autorizadas.'; }
+  }
+
+  document.getElementById('btnAbrirArquivos').addEventListener('click', () => ativarAba('sistema'));
+  document.getElementById('btnAbrirPesquisa').addEventListener('click', () => {
+    ativarAba('pesquisa');
+    document.getElementById('pesquisaInput').focus();
+  });
+
+  document.querySelectorAll('[data-close-modal]').forEach(button => {
+    button.addEventListener('click', () => fecharModal(button.dataset.closeModal));
+  });
+  document.querySelectorAll('.hud-modal').forEach(modal => {
+    modal.addEventListener('click', event => { if (event.target === modal) fecharModal(modal.id); });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') document.querySelectorAll('.hud-modal:not([hidden])').forEach(modal => fecharModal(modal.id));
+  });
+  function fecharModal(id) {
+    if (id === 'editorArquivoModal' && document.getElementById('editorArquivoTexto').value !== arquivoConteudoOriginal &&
+        !confirm('Há alterações não salvas. Fechar o editor mesmo assim?')) return;
+    document.getElementById(id).hidden = true;
   }
 
   document.querySelectorAll('.app-btn').forEach(btn => {
@@ -873,6 +1125,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (cfg.voz.sensibilidade) document.getElementById('cfgSensibilidade').value = cfg.voz.sensibilidade;
           if (cfg.voz.stt_modelo) document.getElementById('cfgSttModelo').value = cfg.voz.stt_modelo;
           if (cfg.voz.piper_modelo) document.getElementById('cfgPiperModelo').value = cfg.voz.piper_modelo;
+          document.getElementById('cfgConversaContinua').checked = Boolean(cfg.voz.modo_conversa_inicio);
         }
         if (cfg.interface) {
           if (cfg.interface.matiz_graus) {
@@ -880,6 +1133,9 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('cfgMatizValor').textContent = `${cfg.interface.matiz_graus}°`;
           }
           if (cfg.interface.fps) document.getElementById('cfgFps').value = cfg.interface.fps;
+        }
+        if (cfg.pesquisa && typeof cfg.pesquisa.exibir_imagens_automatico === 'boolean') {
+          document.getElementById('chkAutoImagens').checked = cfg.pesquisa.exibir_imagens_automatico;
         }
       }
     } catch (e) {
@@ -900,6 +1156,7 @@ document.addEventListener('DOMContentLoaded', () => {
       sensibilidade: parseFloat(document.getElementById('cfgSensibilidade').value) || 0.0035,
       stt_modelo: document.getElementById('cfgSttModelo').value,
       piper_modelo: document.getElementById('cfgPiperModelo').value.trim(),
+      modo_conversa_inicio: document.getElementById('cfgConversaContinua').checked,
     };
     const iface = {
       matiz_graus: parseInt(document.getElementById('cfgMatizRange').value, 10) || 28,
@@ -910,7 +1167,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const resp = await fetch('/api/configuracoes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voz, interface: iface }),
+        body: JSON.stringify({
+          voz, interface: iface,
+          pesquisa: { exibir_imagens_automatico: document.getElementById('chkAutoImagens').checked },
+        }),
       });
       if (resp.ok) {
         const feedback = document.getElementById('cfgSalvoFeedback');
@@ -1001,6 +1261,8 @@ document.addEventListener('DOMContentLoaded', () => {
     enviarMensagemWS('comando_janela', { acao: 'tela_cheia' });
     aplicarModoJanelaCSS('tela_cheia');
   });
+
+  carregarArquivosRapidos();
 
   function aplicarModoJanelaCSS(modo) {
     document.body.classList.remove('modo-widget', 'modo-compacto', 'modo-tela-cheia');

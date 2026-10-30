@@ -1,5 +1,6 @@
 # Configuração de voz e escuta
 palavra_ativacao: "jarvis"
+modo_conversa_inicio: true
 sensibilidade: 0.6
 stt_modelo: "base"
 # Voz do Jarvis (Piper, offline). O modelo fica em modelos_voz/ (use baixar_voz.py)

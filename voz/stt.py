@@ -41,6 +41,8 @@ class TranscritorVoz:
         self._whisper_model = None
         self._whisper_falhou = False
         self.ultima_latencia_ms: Optional[float] = None
+        self._motor_nome: Optional[str] = None
+        self._ultimo_status_hud: Optional[str] = None
 
     def _obter_groq_key(self) -> Optional[str]:
         env_file = PROJETO_DIR / ".env"
@@ -57,6 +59,7 @@ class TranscritorVoz:
                 cfg = self.config_mgr.obter_voz()
                 tamanho = cfg.get("stt_modelo", "base")
                 self._whisper_model = WhisperModel(tamanho, device="cpu", compute_type="int8")
+                self._motor_nome = f"faster-whisper ({tamanho})"
             except Exception as e:
                 # Antes o erro sumia e o Jarvis simplesmente "não ouvia". Agora ele avisa o motivo.
                 self._whisper_model = None
@@ -112,7 +115,19 @@ class TranscritorVoz:
         """Transcreve o áudio para texto em português."""
         inicio = time.perf_counter()
         try:
-            return self._transcrever(audio)
+            texto = self._transcrever(audio)
+            if self._custom:
+                self._motor_nome = "transcritor personalizado"
+            disponivel = bool(texto) or self._custom is not None or self._whisper_model is not None
+            status = "pronto" if disponivel else "indisponivel"
+            if status != self._ultimo_status_hud:
+                from core.eventos import barramento
+                barramento.publicar("stt_status", {
+                    "status": status,
+                    "motor": self._motor_nome or "nenhum",
+                })
+                self._ultimo_status_hud = status
+            return texto
         finally:
             self.ultima_latencia_ms = (time.perf_counter() - inicio) * 1000.0
 
@@ -130,6 +145,7 @@ class TranscritorVoz:
         if groq_key:
             res_groq = self.transcrever_groq(audio, groq_key)
             if res_groq:
+                self._motor_nome = "Groq Whisper"
                 return res_groq
 
         # 2. Local com faster-whisper

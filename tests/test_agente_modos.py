@@ -42,6 +42,12 @@ def test_classificador_modo_override():
     assert classificador.classificar("crie um script de backup dos arquivos") == "consultivo"
 
 
+def test_especificacao_grande_de_software_no_modo_automatico_vai_direto():
+    classificador = ClassificadorModo()
+    pedido = "Desenvolva um sistema de software com estes requisitos detalhados: " + "implementar cada requisito com cuidado. " * 25
+    assert classificador.classificar(pedido) == "direto"
+
+
 def test_fluxo_modo_consultivo_aguarda_confirmacao():
     classificador = ClassificadorModo()
     classificador.processar_comando_configuracao("modo consultivo sempre")

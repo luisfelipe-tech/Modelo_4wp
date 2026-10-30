@@ -180,6 +180,7 @@ def test_servidor_persiste_mensagens_uma_vez_e_entrega_contexto(tmp_path, monkey
 def test_cerebro_inclui_contexto_recente_ao_encaminhar_para_agente():
     cerebro = JarvisCerebro()
     enviados = []
+    historicos = []
     cerebro._processar_grafo = lambda _texto: None
     cerebro._processar_memoria = lambda *_args: None
     cerebro._processar_imagens_e_pesquisa = lambda *_args: None
@@ -188,9 +189,12 @@ def test_cerebro_inclui_contexto_recente_ao_encaminhar_para_agente():
     cerebro.executor_fixos.processar = lambda *_args, **_kwargs: SimpleNamespace(
         reconhecido=False, exige_confirmacao=False
     )
-    cerebro.agente_execucao = SimpleNamespace(
-        executar=lambda texto, **_kwargs: enviados.append(texto) or "Resposta"
-    )
+    def executar(texto, **kwargs):
+        enviados.append(texto)
+        historicos.append(kwargs.get("historico"))
+        return "Resposta"
+
+    cerebro.agente_execucao = SimpleNamespace(executar=executar)
 
     resposta = cerebro.processar_texto(
         "Qual foi a decisão?",
@@ -201,6 +205,8 @@ def test_cerebro_inclui_contexto_recente_ao_encaminhar_para_agente():
     )
 
     assert resposta == "Resposta"
-    assert "Vamos usar SQLite." in enviados[0]
-    assert "Decisão registrada." in enviados[0]
-    assert "Nova mensagem do usuário: Qual foi a decisão?" in enviados[0]
+    assert enviados[0] == "Qual foi a decisão?"
+    assert historicos[0] == [
+        {"role": "user", "content": "Vamos usar SQLite."},
+        {"role": "assistant", "content": "Decisão registrada."},
+    ]

@@ -3,6 +3,8 @@ tests/test_interface_hud.py - Testes de segurança, websocket, integridade do HU
 """
 import json
 import re
+import asyncio
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,6 +14,7 @@ from core.cerebro import JarvisCerebro
 from core.config_loader import ConfigManager
 from core.eventos import BarramentoEventos, barramento
 from interface.servidor import ServidorHUD
+from fastapi import HTTPException
 
 
 def test_servidor_recusa_conexao_sem_token():
@@ -25,6 +28,41 @@ def test_servidor_recusa_conexao_sem_token():
     # Tentativa com token correto
     resp_ok = client.get("/?token=token_secreto_123")
     assert resp_ok.status_code == 200
+
+
+def test_explorador_esconde_caminhos_com_segredos(tmp_path, monkeypatch):
+    from ferramentas.sistema_linux import ferramentas_linux
+
+    arquivo = tmp_path / "notas.txt"
+    arquivo.write_text("conteúdo")
+    monkeypatch.setattr(ferramentas_linux.permissoes, "resolver_caminho", lambda _p: arquivo)
+    monkeypatch.setattr(ferramentas_linux.permissoes, "caminho_permitido", lambda _p: True)
+    assert ServidorHUD._resolver_arquivo_usuario(str(arquivo)) == arquivo
+    assert ServidorHUD._arquivo_sensivel(".env") is True
+    assert ServidorHUD._arquivo_sensivel("id_rsa.key") is True
+
+    arquivo_secreto = tmp_path / ".env"
+    monkeypatch.setattr(ferramentas_linux.permissoes, "resolver_caminho", lambda _p: arquivo_secreto)
+    with pytest.raises(HTTPException) as erro:
+        ServidorHUD._resolver_arquivo_usuario(str(arquivo_secreto))
+    assert erro.value.status_code == 404
+
+
+def test_controle_hud_alterna_conversa_continua():
+    eventos = []
+    sessao = SimpleNamespace(
+        em_modo_conversa=False,
+        estado="ouvindo",
+        _publicar_estado_captura=lambda: eventos.append("captura"),
+        config_mgr=SimpleNamespace(obter_voz=lambda: {}, salvar_voz=lambda _cfg: None),
+    )
+    servidor = ServidorHUD(cerebro=SimpleNamespace(sessao_voz=sessao))
+    asyncio.run(servidor._tratar_mensagem_cliente_com_token(
+        {"tipo": "modo_voz", "dados": {"conversa_continua": True}}, None, None
+    ))
+    assert sessao.em_modo_conversa is True
+    assert sessao.estado == "em conversa"
+    assert eventos == ["captura"]
 
 
 def test_websocket_seguranca_token():

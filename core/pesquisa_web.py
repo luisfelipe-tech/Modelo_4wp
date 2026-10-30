@@ -8,11 +8,70 @@ from __future__ import annotations
 import html
 import json
 import re
+from html.parser import HTMLParser
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
 from core.config_loader import ConfigManager
+
+
+class _ParserDuckDuckGo(HTMLParser):
+    """Extrai título, trecho e link sem depender da ordem dos elementos do HTML."""
+
+    def __init__(self, limite: int):
+        super().__init__(convert_charrefs=True)
+        self.limite = limite
+        self.profundidade = 0
+        self.profundidade_resultado = 0
+        self.resultado: Optional[Dict[str, str]] = None
+        self.campo: Optional[str] = None
+        self.resultados: List[Dict[str, str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+        atributos = dict(attrs)
+        classes = set((atributos.get("class") or "").split())
+        if tag == "div":
+            self.profundidade += 1
+            if self.resultado is None and any(c == "result" or c.startswith("result__") for c in classes):
+                self.resultado = {"titulo": "", "snippet": "", "url": ""}
+                self.profundidade_resultado = self.profundidade
+            return
+        if self.resultado is None or tag != "a":
+            return
+        if classes & {"result__a", "result__url", "result__title"}:
+            self.campo = "titulo"
+            self.resultado["url"] = atributos.get("href") or ""
+        elif "result__snippet" in classes:
+            self.campo = "snippet"
+
+    def handle_data(self, data: str) -> None:
+        if self.resultado is not None and self.campo:
+            self.resultado[self.campo] += data
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self.campo = None
+        elif tag == "div":
+            if self.resultado is not None and self.profundidade == self.profundidade_resultado:
+                titulo = re.sub(r"\s+", " ", self.resultado["titulo"]).strip()
+                trecho = re.sub(r"\s+", " ", self.resultado["snippet"]).strip()
+                url = _normalizar_link_busca(self.resultado["url"])
+                if trecho and url and len(self.resultados) < self.limite:
+                    self.resultados.append({"titulo": titulo or "Resultado da web", "snippet": trecho, "url": url})
+                self.resultado = None
+            self.profundidade = max(0, self.profundidade - 1)
+
+
+def _normalizar_link_busca(link: str) -> str:
+    if not link:
+        return ""
+    if link.startswith("//"):
+        link = "https:" + link
+    parsed = urllib.parse.urlparse(link)
+    if parsed.hostname and parsed.hostname.endswith("duckduckgo.com") and parsed.path == "/l/":
+        link = urllib.parse.parse_qs(parsed.query).get("uddg", [""])[0]
+    return link if link.startswith(("https://", "http://")) else ""
 
 
 class PesquisadorWeb:
@@ -33,34 +92,9 @@ class PesquisadorWeb:
             with urllib.request.urlopen(req, timeout=7.0) as resp:
                 conteudo = resp.read().decode("utf-8", errors="ignore")
 
-            blocos = re.findall(
-                r'<div class="result__body">.*?<a class="result__url" href="(?P<link>[^"]+)".*?<h2 class="result__title">.*?<a class="result__snippet[^>]*>(?P<snippet>.*?)</a>',
-                conteudo,
-                re.DOTALL,
-            )
-
-            # Fallback mais flexível se o layout variar
-            if not blocos:
-                snippets = re.findall(r'<a class="result__snippet[^>]*>(.*?)</a>', conteudo, re.DOTALL)
-                titulos = re.findall(r'<a class="result__url"[^>]*href="([^"]+)"', conteudo)
-                for i, sn in enumerate(snippets[:max_resultados]):
-                    txt = html.unescape(re.sub(r"<[^>]+>", "", sn)).strip()
-                    lnk = titulos[i] if i < len(titulos) else ""
-                    if txt:
-                        resultados.append({
-                            "titulo": f"Resultado {i+1}",
-                            "snippet": txt,
-                            "url": lnk,
-                        })
-            else:
-                for match in blocos[:max_resultados]:
-                    lnk = match[0].strip()
-                    snip = html.unescape(re.sub(r"<[^>]+>", "", match[1])).strip()
-                    resultados.append({
-                        "titulo": lnk.split("//")[-1].split("/")[0],
-                        "snippet": snip,
-                        "url": lnk,
-                    })
+            parser = _ParserDuckDuckGo(max_resultados)
+            parser.feed(conteudo)
+            resultados = parser.resultados
 
         except Exception as exc:
             print(f"[Jarvis][Pesquisa] Erro na busca web: {exc}")

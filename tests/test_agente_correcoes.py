@@ -13,11 +13,27 @@ from core.agente import AgenteExecucao, normalizar
 from core.classificador_modo import ClassificadorModo
 from core.cerebro import JarvisCerebro
 from ferramentas.basicas import FerramentasBasicas
+from core.eventos import barramento
+from core.pesquisa_web import PesquisadorWeb
+
+
+@pytest.fixture(autouse=True)
+def _sem_busca_web_real(monkeypatch):
+    monkeypatch.setattr(PesquisadorWeb, "buscar_texto", lambda *_a, **_k: [
+        {"titulo": "Resultado de teste", "snippet": "Brasília é a capital. resultado achei", "url": "https://example.test"}
+    ])
+    monkeypatch.setattr(PesquisadorWeb, "buscar_imagens", lambda *_a, **_k: [])
 
 
 def _agente_consultivo(**kw):
     classificador = ClassificadorModo()
     classificador.processar_comando_configuracao("modo consultivo sempre")
+    return AgenteExecucao(classificador_modo=classificador, **kw)
+
+
+def _agente_direto(**kw):
+    classificador = ClassificadorModo()
+    classificador.processar_comando_configuracao("modo direto sempre")
     return AgenteExecucao(classificador_modo=classificador, **kw)
 
 
@@ -95,18 +111,22 @@ def test_resumo_final_executa_o_pedido_de_verdade_e_nao_inventa_tempo():
 ])
 def test_pesquise_chama_a_busca_na_web(monkeypatch, frase, esperado):
     chamadas = []
-    monkeypatch.setattr(FerramentasBasicas, "buscar_web", staticmethod(lambda q, **kw: chamadas.append(q) or "- resultado"))
-    agente = AgenteExecucao()
+    monkeypatch.setattr(PesquisadorWeb, "buscar_texto", lambda _self, q, *_args, **kw: chamadas.append(q) or [
+        {"titulo": "Resultado", "snippet": "resultado", "url": "https://example.test"}
+    ])
+    agente = _agente_direto()
     resp = agente.executar(frase)
     assert chamadas and chamadas[0] == esperado
     assert "resultado" in resp
 
 
 def test_pesquisa_resume_com_o_llm(monkeypatch):
-    monkeypatch.setattr(FerramentasBasicas, "buscar_web", staticmethod(lambda q, **kw: "- Brasília é a capital."))
+    monkeypatch.setattr(PesquisadorWeb, "buscar_texto", lambda *_a, **_k: [
+        {"titulo": "Capital do Brasil", "snippet": "Brasília é a capital.", "url": "https://example.test"}
+    ])
     roteador = MagicMock()
     roteador.responder.return_value = "A capital é Brasília."
-    agente = AgenteExecucao(roteador_llm=roteador)
+    agente = _agente_direto(roteador_llm=roteador)
     resp = agente.executar("pesquise a capital do Brasil")
     assert resp == "A capital é Brasília."
     prompt = roteador.responder.call_args[0][0]
@@ -114,9 +134,9 @@ def test_pesquisa_resume_com_o_llm(monkeypatch):
 
 
 def test_pesquisa_sem_internet_avisa_em_vez_de_inventar(monkeypatch):
-    monkeypatch.setattr(FerramentasBasicas, "buscar_web", staticmethod(lambda q, **kw: None))
+    monkeypatch.setattr(PesquisadorWeb, "buscar_texto", lambda *_a, **_k: [])
     roteador = MagicMock()
-    agente = AgenteExecucao(roteador_llm=roteador)
+    agente = _agente_direto(roteador_llm=roteador)
     resp = agente.executar("pesquise o clima de amanhã")
     assert "Não consegui obter resultados" in resp
     roteador.responder.assert_not_called()
@@ -124,9 +144,27 @@ def test_pesquisa_sem_internet_avisa_em_vez_de_inventar(monkeypatch):
 
 def test_pesquisa_funciona_no_modo_padrao_do_projeto(monkeypatch):
     """O modo.yaml entregue (direto) não pode cair na encenação de Plano/Opções."""
-    monkeypatch.setattr(FerramentasBasicas, "buscar_web", staticmethod(lambda q, **kw: "- achei"))
-    resp = AgenteExecucao().executar("pesquise a capital da França")
+    monkeypatch.setattr(PesquisadorWeb, "buscar_texto", lambda *_a, **_k: [
+        {"titulo": "Resultado", "snippet": "achei", "url": "https://example.test"}
+    ])
+    resp = _agente_direto().executar("pesquise a capital da França")
     assert "Plano de Execução" not in resp and "achei" in resp
+
+
+def test_pesquisa_publica_textos_e_imagens_no_hud(monkeypatch):
+    textos = [{"titulo": "Fonte real", "snippet": "Trecho publicado", "url": "https://example.test"}]
+    imagens = [{"titulo": "Foto real", "url": "https://example.test/foto.jpg"}]
+    monkeypatch.setattr(PesquisadorWeb, "buscar_texto", lambda *_a, **_k: textos)
+    monkeypatch.setattr(PesquisadorWeb, "buscar_imagens", lambda *_a, **_k: imagens)
+    eventos = []
+    remover = barramento.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    try:
+        _agente_direto()._pesquisar_e_resumir("consulta", "pesquise consulta", "Felipe")
+    finally:
+        remover()
+    resultado = [dados for tipo, dados in eventos if tipo == "imagens_encontradas"][-1]
+    assert resultado["textos"] == textos
+    assert resultado["imagens"] == imagens
 
 
 # ------------------------------------------------------------------ cérebro: "não confirmo"

@@ -41,9 +41,9 @@ provedores:
     nome: "Ollama Local (Offline)"
     base_url: "http://localhost:11434/v1"
     env_key: null
-    modelo_padrao: "qwen2.5:3b"
-    modelos_alternativos:
-      - "llama3.2:3b"
+    modelo_padrao: "qwen3:1.7b"
+    contexto: 40960
+    modelos_alternativos: []
     signup_url: "https://ollama.com"
     limites_conhecidos:
       rpm: 9999

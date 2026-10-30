@@ -24,6 +24,26 @@ def test_classificacao_categoria():
     assert roteador.classificar_categoria("verifique as noticias de hoje") == "comando_simples"
 
 
+def test_especificacao_extensa_de_software_recebe_mais_saida_e_tempo(rate_tracker):
+    mock_http = MagicMock()
+    resp = MagicMock(status_code=200, headers={})
+    resp.json.return_value = {
+        "message": {"role": "assistant", "content": "Implementação detalhada."},
+        "prompt_eval_count": 100, "eval_count": 300,
+    }
+    mock_http.post.return_value = resp
+    roteador = RoteadorModelos(rate_tracker=rate_tracker, http_client=mock_http)
+    pedido = ("Desenvolva um software com API, interface e testes, respeitando todos estes requisitos. "
+              + "Implemente cada requisito detalhadamente e documente a solução. " * 15)
+    with patch.object(roteador, "_obter_env_atualizado", return_value={}):
+        resposta = roteador.responder(pedido)
+    assert resposta == "Implementação detalhada."
+    chamada = mock_http.post.call_args
+    assert chamada.kwargs["timeout"] == 240.0
+    assert chamada.kwargs["json"]["options"]["num_predict"] == 2200
+    assert "especificações extensas de software" in chamada.kwargs["json"]["messages"][0]["content"]
+
+
 def test_leitura_cabecalhos_rate_limit(rate_tracker):
     # Simula resposta com headers de limite
     headers_429 = {"retry-after": "45"}
@@ -79,8 +99,9 @@ def test_sem_chaves_faz_fallback_direto_ollama(rate_tracker):
     resp_ollama.status_code = 200
     resp_ollama.headers = {}
     resp_ollama.json.return_value = {
-        "choices": [{"message": {"content": "Resposta local via Ollama."}}],
-        "usage": {"prompt_tokens": 10, "completion_tokens": 8},
+        "message": {"role": "assistant", "content": "Resposta local via Ollama."},
+        "prompt_eval_count": 10,
+        "eval_count": 8,
     }
     mock_http.post.return_value = resp_ollama
 
@@ -91,6 +112,26 @@ def test_sem_chaves_faz_fallback_direto_ollama(rate_tracker):
         assert res.sucesso is True
         assert res.provedor == "ollama"
         assert "Resposta local via Ollama" in res.conteudo
+    assert rate_tracker.obter_uso_hoje() == {"requisicoes": 1, "tokens": 18}
+    chamada = mock_http.post.call_args
+    assert chamada.args[0] == "http://localhost:11434/api/chat"
+    assert chamada.kwargs["json"]["model"] == "qwen3:1.7b"
+    assert chamada.kwargs["json"]["options"]["num_ctx"] == 40960
+    assert chamada.kwargs["json"]["think"] is False
+
+
+def test_ollama_indisponivel_nao_e_chamado_duas_vezes(rate_tracker):
+    mock_http = MagicMock()
+    falha = MagicMock()
+    falha.status_code = 503
+    falha.headers = {}
+    falha.json.return_value = {"error": "indisponível"}
+    mock_http.post.return_value = falha
+    roteador = RoteadorModelos(rate_tracker=rate_tracker, http_client=mock_http)
+    with patch.object(roteador, "_obter_env_atualizado", return_value={}):
+        resposta = roteador.enviar_com_fallback("Teste local", "conversa")
+    assert resposta.sucesso is False
+    assert mock_http.post.call_count == 1
 
 
 def test_cerebro_consulta_uso_hoje(tmp_path):

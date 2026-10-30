@@ -393,7 +393,6 @@ class JarvisCerebro:
             consulta = m_img.group(1).strip() if m_img else texto_norm.replace("como e a imagem de", "").replace("foto de", "").strip()
             from core.pesquisa_web import pesquisador_web
             res = pesquisador_web.formatar_resumo_com_imagens(consulta)
-            barramento.publicar("navegacao_aba", {"aba": "pesquisa"})
             barramento.publicar("imagens_encontradas", res)
             total_img = res.get("total_imagens", 0)
             if total_img > 0:

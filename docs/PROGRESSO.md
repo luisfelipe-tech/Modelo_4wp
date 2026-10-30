@@ -18,9 +18,13 @@
 - Validação: `tests/test_extensoes.py` (4 aprovados), incluindo prova de que plugin `.py` solto não é importado; `compileall` e `git diff --check` aprovados.
 
 ## Fase 2 — Leitura segura e verificações de engenharia allowlisted
-- Leitura pelo chat agora usa a camada de permissões, bloqueia nomes/caminhos sensíveis, aceita somente UTF-8 e limita cada arquivo a 1 MB/200 linhas.
+- Leitura pelo chat agora usa a camada de permissões, bloqueia nomes/caminhos sensíveis, aceita somente UTF-8, limita cada arquivo a 1 MB/200 linhas e redige padrões comuns de credenciais no conteúdo; material PEM de chave privada não é exibido.
 - Adicionados comandos de engenharia com argv fixo e diretório de projeto controlado: `git status --short --branch`, `git diff --stat` e `git diff --check`. Não há `shell=True`, interpolação de argumentos ou execução do texto arbitrário do usuário/modelo. Pedidos não allowlisted continuam recusados pelo agente.
 - Validação inicial: permissões/leitura (10 aprovados); agente (46 aprovados, 1 caso async de encerramento bloqueado). A revalidação posterior sem exclusões consta na fase de dependências. Testes cobrem limite e bloqueio de arquivo sensível, leitura de conteúdo real, argv allowlisted e recusa de comando shell arbitrário.
+
+## Fase 1/2 — Proteção adicional de arquivos de credenciais
+- O bloqueio inclui também `.gnupg`, `.kube`, arquivos de senha/keystore/wallet e formatos usuais de chaves. Leitores de texto removem padrões comuns de chaves, bearer tokens e atributos de senha/token antes de devolver conteúdo.
+- Validação: `tests/test_sistema_linux_e_permissoes.py` e `tests/test_agente_correcoes.py` (58 aprovados), incluindo diretório `.gnupg` e redaction de strings de teste.
 
 ## Fase 1 — Escrita segura de arquivos pelo chat
 - Fluxo de criação/sobrescrita finalizado com verificação de caminho autorizado, bloqueio de destinos com credenciais/chaves, limite de 1 MB e confirmação explícita para sobrescrita ou política configurada como `confirmacao`.

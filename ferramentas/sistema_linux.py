@@ -161,6 +161,14 @@ class FerramentasLinux:
             if len(conteudo) > max_bytes:
                 return False, f"Arquivo excede o limite de leitura de {max_bytes} bytes."
             texto = conteudo.decode("utf-8")
+            if "-----BEGIN " in texto and "PRIVATE KEY-----" in texto:
+                return False, "Arquivo contém uma chave privada e não foi exibido."
+            texto = re.sub(
+                r"(?i)\b(api[_-]?key|token|password|senha|secret|credential)\s*([:=])\s*([^\s,;]+)",
+                r"\1\2[PROTEGIDO]", texto,
+            )
+            texto = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "Bearer [PROTEGIDO]", texto)
+            texto = re.sub(r"\b(?:sk-|gsk_|AIza)[A-Za-z0-9_-]{12,}\b", "[PROTEGIDO]", texto)
             linhas = texto.splitlines(keepends=True)
             truncado = len(linhas) > max_linhas
             resultado = "".join(linhas[:max_linhas])
@@ -257,10 +265,12 @@ class FerramentasLinux:
         componentes = [parte.lower() for parte in caminho.parts]
         nome = caminho.name.lower()
         return (
-            any(parte in {".ssh", ".aws"} for parte in componentes)
+            any(parte in {".ssh", ".aws", ".gnupg", ".kube"} for parte in componentes)
             or nome == ".env" or nome.startswith(".env.")
-            or any(termo in nome for termo in ("credential", "secret", "token"))
-            or caminho.suffix.lower() in {".pem", ".key", ".p12", ".pfx"}
+            or any(termo in nome for termo in (
+                "credential", "secret", "token", "password", "passwd", "shadow", "keystore", "wallet"
+            ))
+            or caminho.suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".jks", ".asc", ".gpg", ".age"}
         )
 
     def obter_status_hardware(self) -> Dict[str, Any]:

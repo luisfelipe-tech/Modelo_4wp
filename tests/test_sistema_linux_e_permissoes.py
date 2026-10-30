@@ -156,6 +156,25 @@ def test_ler_arquivo_bloqueia_sensivel_e_limita_tamanho(tmp_path):
         assert not ok and "limite" in mensagem
 
 
+def test_ler_arquivo_bloqueia_diretorio_de_chaves_e_redige_segredos_em_texto(tmp_path):
+    ferramentas = FerramentasLinux()
+    gnupg = tmp_path / ".gnupg"
+    gnupg.mkdir()
+    chave = gnupg / "private.asc"
+    chave.write_text("conteúdo reservado")
+    texto = tmp_path / "configuracao.txt"
+    texto.write_text("api_key=VALOR_DE_TESTE\nBearer TOKEN_DE_TESTE\ntexto público")
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(ferramentas.permissoes, "caminho_permitido", lambda _p: True)
+        m.setattr(ferramentas.permissoes, "resolver_caminho", lambda caminho: Path(caminho))
+        ok, _ = ferramentas.ler_arquivo(str(chave))
+        assert not ok
+        ok, conteudo = ferramentas.ler_arquivo(str(texto))
+        assert ok
+        assert "VALOR_DE_TESTE" not in conteudo and "TOKEN_DE_TESTE" not in conteudo
+        assert "[PROTEGIDO]" in conteudo and "texto público" in conteudo
+
+
 def test_status_hardware():
     ferramentas = FerramentasLinux()
     status = ferramentas.obter_status_hardware()

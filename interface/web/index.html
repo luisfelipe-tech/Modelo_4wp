@@ -437,6 +437,34 @@
               <pre id="execucaoRelatorio" class="execucao-relatorio" aria-live="polite">Nenhuma execução selecionada.</pre>
             </section>
 
+            <section class="hud-card" aria-labelledby="automacoesTitulo">
+              <div class="card-header">
+                <span class="card-title" id="automacoesTitulo">AUTOMAÇÕES LOCAIS</span>
+                <button class="hud-btn-mini" id="btnAtualizarAutomacoes" type="button">ATUALIZAR</button>
+              </div>
+              <p class="card-subtitle">Rotinas disponíveis são verificações de leitura. Intervalo mínimo de 1 minuto; nenhuma rotina executa comandos arbitrários.</p>
+              <div class="toolbar-group">
+                <input id="automacaoNome" class="hud-input" maxlength="100" placeholder="Nome da rotina" aria-label="Nome da automação" />
+                <select id="automacaoTipo" class="hud-select" aria-label="Verificação">
+                  <option value="espaco_disco">Espaço livre em disco</option>
+                  <option value="servico_jarvis">Serviço J.A.R.V.I.S.</option>
+                  <option value="ollama_local">Ollama local e modelos</option>
+                </select>
+                <label class="form-field">Intervalo (minutos)
+                  <input id="automacaoIntervalo" class="hud-input" type="number" min="1" max="43200" step="1" value="60" />
+                </label>
+                <button class="hud-btn-action" id="btnCriarAutomacao" type="button">CRIAR ATIVA</button>
+              </div>
+              <div id="automacoesLista" class="pesquisa-snippets-list" aria-live="polite">
+                <p class="text-muted">Nenhuma automação configurada.</p>
+              </div>
+              <pre id="automacaoHistorico" class="execucao-relatorio" aria-live="polite">Selecione o histórico de uma rotina.</pre>
+              <div class="toolbar-group">
+                <button class="hud-btn-mini" id="btnCopiarHistoricoAutomacao" type="button">COPIAR HISTÓRICO</button>
+                <button class="hud-btn-mini" id="btnSalvarHistoricoAutomacao" type="button">SALVAR .JSON</button>
+              </div>
+            </section>
+
           </div>
         </div>
       </div>

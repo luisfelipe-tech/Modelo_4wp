@@ -80,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (abaId === 'grafo') { carregarGrafo(); iniciarAnimacaoGrafo(); }
     else if (abaId === 'memoria') carregarMemorias();
-    else if (abaId === 'sistema') { carregarDiretorio('~'); carregarStatusSistema(); carregarExecucoes(); }
+    else if (abaId === 'sistema') { carregarDiretorio('~'); carregarStatusSistema(); carregarExecucoes(); carregarAutomacoes(); }
     else if (abaId === 'configuracoes') carregarConfiguracoes();
   }
 
@@ -260,6 +260,10 @@ document.addEventListener('DOMContentLoaded', () => {
             ? `${Number(dados.tokens_entrada)} entrada / ${Number(dados.tokens_saida)} saída`
             : (dados.estado === 'concluido' ? 'não informado pelo provedor' : aiTokensUltima.textContent);
         }
+        break;
+
+      case 'automacao_execucao':
+        if (document.getElementById('pane-sistema')?.classList.contains('active')) carregarAutomacoes();
         break;
 
       case 'sistema':
@@ -1644,6 +1648,125 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!lista.value || !window.confirm('Excluir permanentemente este relatório local?')) return;
     const resp = await fetch(`/api/execucoes/${encodeURIComponent(lista.value)}`, { method: 'DELETE' });
     if (resp.ok) await carregarExecucoes();
+  });
+
+  let historicoAutomacaoAtual = [];
+  async function carregarAutomacoes() {
+    const container = document.getElementById('automacoesLista');
+    try {
+      const resp = await fetch('/api/automacoes');
+      const itens = await resp.json();
+      if (!resp.ok) throw new Error(itens.detail || `Erro ${resp.status}`);
+      container.replaceChildren();
+      if (!itens.length) {
+        const vazio = document.createElement('p');
+        vazio.className = 'text-muted';
+        vazio.textContent = 'Nenhuma automação configurada.';
+        container.append(vazio);
+        return;
+      }
+      itens.forEach(item => {
+        const card = document.createElement('article');
+        card.className = 'snippet-card';
+        const titulo = document.createElement('strong');
+        titulo.textContent = `${item.nome} · ${item.habilitada ? 'ATIVA' : 'PAUSADA'}`;
+        const dados = document.createElement('p');
+        dados.className = 'snippet-text';
+        dados.textContent = `${item.tipo_descricao} · a cada ${Math.round(item.intervalo_segundos / 60)} min · próxima execução ${item.habilitada ? item.proxima_execucao : 'pausada'} · última ${item.ultima_execucao_estado || 'ainda não executada'}`;
+        const acoes = document.createElement('div');
+        acoes.className = 'toolbar-group';
+        const botao = (rotulo, funcao) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'hud-btn-mini';
+          b.textContent = rotulo;
+          b.addEventListener('click', funcao);
+          return b;
+        };
+        acoes.append(
+          botao('EXECUTAR AGORA', async () => {
+            try {
+              const resposta = await fetch(`/api/automacoes/${item.id}/executar`, { method: 'POST' });
+              const resultado = await resposta.json();
+              if (!resposta.ok) throw new Error(resultado.detail || `Erro ${resposta.status}`);
+              document.getElementById('automacaoHistorico').textContent = JSON.stringify(resultado, null, 2);
+              await carregarAutomacoes();
+            } catch (erro) { document.getElementById('automacaoHistorico').textContent = erro.message; }
+          }),
+          botao(item.habilitada ? 'PAUSAR' : 'ATIVAR', async () => {
+            const resposta = await fetch(`/api/automacoes/${item.id}`, {
+              method: 'PUT', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ habilitada: !item.habilitada }),
+            });
+            if (resposta.ok) carregarAutomacoes();
+          }),
+          botao('HISTÓRICO', () => carregarHistoricoAutomacao(item.id)),
+          botao('EXCLUIR', async () => {
+            if (!window.confirm(`Excluir a automação “${item.nome}” e o histórico dela?`)) return;
+            const resposta = await fetch(`/api/automacoes/${item.id}`, { method: 'DELETE' });
+            if (resposta.ok) carregarAutomacoes();
+          }),
+        );
+        card.append(titulo, dados, acoes);
+        container.append(card);
+      });
+    } catch (erro) {
+      container.replaceChildren();
+      const falha = document.createElement('p');
+      falha.className = 'text-muted';
+      falha.textContent = `Falha ao carregar automações: ${erro.message}`;
+      container.append(falha);
+    }
+  }
+
+  async function carregarHistoricoAutomacao(id) {
+    const painel = document.getElementById('automacaoHistorico');
+    try {
+      const resp = await fetch(`/api/automacoes/${id}/historico?limite=50`);
+      const itens = await resp.json();
+      if (!resp.ok) throw new Error(itens.detail || `Erro ${resp.status}`);
+      historicoAutomacaoAtual = itens;
+      painel.textContent = itens.length ? JSON.stringify(itens, null, 2) : 'Nenhuma execução registrada para esta rotina.';
+    } catch (erro) { painel.textContent = erro.message; }
+  }
+
+  document.getElementById('btnCriarAutomacao').addEventListener('click', async () => {
+    const nome = document.getElementById('automacaoNome').value.trim();
+    const minutos = Number(document.getElementById('automacaoIntervalo').value);
+    if (!nome || !Number.isInteger(minutos) || minutos < 1 || minutos > 43200) {
+      document.getElementById('automacaoHistorico').textContent = 'Informe nome e intervalo inteiro entre 1 minuto e 30 dias.';
+      return;
+    }
+    const botao = document.getElementById('btnCriarAutomacao');
+    botao.disabled = true;
+    try {
+      const resp = await fetch('/api/automacoes', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome, tipo: document.getElementById('automacaoTipo').value, intervalo_segundos: minutos * 60, habilitada: true }),
+      });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || `Erro ${resp.status}`);
+      document.getElementById('automacaoNome').value = '';
+      document.getElementById('automacaoHistorico').textContent = `Agendada para ${dados.proxima_execucao}`;
+      await carregarAutomacoes();
+    } catch (erro) { document.getElementById('automacaoHistorico').textContent = erro.message; }
+    finally { botao.disabled = false; }
+  });
+  document.getElementById('btnAtualizarAutomacoes').addEventListener('click', carregarAutomacoes);
+  document.getElementById('btnCopiarHistoricoAutomacao').addEventListener('click', async () => {
+    if (!historicoAutomacaoAtual.length) return;
+    try { await navigator.clipboard.writeText(JSON.stringify(historicoAutomacaoAtual, null, 2)); }
+    catch (_) { document.getElementById('automacaoHistorico').textContent += '\nNão foi possível acessar a área de transferência.'; }
+  });
+  document.getElementById('btnSalvarHistoricoAutomacao').addEventListener('click', () => {
+    if (!historicoAutomacaoAtual.length) return;
+    const blob = new Blob([JSON.stringify(historicoAutomacaoAtual, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'jarvis-historico-automacao.json';
+    link.click();
+    URL.revokeObjectURL(url);
   });
 
   // =========================================================================

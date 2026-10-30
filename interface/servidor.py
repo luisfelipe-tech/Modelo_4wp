@@ -5,6 +5,7 @@ Escuta estritamente em 127.0.0.1 com autenticação por token de sessão efêmer
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import inspect
 import json
 import secrets
@@ -58,7 +59,16 @@ class ServidorHUD:
         self._ultima_mensagem_texto: Optional[str] = None
         self._ultima_mensagem_ts = 0.0
 
-        self.app = FastAPI(title="J.A.R.V.I.S. HUD Interface", docs_url=None, redoc_url=None)
+        @asynccontextmanager
+        async def lifespan(_app):
+            from core.automacoes import gestor_automacoes
+            gestor_automacoes.iniciar_agendador()
+            try:
+                yield
+            finally:
+                gestor_automacoes.parar_agendador()
+
+        self.app = FastAPI(title="J.A.R.V.I.S. HUD Interface", docs_url=None, redoc_url=None, lifespan=lifespan)
         self._configurar_rotas()
 
     def _configurar_rotas(self):
@@ -393,6 +403,64 @@ class ServidorHUD:
         async def api_excluir_execucao(execucao_id: str):
             from core.execucoes import registro_execucoes
             return {"sucesso": registro_execucoes.excluir(execucao_id)}
+
+        # --- API: automações locais somente leitura ---
+        @self.app.get("/api/automacoes")
+        async def api_listar_automacoes():
+            from core.automacoes import gestor_automacoes
+            return gestor_automacoes.listar()
+
+        @self.app.post("/api/automacoes")
+        async def api_criar_automacao(dados: Dict[str, Any]):
+            from core.automacoes import gestor_automacoes
+            ativa = dados.get("habilitada", True)
+            if not isinstance(ativa, bool):
+                raise HTTPException(status_code=400, detail="habilitada deve ser verdadeiro ou falso.")
+            try:
+                return gestor_automacoes.criar(
+                    dados.get("nome", ""), dados.get("tipo", ""), dados.get("intervalo_segundos", 3600),
+                    ativa,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc))
+
+        @self.app.put("/api/automacoes/{automacao_id}")
+        async def api_editar_automacao(automacao_id: int, dados: Dict[str, Any]):
+            from core.automacoes import gestor_automacoes
+            if "habilitada" in dados and not isinstance(dados["habilitada"], bool):
+                raise HTTPException(status_code=400, detail="habilitada deve ser verdadeiro ou falso.")
+            try:
+                automacao = gestor_automacoes.editar(
+                    automacao_id, nome=dados.get("nome"), habilitada=dados.get("habilitada"),
+                    intervalo_segundos=dados.get("intervalo_segundos"),
+                )
+            except (ValueError, TypeError) as exc:
+                raise HTTPException(status_code=400, detail=str(exc))
+            if automacao is None:
+                raise HTTPException(status_code=404, detail="Automação não encontrada.")
+            return automacao
+
+        @self.app.delete("/api/automacoes/{automacao_id}")
+        async def api_excluir_automacao(automacao_id: int):
+            from core.automacoes import gestor_automacoes
+            return {"sucesso": gestor_automacoes.excluir(automacao_id)}
+
+        @self.app.post("/api/automacoes/{automacao_id}/executar")
+        async def api_executar_automacao(automacao_id: int):
+            from core.automacoes import gestor_automacoes
+            try:
+                return gestor_automacoes.executar(automacao_id)
+            except KeyError as exc:
+                raise HTTPException(status_code=404, detail=str(exc))
+            except RuntimeError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
+
+        @self.app.get("/api/automacoes/{automacao_id}/historico")
+        async def api_historico_automacao(automacao_id: int, limite: int = 30):
+            from core.automacoes import gestor_automacoes
+            if gestor_automacoes.obter(automacao_id) is None:
+                raise HTTPException(status_code=404, detail="Automação não encontrada.")
+            return gestor_automacoes.historico(automacao_id, limite)
 
         # --- API: Sistema e Permissões ---
         @self.app.get("/api/sistema/status")

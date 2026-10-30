@@ -55,7 +55,7 @@ def test_chat_registra_execucao_com_resposta_correlacionada(tmp_path, monkeypatc
     execucoes = registro.listar()
     assert len(execucoes) == 1
     assert execucoes[0]["estado"] == "concluida"
-    assert execucoes[0]["resposta"] == "Resposta para olá"
+    assert registro.obter(execucoes[0]["id"])["resposta"] == "Resposta para olá"
     assert "RELATÓRIO DE EXECUÇÃO" in registro.relatorio(execucoes[0]["id"])
 
 

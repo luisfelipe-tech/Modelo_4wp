@@ -55,6 +55,12 @@
 - O arquivo SQLite usa modo 0600, limita histórico a 5.000 registros e redige padrões comuns de chaves, bearer tokens e credenciais. Erro de gravação no diário não bloqueia o chat.
 - Validação: `test_execucoes.py` e `test_chat_web.py` (13 aprovados); `node --check`, `compileall` e `git diff --check` aprovados.
 
+## Fase 6/11 — Automações agendadas de diagnóstico
+- Adicionado agendador persistente ativado junto ao ciclo de vida do servidor, com rotinas pausáveis, reativáveis, editáveis, executáveis agora e removíveis; execução simultânea da mesma rotina é impedida.
+- Tipos disponíveis são somente leitura: espaço em disco, estado do serviço de usuário `jarvis.service` e modelos do endpoint local Ollama. Nenhum comando ou script arbitrário pode ser agendado.
+- Cada execução grava estado, resultado, erro, duração e horário; a interface permite configurar intervalos de 1 minuto a 30 dias e consultar, copiar ou salvar o histórico.
+- Validação: `test_automacoes.py`, `test_execucoes.py` e `test_chat_web.py` (18 aprovados); rotas CRUD e execução manual verificadas sem TestClient, execução agendada validada em thread de teste; `node --check`, `compileall` e `git diff --check` aprovados.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

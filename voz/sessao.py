@@ -784,7 +784,15 @@ class SessaoVoz:
     def parar(self) -> None:
         self._rodando = False
         self._captura_microfone_ativa = False
-        try:
-            self.sintetizador.interromper(forcar=True)
-        except Exception:
-            pass
+        if getattr(self.sintetizador, "esta_tocando", False) is True:
+            try:
+                self.sintetizador.interromper(forcar=True)
+            except Exception:
+                pass
+        thread = self._thread_escuta
+        if thread is not None and thread is not threading.current_thread():
+            # Aguarda o InputStream sair do bloco de leitura antes do teardown
+            # do PortAudio feito pelo interpretador.
+            thread.join(timeout=3.0)
+            if not thread.is_alive():
+                self._thread_escuta = None

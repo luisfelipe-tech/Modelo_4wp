@@ -99,6 +99,7 @@ def main():
 
     token = secrets.token_urlsafe(24)
     servidor_hud = ServidorHUD(token_sessao=token, cerebro=cerebro)
+    sessao = None
 
     # Inicia escuta de voz em background
     if not args.sem_voz:
@@ -130,7 +131,22 @@ def main():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     servidor_hud.iniciar_transmissao_eventos(loop)
-    loop.run_until_complete(server.serve())
+    try:
+        loop.run_until_complete(server.serve())
+    except KeyboardInterrupt:
+        # Uvicorn encerra o servidor normalmente; a sessão de voz também é
+        # finalizada abaixo antes que o runtime de áudio seja descarregado.
+        pass
+    finally:
+        if sessao is not None:
+            sessao.parar()
+        servidor_hud.parar()
+        tarefas_pendentes = asyncio.all_tasks(loop)
+        for tarefa in tarefas_pendentes:
+            tarefa.cancel()
+        if tarefas_pendentes:
+            loop.run_until_complete(asyncio.gather(*tarefas_pendentes, return_exceptions=True))
+        loop.close()
 
 
 if __name__ == "__main__":

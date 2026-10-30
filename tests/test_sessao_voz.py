@@ -93,6 +93,33 @@ def test_inicia_em_espera_de_wake_word_para_reduzir_consumo():
     assert sessao.estado == "ouvindo"
 
 
+def test_parar_interrompe_audio_e_aguarda_thread_de_escuta():
+    encerramento = threading.Event()
+    sintetizador = MagicMock()
+    sintetizador.esta_tocando = True
+    sintetizador.interromper.side_effect = lambda **_kwargs: encerramento.set()
+    sessao = SessaoVoz(sintetizador=sintetizador, autenticador=MagicMock())
+    sessao._rodando = True
+    sessao._thread_escuta = threading.Thread(target=encerramento.wait)
+    sessao._thread_escuta.start()
+
+    sessao.parar()
+
+    sintetizador.interromper.assert_called_once_with(forcar=True)
+    assert sessao._rodando is False
+    assert sessao._thread_escuta is None
+
+
+def test_parar_sem_reproducao_nao_chama_backend_de_audio():
+    sintetizador = MagicMock()
+    sintetizador.esta_tocando = False
+    sessao = SessaoVoz(sintetizador=sintetizador, autenticador=MagicMock())
+
+    sessao.parar()
+
+    sintetizador.interromper.assert_not_called()
+
+
 def test_modo_conversa_dispensa():
     mock_sintetizador = MagicMock()
     mock_auth = MagicMock()

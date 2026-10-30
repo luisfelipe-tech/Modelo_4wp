@@ -87,6 +87,12 @@ def test_abertura_sessao_saudacao_e_modo_conversa():
     mock_sintetizador.falar_sim_senhor_instantaneo.assert_called_once_with(bloqueante=True)
 
 
+def test_inicia_em_espera_de_wake_word_para_reduzir_consumo():
+    sessao = SessaoVoz(sintetizador=MagicMock(), autenticador=MagicMock())
+    assert sessao.em_modo_conversa is False
+    assert sessao.estado == "ouvindo"
+
+
 def test_modo_conversa_dispensa():
     mock_sintetizador = MagicMock()
     mock_auth = MagicMock()

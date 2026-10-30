@@ -1,5 +1,11 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase — Escuta de ativação com menor consumo em espera
+- App inicia aguardando a palavra de ativação em vez de transcrever continuamente a conversa ambiente.
+- Modo conversa continua disponível pelo botão e após ativação de voz; a sessão de voz já é iniciada em background pelo desktop.
+- Whisper permanece sob demanda e só é chamado quando o áudio passa pelo limiar de energia.
+- Validação: `test_sessao_voz.py` completo (20 aprovados).
+
 ## Fase — HUD futurista, orbe e profundidade do grafo
 - HUD ganha camadas translúcidas, brilho e movimento em controles, respeitando `prefers-reduced-motion`.
 - Orbe adiciona halos sutis às partículas próximas e corrige a transformação do canvas ao redimensionar em telas de alta densidade.

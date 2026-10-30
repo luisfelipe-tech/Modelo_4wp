@@ -78,6 +78,12 @@
 - Canvas usa resolução DPR limitada a 1,5, buffers reutilizados e `powerPreference=low-power`; nenhum framework ou CDN externo foi adicionado.
 - Validação: testes focados do grafo/WebGL e HUD (3 aprovados), `node --check` e `git diff --check` aprovados. Renderização física em WebKit/pywebview ainda depende de inspeção em desktop.
 
+## Fase 17 — Registro e inspeção de extensões confiáveis
+- Registro tipado aceita extensões declaradas pelo código do projeto, exige correspondência exata entre ferramentas declaradas e handlers, valida permissões/dependências/configurações/testes e bloqueia dispatch sem permissões concedidas.
+- Catálogo real lista extensões locais para base documental, automações, grafo e áudio; HUD mostra estado, dependências ausentes, ferramentas, permissões e arquivos de teste.
+- Arquivos Python encontrados em disco nunca são importados automaticamente. Ativação/instalação dinâmica de plugins de terceiros continua desabilitada; um integrador precisa registrar o módulo por código e passar pelo modelo de permissões.
+- Validação: `test_extensoes.py` completo (3 aprovados), `node --check`, `compileall` e `git diff --check` aprovados.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

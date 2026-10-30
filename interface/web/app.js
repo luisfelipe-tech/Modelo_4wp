@@ -81,7 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (abaId === 'grafo') { carregarGrafo(); iniciarAnimacaoGrafo(); }
     else if (abaId === 'memoria') carregarMemorias();
     else if (abaId === 'sistema') { carregarDiretorio('~'); carregarStatusSistema(); carregarExecucoes(); carregarAutomacoes(); }
-    else if (abaId === 'configuracoes') carregarConfiguracoes();
+    else if (abaId === 'configuracoes') { carregarConfiguracoes(); carregarExtensoes(); }
   }
 
   tabs.forEach(btn => {
@@ -2029,6 +2029,43 @@ document.addEventListener('DOMContentLoaded', () => {
       console.error('Erro ao salvar configurações:', e);
     }
   });
+
+  async function carregarExtensoes() {
+    const lista = document.getElementById('extensoesLista');
+    try {
+      const resp = await fetch('/api/extensoes');
+      const extensoes = await resp.json();
+      if (!resp.ok) throw new Error(extensoes.detail || `Erro ${resp.status}`);
+      lista.replaceChildren();
+      extensoes.forEach(extensao => {
+        const card = document.createElement('article');
+        card.className = 'snippet-card';
+        const titulo = document.createElement('strong');
+        titulo.textContent = `${extensao.nome} · ${extensao.estado.toUpperCase()}`;
+        const finalidade = document.createElement('p');
+        finalidade.className = 'snippet-text';
+        finalidade.textContent = extensao.finalidade;
+        const ferramentas = document.createElement('p');
+        ferramentas.className = 'snippet-text';
+        ferramentas.textContent = `Ferramentas: ${extensao.ferramentas.map(f => f.id).join(', ')} · Permissões: ${extensao.permissoes.join(', ') || 'nenhuma'}`;
+        const dependencias = document.createElement('p');
+        dependencias.className = 'snippet-text';
+        dependencias.textContent = extensao.dependencias_ausentes.length
+          ? `Dependências ausentes: ${extensao.dependencias_ausentes.join(', ')}`
+          : `Dependências verificadas: ${extensao.dependencias.join(', ') || 'nenhuma'}`;
+        const testes = document.createElement('p');
+        testes.className = 'snippet-text';
+        testes.textContent = `Testes associados: ${extensao.testes.filter(t => t.presente).map(t => t.caminho).join(', ') || 'nenhum arquivo de teste encontrado'}`;
+        card.append(titulo, finalidade, ferramentas, dependencias, testes);
+        lista.append(card);
+      });
+      if (!extensoes.length) lista.textContent = 'Nenhuma extensão registrada.';
+    } catch (erro) {
+      lista.textContent = `Falha ao consultar extensões: ${erro.message}`;
+    }
+  }
+
+  document.getElementById('btnAtualizarExtensoes').addEventListener('click', carregarExtensoes);
 
   // Diagnósticos
   document.getElementById('btnDiagMicrofone').addEventListener('click', async () => {

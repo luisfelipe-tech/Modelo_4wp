@@ -462,6 +462,12 @@ class ServidorHUD:
                 raise HTTPException(status_code=404, detail="Automação não encontrada.")
             return gestor_automacoes.historico(automacao_id, limite)
 
+        # --- API: catálogo de extensões confiáveis ---
+        @self.app.get("/api/extensoes")
+        async def api_listar_extensoes():
+            from core.extensoes import registro_extensoes
+            return registro_extensoes.listar()
+
         # --- API: Sistema e Permissões ---
         @self.app.get("/api/sistema/status")
         async def api_status_sistema():

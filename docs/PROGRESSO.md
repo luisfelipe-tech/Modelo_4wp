@@ -1,5 +1,12 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase — Botão CONVERSA e escuta contínua acionável
+- Botão recebe confirmação visual imediata pelo evento do servidor, fica vermelho em escuta contínua e retorna ao estilo normal ao desligar.
+- O servidor garante a criação e inicialização em background da sessão quando o modo é ativado; não repete saudação ao iniciar a sessão pelo HUD.
+- Alternâncias sucessivas não iniciam loops duplicados; desligar durante captura descarta o trecho parcial e retorna ao modo normal de wake word.
+- Validação nesta sessão: `test_sessao_voz.py` (19 aprovados), dois testes focados de `test_interface_hud.py` aprovados, `node --check`, `compileall` e `git diff --check` aprovados. A suíte completa da interface travou em teste com TestClient e não foi concluída.
+- Microfone físico não pôde ser validado neste ambiente, que não expõe placas de som.
+
 ## Fase — Pesquisa web funcional e especificações extensas de software
 - Pesquisa textual usa parser HTML para recuperar título, trecho e URL de destino, incluindo normalização de links de redirecionamento do DuckDuckGo.
 - Agente não dispara uma segunda requisição redundante quando a busca web não retorna resultados; avisa claramente quando não conseguiu obter fontes.

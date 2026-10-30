@@ -50,19 +50,34 @@ def test_explorador_esconde_caminhos_com_segredos(tmp_path, monkeypatch):
 
 def test_controle_hud_alterna_conversa_continua():
     eventos = []
+    modos = []
+    inicializacoes = []
+    configuracao = {}
     sessao = SimpleNamespace(
         em_modo_conversa=False,
         estado="ouvindo",
         _publicar_estado_captura=lambda: eventos.append("captura"),
-        config_mgr=SimpleNamespace(obter_voz=lambda: {}, salvar_voz=lambda _cfg: None),
+        iniciar_em_background=lambda saudar=True: inicializacoes.append(saudar),
+        config_mgr=SimpleNamespace(
+            obter_voz=lambda: dict(configuracao),
+            salvar_voz=lambda cfg: configuracao.update(cfg),
+        ),
     )
     servidor = ServidorHUD(cerebro=SimpleNamespace(sessao_voz=sessao))
-    asyncio.run(servidor._tratar_mensagem_cliente_com_token(
-        {"tipo": "modo_voz", "dados": {"conversa_continua": True}}, None, None
-    ))
+    remover = barramento.inscrever(lambda tipo, dados: modos.append(dados) if tipo == "modo_voz" else None)
+    try:
+        for ativo in (True, False, True):
+            asyncio.run(servidor._tratar_mensagem_cliente_com_token(
+                {"tipo": "modo_voz", "dados": {"conversa_continua": ativo}}, None, None
+            ))
+    finally:
+        remover()
     assert sessao.em_modo_conversa is True
     assert sessao.estado == "em conversa"
-    assert eventos == ["captura"]
+    assert eventos == ["captura"] * 3
+    assert [item["conversa_continua"] for item in modos] == [True, False, True]
+    assert configuracao["modo_conversa_inicio"] is True
+    assert inicializacoes == [False, False, False]
 
 
 def test_websocket_seguranca_token():
@@ -197,3 +212,6 @@ def test_hud_tem_copia_por_mensagem_e_exibe_evento_de_latencia():
     assert "navigator.clipboard.writeText(String(texto))" in js
     assert "case 'latencia'" in js
     assert 'id="latenciaAudio"' in html
+    css = (web / "estilo.css").read_text(encoding="utf8")
+    assert '.hud-btn-voice[aria-pressed="true"]' in css
+    assert "background:#d71935" in css

@@ -716,6 +716,10 @@ class SessaoVoz:
             audio_fala = self._ouvir_ate_silencio(
                 max_s=float("inf"), silencio_s=1.0, espera_inicio_s=3.0
             )
+            # O botão pode desligar a conversa enquanto o InputStream está
+            # capturando; descarte qualquer trecho parcial ao voltar ao modo normal.
+            if not self.em_modo_conversa:
+                return
             if len(audio_fala) > 0:
                 rms = float(np.sqrt(np.mean(audio_fala**2)))
                 if rms > 0.004:
@@ -770,9 +774,10 @@ class SessaoVoz:
         self.sintetizador.falar_saudacao_periodo(periodo)
         barramento.publicar("estado", "espera")
 
-    def iniciar_em_background(self) -> None:
+    def iniciar_em_background(self, saudar: bool = True) -> None:
         if self._thread_escuta is None or not self._thread_escuta.is_alive():
-            threading.Thread(target=self._saudar_ao_iniciar, daemon=True).start()
+            if saudar:
+                threading.Thread(target=self._saudar_ao_iniciar, daemon=True).start()
             self._thread_escuta = threading.Thread(target=self.iniciar_loop, daemon=True)
             self._thread_escuta.start()
 

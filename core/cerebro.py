@@ -148,7 +148,7 @@ class JarvisCerebro:
         ]
 
         # Notifica o HUD sobre a mensagem de entrada se originada fora do HUD
-        if canal not in ["hud", "hud_chat"]:
+        if canal not in ["hud", "hud_chat", "voz"]:
             barramento.publicar("mensagem", {"origem": "usuario", "texto": texto_limpo, "canal": canal})
 
         t = self.obter_tratamento()

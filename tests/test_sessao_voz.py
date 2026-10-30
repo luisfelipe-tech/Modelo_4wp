@@ -451,7 +451,7 @@ def test_modo_continuo_volta_a_capturar_sem_timeout(monkeypatch):
 
     def capturar(**kwargs):
         chamadas_captura.append(kwargs)
-        if len(chamadas_captura) == 2:
+        if len(chamadas_captura) == 6:
             sessao._rodando = False
             return np.zeros(0, dtype=np.float32)
         return audio_fala
@@ -462,10 +462,25 @@ def test_modo_continuo_volta_a_capturar_sem_timeout(monkeypatch):
 
     sessao.iniciar_loop()
 
-    assert processar.call_count == 1
-    assert len(chamadas_captura) == 2
+    assert processar.call_count == 5
+    assert len(chamadas_captura) == 6
     assert chamadas_captura[0]["max_s"] == float("inf")
     assert sessao.em_modo_conversa is True
+
+
+def test_desligar_conversa_descarta_captura_parcial(monkeypatch):
+    cerebro = SimpleNamespace(obter_tratamento=lambda: "senhor")
+    sessao = SessaoVoz(cerebro=cerebro, sintetizador=MagicMock(), autenticador=MagicMock())
+    sessao.em_modo_conversa = True
+    sessao._ouvir_ate_silencio = MagicMock(
+        side_effect=lambda **_kwargs: setattr(sessao, "em_modo_conversa", False)
+        or np.ones(1600, dtype=np.float32)
+    )
+    sessao.processar_fala_usuario = MagicMock()
+
+    sessao._executar_ciclo_escuta()
+
+    sessao.processar_fala_usuario.assert_not_called()
 
 
 def test_ativacao_comum_tambem_inicia_modo_conversa_continuo():

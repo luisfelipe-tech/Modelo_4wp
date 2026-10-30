@@ -576,18 +576,43 @@ class ServidorHUD:
         if tipo == "modo_voz":
             sessao = getattr(self.cerebro, "sessao_voz", None)
             if sessao is None:
-                barramento.publicar("mensagem", {
-                    "origem": "jarvis", "texto": "A sessão de voz não está iniciada.", "canal": "hud",
-                })
-                return
+                if self.cerebro is None:
+                    barramento.publicar("modo_voz", {"conversa_continua": False})
+                    barramento.publicar("mensagem", {
+                        "origem": "jarvis", "texto": "Não há um núcleo de voz iniciado nesta sessão.", "canal": "hud",
+                    })
+                    return
+                try:
+                    from voz.sessao import SessaoVoz
+                    sessao = SessaoVoz(cerebro=self.cerebro)
+                except Exception as exc:
+                    barramento.publicar("modo_voz", {"conversa_continua": False})
+                    barramento.publicar("mensagem", {
+                        "origem": "jarvis", "texto": f"Não consegui iniciar a sessão de voz ({type(exc).__name__}).", "canal": "hud",
+                    })
+                    return
             conversa_continua = bool((dados or {}).get("conversa_continua"))
             sessao.em_modo_conversa = conversa_continua
-            sessao.estado = "em conversa" if conversa_continua else "ouvindo"
+            definir_estado = getattr(sessao, "definir_estado", None)
+            if callable(definir_estado):
+                definir_estado("em conversa" if conversa_continua else "ouvindo")
+            else:
+                sessao.estado = "em conversa" if conversa_continua else "ouvindo"
             cfg_voz = sessao.config_mgr.obter_voz() or {}
             cfg_voz["modo_conversa_inicio"] = conversa_continua
             sessao.config_mgr.salvar_voz(cfg_voz)
             barramento.publicar("modo_voz", {"conversa_continua": conversa_continua})
             sessao._publicar_estado_captura()
+            iniciar = getattr(sessao, "iniciar_em_background", None)
+            if callable(iniciar):
+                try:
+                    parametros = inspect.signature(iniciar).parameters
+                except (TypeError, ValueError):
+                    parametros = {}
+                if "saudar" in parametros:
+                    iniciar(saudar=False)
+                else:
+                    iniciar()
 
         elif tipo == "texto":
             # Entrada de texto do chat do HUD -> envia para o pipeline do cérebro

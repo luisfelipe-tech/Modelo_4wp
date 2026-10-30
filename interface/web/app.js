@@ -185,7 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'modo_voz':
         if (btnModoConversa && dados) {
           btnModoConversa.setAttribute('aria-pressed', String(Boolean(dados.conversa_continua)));
-          btnModoConversa.textContent = dados.conversa_continua ? '◉ ESCUTA ATIVA' : '◉ CONVERSA';
+          btnModoConversa.textContent = dados.conversa_continua ? '● ESCUTA ATIVA' : '◉ CONVERSA';
         }
         break;
 

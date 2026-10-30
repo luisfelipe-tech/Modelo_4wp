@@ -335,6 +335,20 @@
               </div>
             </div>
           </div>
+          <section class="hud-card" aria-labelledby="conhecimentoTitulo" style="margin-top: 1rem;">
+            <div class="card-header">
+              <span class="card-title" id="conhecimentoTitulo">BASE DE CONHECIMENTO LOCAL</span>
+              <span class="card-badge" id="conhecimentoStatus">Arquivos autorizados</span>
+            </div>
+            <div class="toolbar-group" style="gap:.5rem;">
+              <input type="text" id="conhecimentoCaminho" class="hud-input" placeholder="Caminho de documento em uma pasta autorizada" aria-label="Caminho do documento" />
+              <button class="hud-btn-action" id="btnIndexarDocumento" type="button">INDEXAR DOCUMENTO</button>
+              <input type="search" id="conhecimentoBusca" class="hud-input" placeholder="Buscar nos documentos indexados" aria-label="Buscar na base local" />
+            </div>
+            <div id="conhecimentoResultados" class="pesquisa-snippets-list" aria-live="polite">
+              <p class="text-muted">Documentos indexados aparecem aqui com trechos e referências de origem.</p>
+            </div>
+          </section>
         </div>
       </div>
 

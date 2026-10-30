@@ -326,6 +326,55 @@ class ServidorHUD:
             from core.pesquisa_web import pesquisador_web
             return pesquisador_web.formatar_resumo_com_imagens(q)
 
+        # --- API: Base documental local autorizada ---
+        @self.app.get("/api/conhecimento/documentos")
+        async def api_listar_documentos():
+            from core.base_conhecimento import base_conhecimento
+            return base_conhecimento.listar()
+
+        @self.app.get("/api/conhecimento/busca")
+        async def api_buscar_documentos(q: str = Query(..., min_length=1)):
+            from core.base_conhecimento import base_conhecimento
+            return base_conhecimento.buscar(q, limite=10)
+
+        @self.app.post("/api/conhecimento/documentos")
+        async def api_indexar_documento(dados: Dict[str, Any]):
+            from core.base_conhecimento import base_conhecimento
+            caminho = str(dados.get("caminho") or "").strip()
+            if not caminho:
+                raise HTTPException(status_code=400, detail="Caminho do documento é obrigatório.")
+            arquivo = self._resolver_arquivo_usuario(caminho)
+            try:
+                loop = asyncio.get_running_loop()
+                resultado = await loop.run_in_executor(None, base_conhecimento.indexar_arquivo, arquivo)
+            except (ValueError, UnicodeDecodeError) as exc:
+                raise HTTPException(status_code=415 if isinstance(exc, UnicodeDecodeError) else 400, detail=str(exc))
+            except OSError:
+                raise HTTPException(status_code=400, detail="Não foi possível ler o documento autorizado.")
+            try:
+                from core.grafo import grafo_conhecimento
+                grafo_conhecimento.adicionar_no(
+                    no_id=f"documento_{resultado['id']}", nome=resultado["nome"], tipo="documento",
+                    descricao=f"Documento local indexado: {resultado['caminho']}",
+                    propriedades={k: resultado[k] for k in ("caminho", "sha256", "tamanho_bytes", "indexado_em")},
+                )
+            except Exception:
+                pass  # O índice documental continua funcional sem persistência opcional no grafo.
+            barramento.publicar("conhecimento_documento", {k: resultado[k] for k in ("id", "nome", "sha256", "indexado_em")})
+            return resultado
+
+        @self.app.delete("/api/conhecimento/documentos/{documento_id}")
+        async def api_excluir_documento(documento_id: str):
+            from core.base_conhecimento import base_conhecimento
+            removido = base_conhecimento.excluir(documento_id)
+            if removido:
+                try:
+                    from core.grafo import grafo_conhecimento
+                    grafo_conhecimento.remover_no(f"documento_{documento_id}")
+                except Exception:
+                    pass
+            return {"sucesso": removido}
+
         # --- API: Sistema e Permissões ---
         @self.app.get("/api/sistema/status")
         async def api_status_sistema():

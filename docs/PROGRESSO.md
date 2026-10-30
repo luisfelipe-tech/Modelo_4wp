@@ -37,6 +37,13 @@
 - Pontos reais agora ocupam uma esfera de Fibonacci projetada em 3D com rotação; animação cai de 30 para 10 FPS acima de 70% de CPU e respeita redução de movimento.
 - Validação: `test_grafo_conhecimento.py` completo (5 aprovados), testes de rota/estrutura HUD (2 aprovados; esfera animada novamente validada), `node --check`, `compileall` e `git diff --check` aprovados.
 
+## Fase 3/5 — Base documental local e recuperação com fontes
+- Adicionado índice SQLite local para documentos autorizados em texto, Markdown, CSV, JSON, Python e YAML, com limite de 10 MB, atualização por arquivo e hash SHA-256.
+- API valida cada caminho pelas permissões já aplicadas ao explorador, indexa fora do loop assíncrono, lista, pesquisa trechos com referências de origem e remove o índice sem apagar o arquivo original.
+- Aba Pesquisa permite indexar, buscar e remover documentos locais; resultados são inseridos como texto seguro no DOM. Documentos indexados viram pontos reais no grafo e trechos relevantes são enviados ao roteador com instrução explícita para citar a fonte e tratar conteúdo como não confiável.
+- Recuperação local usa busca textual SQLite, sem carregar modelo de embeddings nem fazer chamadas web.
+- Validação: `test_base_conhecimento.py`, `test_roteador_modelos.py` e `test_grafo_conhecimento.py` (19 aprovados); 2 testes focados de API/UI documental aprovados; `node --check`, `compileall` e `git diff --check` aprovados. A execução integral de `test_interface_hud.py` travou ao iniciar um caso TestClient/ASGI neste ambiente, após os testes de roteador e grafo terem passado; testes documentais da mesma suíte passaram quando executados isoladamente.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

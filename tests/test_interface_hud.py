@@ -323,3 +323,39 @@ def test_rotas_crud_do_grafo_validam_relacoes_e_historico(tmp_path, monkeypatch)
         assert any(item["entidade_id"] == primeiro["id"] for item in await historico())
 
     asyncio.run(executar())
+
+
+def test_rotas_base_documental_indexam_buscam_e_excluem(tmp_path, monkeypatch):
+    import core.base_conhecimento as modulo_base
+    import interface.servidor as modulo_servidor
+    base = modulo_base.BaseConhecimento(tmp_path / "base.db")
+    arquivo = tmp_path / "guia.md"
+    arquivo.write_text("Guia local para operação offline do JARVIS.", encoding="utf-8")
+    monkeypatch.setattr(modulo_base, "base_conhecimento", base)
+    monkeypatch.setattr(ServidorHUD, "_resolver_arquivo_usuario", classmethod(lambda cls, caminho: arquivo))
+    class LoopTeste:
+        async def run_in_executor(self, _executor, funcao, *args):
+            return funcao(*args)
+    monkeypatch.setattr(modulo_servidor.asyncio, "get_running_loop", lambda: LoopTeste())
+    servidor = ServidorHUD()
+    rotas = {(r.path, tuple(sorted(r.methods or []))): r.endpoint for r in servidor.app.routes if hasattr(r, "methods")}
+
+    async def executar():
+        documento = await rotas[("/api/conhecimento/documentos", ("POST",))]({"caminho": str(arquivo)})
+        assert documento["nome"] == "guia.md"
+        busca = await rotas[("/api/conhecimento/busca", ("GET",))](q="operação offline")
+        assert busca[0]["sha256"] == documento["sha256"]
+        assert "operação offline" in busca[0]["trecho"]
+        assert await rotas[("/api/conhecimento/documentos/{documento_id}", ("DELETE",))](documento["id"]) == {"sucesso": True}
+        assert await rotas[("/api/conhecimento/documentos", ("GET",))]() == []
+
+    asyncio.run(executar())
+
+
+def test_ui_base_local_exibe_fontes_com_dom_seguro():
+    from pathlib import Path
+    html = (Path(__file__).parents[1] / "interface/web/index.html").read_text(encoding="utf-8")
+    js = (Path(__file__).parents[1] / "interface/web/app.js").read_text(encoding="utf-8")
+    assert "BASE DE CONHECIMENTO LOCAL" in html
+    assert "/api/conhecimento/documentos" in js
+    assert "trecho.textContent = item.trecho" in js

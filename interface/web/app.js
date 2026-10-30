@@ -1294,6 +1294,81 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'Enter') executarPesquisa(e.target.value);
   });
 
+  // Base documental local: cada trecho mantém nome, caminho e hash da fonte original.
+  const conhecimentoLista = document.getElementById('conhecimentoResultados');
+  const conhecimentoStatus = document.getElementById('conhecimentoStatus');
+  let conhecimentoBuscaTimer = null;
+  async function buscarConhecimento(termo = '') {
+    try {
+      const rota = termo.trim()
+        ? `/api/conhecimento/busca?q=${encodeURIComponent(termo.trim())}`
+        : '/api/conhecimento/documentos';
+      const resp = await fetch(rota);
+      if (!resp.ok) throw new Error(`Erro ${resp.status}`);
+      const itens = await resp.json();
+      conhecimentoLista.replaceChildren();
+      if (!itens.length) {
+        const vazio = document.createElement('p');
+        vazio.className = 'text-muted';
+        vazio.textContent = termo ? 'Nenhuma fonte local corresponde à busca.' : 'Nenhum documento indexado.';
+        conhecimentoLista.append(vazio);
+        conhecimentoStatus.textContent = 'Sem resultados';
+        return;
+      }
+      itens.forEach(item => {
+        const card = document.createElement('article');
+        card.className = 'snippet-card';
+        const titulo = document.createElement('strong');
+        titulo.textContent = item.nome;
+        const caminho = document.createElement('div');
+        caminho.className = 'snippet-text';
+        caminho.textContent = item.caminho;
+        const trecho = document.createElement('p');
+        trecho.className = 'snippet-text';
+        trecho.textContent = item.trecho || `SHA-256: ${item.sha256}`;
+        const excluir = document.createElement('button');
+        excluir.type = 'button';
+        excluir.className = 'hud-btn-action';
+        excluir.textContent = 'REMOVER ÍNDICE';
+        excluir.addEventListener('click', async () => {
+          const resposta = await fetch(`/api/conhecimento/documentos/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+          if (resposta.ok) buscarConhecimento(document.getElementById('conhecimentoBusca').value);
+        });
+        card.append(titulo, caminho, trecho, excluir);
+        conhecimentoLista.append(card);
+      });
+      conhecimentoStatus.textContent = `${itens.length} fonte(s)`;
+    } catch (erro) {
+      conhecimentoStatus.textContent = 'Falha ao consultar';
+      conhecimentoLista.replaceChildren();
+      const mensagem = document.createElement('p');
+      mensagem.className = 'text-muted';
+      mensagem.textContent = erro.message;
+      conhecimentoLista.append(mensagem);
+    }
+  }
+  document.getElementById('btnIndexarDocumento').addEventListener('click', async () => {
+    const campo = document.getElementById('conhecimentoCaminho');
+    const caminho = campo.value.trim();
+    if (!caminho) { conhecimentoStatus.textContent = 'Informe o caminho'; return; }
+    conhecimentoStatus.textContent = 'Lendo e indexando…';
+    try {
+      const resp = await fetch('/api/conhecimento/documentos', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caminho }),
+      });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || `Erro ${resp.status}`);
+      conhecimentoStatus.textContent = `Indexado: ${dados.nome}`;
+      campo.value = '';
+      await buscarConhecimento(document.getElementById('conhecimentoBusca').value);
+    } catch (erro) { conhecimentoStatus.textContent = erro.message; }
+  });
+  document.getElementById('conhecimentoBusca').addEventListener('input', evento => {
+    clearTimeout(conhecimentoBuscaTimer);
+    conhecimentoBuscaTimer = setTimeout(() => buscarConhecimento(evento.target.value), 180);
+  });
+  buscarConhecimento();
+
   // =========================================================================
   // 7. SISTEMA LINUX & PERMISSÕES
   // =========================================================================

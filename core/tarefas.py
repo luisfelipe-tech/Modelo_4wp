@@ -28,6 +28,13 @@ from core.eventos import barramento
 RAIZ = Path(__file__).resolve().parent.parent
 DB_PATH = RAIZ / "data" / "tarefas.db"
 _ARQUIVO_TESTE = re.compile(r"^test_[A-Za-z0-9_]+\.py$")
+_ETAPAS_PROJETO = (
+    ("pytest_suite", "Executar suíte completa de testes"),
+    ("compileall", "Compilar módulos Python"),
+    ("node_app", "Validar sintaxe da HUD principal"),
+    ("node_orbe", "Validar sintaxe da orbe"),
+    ("verificar_diff", "Verificar diff e estado Git"),
+)
 
 
 def _agora() -> str:
@@ -106,6 +113,29 @@ class GerenciadorTarefas:
         self._publicar(identificador)
         return self.obter(identificador)
 
+    def criar_validacao_projeto(self, solicitante: str = "") -> Dict[str, Any]:
+        """Cria uma verificação multi-etapas sem aceitar comandos ou planos livres."""
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.raiz, capture_output=True,
+            text=True, timeout=10, check=False,
+        )
+        if head.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40,64}", head.stdout.strip()):
+            raise ValueError("Não consegui identificar a revisão Git desta validação.")
+        identificador, agora = uuid.uuid4().hex, _agora()
+        with self._conexao() as conn:
+            conn.execute(
+                "INSERT INTO tarefas(id,tipo,arquivo,sha256,estado,solicitante,criada_em,atualizada_em) VALUES(?,?,?,?,?,?,?,?)",
+                (identificador, "validacao_projeto", "projeto", head.stdout.strip(), "aguardando_confirmacao", str(solicitante)[:80], agora, agora),
+            )
+            conn.executemany(
+                "INSERT INTO etapas_tarefa(tarefa_id,numero,acao,estado) VALUES(?,?,?,?)",
+                [(identificador, i, acao, "pendente") for i, (acao, _descricao) in enumerate(_ETAPAS_PROJETO)],
+            )
+            conn.commit()
+        auditoria.registrar("tarefa_verificada_criada", {"id": identificador, "tipo": "validacao_projeto"})
+        self._publicar(identificador)
+        return self.obter(identificador)
+
     def obter(self, identificador: str) -> Optional[Dict[str, Any]]:
         with self._conexao() as conn:
             row = conn.execute("SELECT * FROM tarefas WHERE id=?", (identificador,)).fetchone()
@@ -148,11 +178,19 @@ class GerenciadorTarefas:
             estados = {"aguardando_confirmacao"} if not retomar else {"pausada", "interrompida"}
             if tarefa is None or tarefa["estado"] not in estados:
                 raise ValueError("A tarefa não está aguardando esta confirmação.")
-            destino = self._resolver_teste(tarefa["arquivo"])
-            digest = hashlib.sha256(destino.read_bytes()).hexdigest()
+            if tarefa["tipo"] == "validacao_projeto":
+                destino = self.raiz
+                head = subprocess.run(
+                    ["git", "rev-parse", "HEAD"], cwd=self.raiz, capture_output=True,
+                    text=True, timeout=10, check=False,
+                )
+                digest = head.stdout.strip() if head.returncode == 0 else ""
+            else:
+                destino = self._resolver_teste(tarefa["arquivo"])
+                digest = hashlib.sha256(destino.read_bytes()).hexdigest()
             if digest != tarefa["sha256"]:
-                self._atualizar(identificador, estado="falhou", erro="O arquivo de teste mudou desde a confirmação anterior.")
-                raise ValueError("O arquivo de teste mudou; crie uma nova tarefa após revisá-lo.")
+                self._atualizar(identificador, estado="falhou", erro="O arquivo autorizado ou a revisão Git mudou desde a confirmação anterior.")
+                raise ValueError("O arquivo autorizado ou a revisão Git mudou; crie uma nova tarefa após revisá-los.")
             self._verificar_ambiente_limpo()
             cancelamento = threading.Event()
             self._cancelamentos[identificador] = cancelamento
@@ -198,7 +236,8 @@ class GerenciadorTarefas:
     def _executar(self, identificador: str, destino: Path, cancelamento: threading.Event) -> Dict[str, Any]:
         tarefa = self.obter(identificador)
         saidas: Dict[str, Any] = dict(tarefa["resultado"])
-        for numero in range(int(tarefa["etapa_atual"]), 2):
+        total_etapas = len(tarefa["etapas"])
+        for numero in range(int(tarefa["etapa_atual"]), total_etapas):
             if cancelamento.is_set():
                 self._atualizar(identificador, estado="cancelada")
                 break
@@ -206,16 +245,22 @@ class GerenciadorTarefas:
             if tarefa["estado"] == "pausa_solicitada":
                 self._atualizar(identificador, estado="pausada")
                 break
-            acao = "pytest" if numero == 0 else "verificar_diff"
+            acao = tarefa["etapas"][numero]["acao"]
             agora = _agora()
             with self._conexao() as conn:
                 conn.execute("UPDATE tarefas SET etapa_atual=?,atualizada_em=? WHERE id=?", (numero, agora, identificador))
                 conn.execute("UPDATE etapas_tarefa SET estado='em_execucao',iniciada_em=?,finalizada_em='',codigo_saida=NULL,resumo='' WHERE tarefa_id=? AND numero=?", (agora, identificador, numero))
                 conn.commit()
             self._publicar(identificador)
-            if acao == "pytest":
-                comando = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(destino.relative_to(self.raiz))]
-                resultado = self._rodar(comando, identificador, cancelamento, timeout=180)
+            comandos = {
+                "pytest_suite": ([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], 300),
+                "compileall": ([sys.executable, "-m", "compileall", "-q", "core", "ferramentas", "interface", "tests"], 60),
+                "node_app": (["node", "--check", "interface/web/app.js"], 30),
+                "node_orbe": (["node", "--check", "interface/web/orbe.js"], 30),
+            }
+            if acao in {"pytest", "pytest_suite"}:
+                comando, timeout = comandos.get(acao, ([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(destino.relative_to(self.raiz))], 180))
+                resultado = self._rodar(comando, identificador, cancelamento, timeout=timeout)
                 texto = resultado["texto"]
                 aprovado = self._contar(texto, r"(\d+) passed")
                 falho = self._contar(texto, r"(\d+) failed")
@@ -224,16 +269,22 @@ class GerenciadorTarefas:
                 saidas.update({"aprovados": aprovado, "falhos": falho, "sem_execucao": ignorado})
                 codigo = resultado["codigo"]
             else:
-                resultado = self._rodar(["git", "diff", "--check"], identificador, cancelamento, timeout=30)
-                status = subprocess.run(
-                    ["git", "status", "--porcelain", "--untracked-files=all"], cwd=self.raiz,
-                    capture_output=True, text=True, timeout=10, check=False,
-                )
-                inesperados = [linha for linha in status.stdout.splitlines()
-                               if len(linha) > 3 and linha[3:].split(" -> ")[-1] != "config/interface.yaml"]
-                codigo = resultado["codigo"] if status.returncode == 0 and not inesperados else 1
-                resumo = "diff limpo" if codigo == 0 else "diff ou estado Git inesperado"
-                saidas["diff_limpo"] = codigo == 0
+                comando, timeout = comandos.get(acao, (["git", "diff", "--check"], 30))
+                resultado = self._rodar(comando, identificador, cancelamento, timeout=timeout)
+                codigo = resultado["codigo"]
+                if acao == "verificar_diff":
+                    status = subprocess.run(
+                        ["git", "status", "--porcelain", "--untracked-files=all"], cwd=self.raiz,
+                        capture_output=True, text=True, timeout=10, check=False,
+                    )
+                    inesperados = [linha for linha in status.stdout.splitlines()
+                                   if len(linha) > 3 and linha[3:].split(" -> ")[-1] != "config/interface.yaml"]
+                    codigo = codigo if status.returncode == 0 and not inesperados else 1
+                    resumo = "diff limpo" if codigo == 0 else "diff ou estado Git inesperado"
+                    saidas["diff_limpo"] = codigo == 0
+                else:
+                    resumo = "verificação aprovada" if codigo == 0 else "verificação falhou"
+                    saidas[acao] = codigo == 0
             agora = _agora()
             status_etapa = "concluida" if codigo == 0 and not cancelamento.is_set() else "cancelada" if cancelamento.is_set() else "falhou"
             with self._conexao() as conn:
@@ -244,7 +295,7 @@ class GerenciadorTarefas:
                 break
             self._atualizar(identificador, etapa_atual=numero + 1, resultado_json=json.dumps(saidas))
         tarefa = self.obter(identificador)
-        if tarefa["estado"] in {"em_execucao", "pausa_solicitada"} and tarefa["etapa_atual"] >= 2:
+        if tarefa["estado"] in {"em_execucao", "pausa_solicitada"} and tarefa["etapa_atual"] >= total_etapas:
             self._atualizar(identificador, estado="concluida", resultado_json=json.dumps(saidas))
         final = self.obter(identificador)
         auditoria.registrar("tarefa_verificada_finalizada", {"id": identificador, "estado": final["estado"], "etapas": len(final["etapas"])}, sucesso=final["estado"] == "concluida")
@@ -351,19 +402,27 @@ class GerenciadorTarefas:
             return
         etapas = tarefa["etapas"]
         atual = tarefa["etapa_atual"]
-        statuses = [{"descricao": "Executar pytest do arquivo autorizado", "status": etapas[0]["estado"]},
-                    {"descricao": "Verificar diff sem alterações locais inesperadas", "status": etapas[1]["estado"]}]
-        progresso = 100 if tarefa["estado"] == "concluida" else int(100 * atual / len(etapas))
+        descricoes = dict(_ETAPAS_PROJETO)
+        descricoes.update({"pytest": "Executar pytest do arquivo autorizado", "verificar_diff": "Verificar diff sem alterações locais inesperadas"})
+        statuses = [{"descricao": descricoes.get(e["acao"], "Verificação allowlisted"), "status": e["estado"]} for e in etapas]
+        progresso = 100 if tarefa["estado"] == "concluida" else int(100 * atual / max(1, len(etapas)))
         try:
             decorrido = max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(tarefa["criada_em"])).total_seconds()))
         except (TypeError, ValueError):
             decorrido = 0
         barramento.publicar("tarefa", {
-            "id": identificador, "nome": f"Testes controlados: {tarefa['arquivo']}", "status": tarefa["estado"],
+            "id": identificador, "nome": ("Validação do projeto" if tarefa["tipo"] == "validacao_projeto" else f"Testes controlados: {tarefa['arquivo']}"), "status": tarefa["estado"],
             "etapa_atual": min(atual, len(etapas)), "total_etapas": len(etapas), "progresso": progresso,
-            "tempo_estimado": "limite por etapa: 180s", "tempo_decorrido": f"{decorrido}s",
+            "tempo_estimado": "pytest até 300s; verificações até 60s", "tempo_decorrido": f"{decorrido}s",
             "status_etapas": statuses,
         })
 
 
-tarefas_verificadas = GerenciadorTarefas()
+def _caminho_db_padrao() -> Path:
+    """Isola tarefas auxiliares iniciadas pela suíte para não tocar no banco vivo."""
+    if os.environ.get("JARVIS_ENGINEERING_TEST") == "1":
+        return Path(os.environ.get("TMPDIR") or tempfile.gettempdir()) / "tarefas-engineering-tests.db"
+    return DB_PATH
+
+
+tarefas_verificadas = GerenciadorTarefas(caminho=_caminho_db_padrao())

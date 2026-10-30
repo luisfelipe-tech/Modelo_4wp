@@ -272,6 +272,53 @@ def test_execucao_de_teste_allowlisted_exige_confirmacao_e_revalida(monkeypatch)
     assert chamadas[0][2] == "tarefa-teste"
 
 
+def test_validacao_completa_persistente_exige_confirmacao(monkeypatch):
+    class GerenciadorTeste:
+        canceladas = []
+
+        def criar_validacao_projeto(self, solicitante):
+            assert solicitante == "Felipe"
+            return {"id": "validacao-teste"}
+
+        def cancelar(self, identificador):
+            self.canceladas.append(identificador)
+
+    gestor = GerenciadorTeste()
+    agente = _agente_direto(gerenciador_tarefas=gestor)
+    chamadas = []
+    monkeypatch.setattr(
+        agente, "_executar_validacao_projeto",
+        lambda tarefa_id: chamadas.append(tarefa_id) or "Validação terminou.",
+    )
+
+    preparada = agente.executar("valide o projeto")
+    assert "Ainda não iniciei" in preparada
+    assert agente.operacao_pendente["tarefa_id"] == "validacao-teste"
+    assert not chamadas
+    assert agente.executar("confirmo") == "Validação terminou."
+    assert chamadas == ["validacao-teste"]
+
+
+def test_cancelar_validacao_completa_cancela_tarefa_persistida():
+    class GerenciadorTeste:
+        canceladas = []
+
+        def criar_validacao_projeto(self, _solicitante):
+            return {"id": "validacao-cancelada"}
+
+        def cancelar(self, identificador):
+            self.canceladas.append(identificador)
+
+    gestor = GerenciadorTeste()
+    agente = _agente_direto(gerenciador_tarefas=gestor)
+    agente.executar("valide o projeto")
+
+    resposta = agente.executar("cancelar")
+
+    assert "cancelada" in resposta.lower()
+    assert gestor.canceladas == ["validacao-cancelada"]
+
+
 def test_executor_testes_usa_argv_fixo_e_compara_diff(monkeypatch):
     class GerenciadorTeste:
         def criar_tarefa_testes(self, arquivo, solicitante):

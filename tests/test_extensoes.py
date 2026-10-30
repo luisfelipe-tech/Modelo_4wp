@@ -83,12 +83,42 @@ def test_comando_worker_isolado_tem_namespaces_e_mounts_restritos(tmp_path):
 
     comando = registro._comando_bubblewrap(worker)
 
-    assert "--unshare-user" in comando and "--unshare-net" in comando
+    assert comando[0].endswith("unshare")
+    assert comando[1:5] == ["--user", "--map-root-user", "--net", "--fork"]
+    assert "--unshare-user" in comando and "--unshare-net" not in comando
     assert "--uid" in comando and comando[comando.index("--uid") + 1] == "65534"
     assert "--clearenv" in comando
     assert comando[comando.index(str(Path(sys.prefix).resolve())) + 1] == "/venv"
     assert comando[comando.index(str(worker)) + 1] == "/worker.py"
     assert not any(comando[i:i + 3] == ["--ro-bind", str(tmp_path), "/project"] for i in range(len(comando) - 2))
+
+
+def test_worker_bubblewrap_isolado_real_quando_host_permite(tmp_path):
+    import json
+    import os
+    import sys
+
+    worker = tmp_path / "worker_probe.py"
+    worker.write_text(
+        "import json, os, sys\n"
+        "json.load(sys.stdin)\n"
+        "routes = open('/proc/net/route', encoding='ascii').read().splitlines()[1:]\n"
+        "v6_routes = [row.split() for row in open('/proc/net/ipv6_route', encoding='ascii').read().splitlines()]\n"
+        "v4_ifaces = sorted({row.split()[-1] for row in routes})\n"
+        "v6_ifaces = sorted({row[-1] for row in v6_routes if row})\n"
+        "print(json.dumps({'uid': os.getuid(), 'interfaces_ipv4': v4_ifaces, 'interfaces_ipv6': v6_ifaces, 'projeto_visivel': os.path.exists('/home/felipe/Documentos/Javis/core/extensoes.py')}))\n",
+        encoding="utf-8",
+    )
+    registro = RegistroExtensoes(tmp_path)
+    try:
+        resultado = registro._executar_worker_isolado(worker, "probe", {})
+    except ErroExtensao as exc:
+        # Ambientes que bloqueiam user namespaces devem recusar o worker.
+        assert "isolamento" in str(exc).lower() or "bubblewrap" in str(exc).lower()
+    else:
+        assert resultado == {
+            "uid": 65534, "interfaces_ipv4": [], "interfaces_ipv6": ["lo"], "projeto_visivel": False,
+        }
 
 
 def test_worker_isolado_falha_fechado_sem_bubblewrap(tmp_path, monkeypatch):

@@ -41,7 +41,7 @@ _PESQUISA = re.compile(
 _PEDIDO_OPERACIONAL = re.compile(
     r"^(?:jarvis )?(?:(?:por favor|preciso que(?: voce)?|quero que|pode) )?"
     r"(?:crie|criar|organize|organizar|refatore|refatorar|apague|apagar|remova|remover|"
-    r"delete|instale|instalar|execute|executar|gere|gerar|escreva|escrever|modifique|"
+    r"delete|instale|instalar|execute|executar|valide|validar|verifique|verificar|rode|rodar|gere|gerar|escreva|escrever|modifique|"
     r"modificar|edite|editar|copie|copiar|mova|mover|limpe|limpar|configure|configurar)\b"
 )
 _CRIAR_ARQUIVO = re.compile(
@@ -53,6 +53,10 @@ _EXECUTAR_TESTES = re.compile(
     r"^(?:jarvis\s*,?\s*)?(?:rode|rodar|execute|executar)\s+(?:os\s+)?testes\s+(?:de|do arquivo)\s+"
     r"(?P<caminho>tests/test_[A-Za-z0-9_]+\.py)$",
     re.IGNORECASE,
+)
+_VALIDAR_PROJETO = re.compile(
+    r"^(?:jarvis )?(?:valide|validar|verifique|verificar|rode|rodar|execute|executar) "
+    r"(?:(?:a|o) )?(?:projeto|validacao completa(?: do projeto)?|suite completa(?: de testes)?|todos os testes do projeto)$"
 )
 
 
@@ -112,7 +116,7 @@ class AgenteExecucao:
             barramento.publicar("tarefa", None)
             barramento.publicar("estado", "espera")
             if self.operacao_pendente:
-                if self.operacao_pendente and self.operacao_pendente.get("tipo") == "executar_testes":
+                if self.operacao_pendente and self.operacao_pendente.get("tipo") in {"executar_testes", "validar_projeto"}:
                     try:
                         self._obter_gerenciador_tarefas().cancelar(self.operacao_pendente["tarefa_id"])
                     except Exception:
@@ -170,6 +174,20 @@ class AgenteExecucao:
     def _executar_ferramenta_local(self, texto: str, usuario: str) -> Optional[str]:
         """Executa capacidades locais allowlisted com confirmação e verificação real."""
         pedido = normalizar(texto)
+        if _VALIDAR_PROJETO.fullmatch(pedido):
+            try:
+                tarefa = self._obter_gerenciador_tarefas().criar_validacao_projeto(usuario)
+            except Exception as exc:
+                return f"Não preparei a validação do projeto ({type(exc).__name__})."
+            self.operacao_pendente = {
+                "tipo": "validar_projeto", "tarefa_id": tarefa["id"],
+                "criado_em": self.relogio(), "usuario": usuario,
+            }
+            return (
+                "A validação completa do projeto está aguardando confirmação. "
+                "Ela executará somente a suíte pytest, compilação Python, verificações de sintaxe JavaScript "
+                "e conferência do diff. Ainda não iniciei. Responda 'sim, confirmo' ou 'cancelar'."
+            )
         teste = _EXECUTAR_TESTES.match(texto.strip())
         if teste:
             raiz = Path(__file__).resolve().parent.parent
@@ -291,7 +309,7 @@ class AgenteExecucao:
         if operacao is None:
             return "Não há operação aguardando confirmação."
         if self.relogio() - operacao["criado_em"] > 120:
-            if operacao.get("tipo") == "executar_testes":
+            if operacao.get("tipo") in {"executar_testes", "validar_projeto"}:
                 try:
                     self._obter_gerenciador_tarefas().cancelar(operacao["tarefa_id"])
                 except Exception:
@@ -303,6 +321,11 @@ class AgenteExecucao:
         decisao = normalizar(texto)
         if decisao not in {"sim confirmo", "confirmo"}:
             if decisao in {"nao confirmo", "nao", "cancela", "cancelar"}:
+                if operacao.get("tipo") in {"executar_testes", "validar_projeto"}:
+                    try:
+                        self._obter_gerenciador_tarefas().cancelar(operacao["tarefa_id"])
+                    except Exception:
+                        pass
                 self.operacao_pendente = None
                 from core.eventos import barramento
                 barramento.publicar("tarefa", None)
@@ -322,6 +345,9 @@ class AgenteExecucao:
             return self._executar_testes_verificados(
                 destino_teste, usuario or operacao["usuario"], operacao["tarefa_id"]
             )
+        if operacao.get("tipo") == "validar_projeto":
+            self.operacao_pendente = None
+            return self._executar_validacao_projeto(operacao["tarefa_id"])
         try:
             destino_atual = self.ferramentas_linux.permissoes.resolver_caminho(operacao["caminho"])
             if (str(destino_atual) != operacao["destino_resolvido"]
@@ -376,6 +402,23 @@ class AgenteExecucao:
         resumo_diff = next((e["resumo"] for e in etapas if e["acao"] == "verificar_diff"), "diff não verificado")
         return (f"Tarefa {tarefa['estado']}: pytest de {caminho.name}: {resumo_pytest}; "
                 f"verificação final: {resumo_diff}. ID {tarefa_id}.")
+
+    def _executar_validacao_projeto(self, tarefa_id: str) -> str:
+        from core.eventos import barramento
+        tarefas = self._obter_gerenciador_tarefas()
+        try:
+            tarefa = tarefas.confirmar(tarefa_id)
+        except Exception as exc:
+            try:
+                atual = tarefas.obter(tarefa_id)
+                if atual and atual["estado"] == "aguardando_confirmacao":
+                    tarefas.cancelar(tarefa_id)
+            except Exception:
+                pass
+            barramento.publicar("tarefa", None)
+            return f"Não executei a validação completa ({type(exc).__name__})."
+        etapas = "; ".join(f"{e['acao']}: {e['resumo']}" for e in tarefa["etapas"])
+        return f"Validação do projeto {tarefa['estado']}: {etapas}. ID {tarefa_id}."
 
     def _gravar_arquivo_verificado(
         self, caminho: str, conteudo: str, usuario: str, *, confirmado: bool

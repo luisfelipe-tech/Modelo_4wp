@@ -78,7 +78,8 @@ class RegistroExtensoes:
         """Registra um worker declarado pelo integrador sem importá-lo no processo do HUD.
 
         O worker recebe JSON por stdin e devolve um único valor JSON por stdout. Só
-        executa quando bubblewrap consegue criar namespaces de usuário e rede.
+        executa quando unshare cria um namespace de rede e bubblewrap mantém o
+        isolamento de usuário, processo, mounts e capacidades.
         """
         arquivo = Path(arquivo_worker).resolve()
         if (not arquivo.is_file() or arquivo.suffix != ".py"
@@ -88,6 +89,8 @@ class RegistroExtensoes:
             raise ErroExtensao("O worker isolado exige o ambiente virtual do J.A.R.V.I.S.")
         if not shutil.which("bwrap"):
             raise ErroExtensao("bubblewrap não está instalado; o worker permanece desativado.")
+        if not shutil.which("unshare"):
+            raise ErroExtensao("unshare não está disponível; o worker permanece desativado.")
         if not shutil.which("prlimit"):
             raise ErroExtensao("prlimit não está disponível; o worker permanece desativado.")
         declaradas = manifesto.get("ferramentas") if isinstance(manifesto, dict) else None
@@ -111,23 +114,28 @@ class RegistroExtensoes:
             relativo = executavel.relative_to(raiz_venv)
         except ValueError as exc:
             raise ErroExtensao("O executável Python não pertence ao ambiente virtual.") from exc
-        comando = [
+        bubblewrap = [
             shutil.which("bwrap") or "bwrap", "--die-with-parent", "--new-session",
-            "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net",
+            "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts",
             "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL",
             "--ro-bind", "/usr", "/usr",
         ]
         for caminho in ("/lib", "/lib64"):
             if Path(caminho).exists():
-                comando.extend(["--ro-bind", caminho, caminho])
-        comando.extend([
+                bubblewrap.extend(["--ro-bind", caminho, caminho])
+        bubblewrap.extend([
             "--ro-bind", str(raiz_venv), "/venv",
             "--ro-bind", str(arquivo), "/worker.py",
             "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
             "--clearenv", "--chdir", "/tmp", "--",
             str(Path("/venv") / relativo), "/worker.py",
         ])
-        return comando
+        # Criar o namespace de rede externamente evita a tentativa do bubblewrap
+        # de alterar o loopback via NETLINK_ROUTE, bloqueada em alguns hosts.
+        return [
+            shutil.which("unshare") or "unshare", "--user", "--map-root-user",
+            "--net", "--fork", "--", *bubblewrap,
+        ]
 
     def _executar_worker_isolado(self, arquivo: Path, ferramenta: str, argumentos: Dict[str, Any]) -> Any:
         try:

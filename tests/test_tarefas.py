@@ -4,7 +4,7 @@ import uuid
 
 import pytest
 
-from core.tarefas import GerenciadorTarefas
+from core.tarefas import GerenciadorTarefas, _caminho_db_padrao
 
 
 def _projeto_git(tmp_path):
@@ -116,3 +116,71 @@ def test_caminho_nao_allowlisted_e_recusado(tmp_path):
     gestor, _arquivo = _gerenciador(tmp_path)
     with pytest.raises(ValueError, match="somente"):
         gestor.criar_tarefa_testes("../secret.txt")
+
+
+def test_suite_de_engenharia_isola_banco_global_de_tarefas(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_ENGINEERING_TEST", "1")
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    assert _caminho_db_padrao() == tmp_path / "tarefas-engineering-tests.db"
+
+
+def test_validacao_completa_persiste_etapas_allowlisted_e_resumo(tmp_path, monkeypatch):
+    gestor, _arquivo = _gerenciador(tmp_path)
+    criada = gestor.criar_validacao_projeto("Felipe")
+    chamadas = []
+
+    def rodar(comando, identificador, cancelamento, timeout):
+        chamadas.append(comando)
+        texto = "2 passed in 0.01s" if "pytest" in comando else ""
+        return {"codigo": 0, "texto": texto}
+
+    monkeypatch.setattr(gestor, "_rodar", rodar)
+    final = gestor.confirmar(criada["id"])
+
+    assert final["estado"] == "concluida"
+    assert [etapa["estado"] for etapa in final["etapas"]] == ["concluida"] * 5
+    assert [etapa["acao"] for etapa in final["etapas"]] == [
+        "pytest_suite", "compileall", "node_app", "node_orbe", "verificar_diff",
+    ]
+    assert final["resultado"] == {
+        "aprovados": 2, "falhos": 0, "sem_execucao": 0,
+        "compileall": True, "node_app": True, "node_orbe": True, "diff_limpo": True,
+    }
+    assert all(isinstance(comando, list) for comando in chamadas)
+    assert len(chamadas) == 5
+    assert chamadas[0][1:6] == ["-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    assert chamadas[1][1:4] == ["-m", "compileall", "-q"]
+    assert chamadas[2] == ["node", "--check", "interface/web/app.js"]
+    assert chamadas[3] == ["node", "--check", "interface/web/orbe.js"]
+
+
+def test_validacao_completa_invalida_se_head_mudar_antes_da_confirmacao(tmp_path):
+    gestor, arquivo = _gerenciador(tmp_path)
+    criada = gestor.criar_validacao_projeto()
+    arquivo.write_text("def test_novo():\n    assert True\n", encoding="utf-8")
+    subprocess.run(["git", "add", "tests/test_demo.py"], cwd=gestor.raiz, check=True)
+    subprocess.run(["git", "commit", "-qm", "nova revisão"], cwd=gestor.raiz, check=True)
+
+    with pytest.raises(ValueError, match="mudou"):
+        gestor.confirmar(criada["id"])
+    assert gestor.obter(criada["id"])["estado"] == "falhou"
+
+
+def test_validacao_completa_retomada_reinicia_no_checkpoint_salvo(tmp_path, monkeypatch):
+    gestor, _arquivo = _gerenciador(tmp_path)
+    criada = gestor.criar_validacao_projeto()
+    with sqlite3.connect(gestor.caminho) as conn:
+        conn.execute("UPDATE tarefas SET estado='em_execucao',etapa_atual=2 WHERE id=?", (criada["id"],))
+        conn.execute("UPDATE etapas_tarefa SET estado='concluida' WHERE tarefa_id=? AND numero<2", (criada["id"],))
+        conn.execute("UPDATE etapas_tarefa SET estado='em_execucao' WHERE tarefa_id=? AND numero=2", (criada["id"],))
+
+    recuperado = GerenciadorTarefas(gestor.caminho, gestor.raiz)
+    chamadas = []
+    monkeypatch.setattr(recuperado, "_rodar", lambda comando, *_a, **_k: (
+        chamadas.append(comando) or {"codigo": 0, "texto": ""}
+    ))
+    final = recuperado.confirmar(criada["id"], retomar=True)
+
+    assert final["estado"] == "concluida"
+    assert len(chamadas) == 3
+    assert chamadas[0] == ["node", "--check", "interface/web/app.js"]

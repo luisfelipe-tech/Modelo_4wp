@@ -288,6 +288,9 @@ def test_grafo_oferece_edicao_de_nos_relacoes_e_historico():
     assert "editarPonto" in js and "editarRelacao" in js
     assert "grafoInspectorBody').prepend" in js
     assert "textContent = typeof valor" in js
+    assert "Projeção esférica em 3D" in js
+    assert "function animarGrafo(ts)" in js
+    assert "orbe.cpuAtual > 70 ? 100 : 1000 / 30" in js
 
 
 def test_rotas_crud_do_grafo_validam_relacoes_e_historico(tmp_path, monkeypatch):

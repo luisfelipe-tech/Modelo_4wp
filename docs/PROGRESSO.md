@@ -34,7 +34,8 @@
 - SQLite ativa chaves estrangeiras, registra alterações de nós/relações e mantém histórico anterior/posterior.
 - Backend permite editar nós e relações, cria relações só entre nós existentes e remove arestas em cascata ao excluir nós.
 - HUD exibe atributos com inserção DOM segura, permite criar/editar/excluir pontos e relações com confirmação e consultar histórico.
-- Validação: `test_grafo_conhecimento.py` completo (5 aprovados), testes de rota/estrutura HUD (2 aprovados), `node --check`, `compileall` e `git diff --check` aprovados.
+- Pontos reais agora ocupam uma esfera de Fibonacci projetada em 3D com rotação; animação cai de 30 para 10 FPS acima de 70% de CPU e respeita redução de movimento.
+- Validação: `test_grafo_conhecimento.py` completo (5 aprovados), testes de rota/estrutura HUD (2 aprovados; esfera animada novamente validada), `node --check`, `compileall` e `git diff --check` aprovados.
 
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.

@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
       p.style.display = p.id === idEsperado ? (p.id === 'pane-visao_geral' ? 'flex' : 'flex') : 'none';
     });
 
-    if (abaId === 'grafo') carregarGrafo();
+    if (abaId === 'grafo') { carregarGrafo(); iniciarAnimacaoGrafo(); }
     else if (abaId === 'memoria') carregarMemorias();
     else if (abaId === 'sistema') { carregarDiretorio('~'); carregarStatusSistema(); }
     else if (abaId === 'configuracoes') carregarConfiguracoes();
@@ -606,7 +606,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let grafoZoom = 1.0;
   let grafoPan = { x: 0, y: 0 };
   let noSelecionado = null;
-  let grafoProfundidade = 0.28;
+  let grafoRotacao = 0;
+  let grafoUltimoFrame = 0;
+  let grafoAnimacaoAgendada = false;
 
   async function carregarGrafo() {
     try {
@@ -620,6 +622,26 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {
       console.error('Erro ao carregar grafo:', e);
     }
+  }
+
+  function iniciarAnimacaoGrafo() {
+    if (grafoAnimacaoAgendada || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    grafoAnimacaoAgendada = true;
+    requestAnimationFrame(animarGrafo);
+  }
+
+  function animarGrafo(ts) {
+    if (!document.getElementById('pane-grafo').classList.contains('active')) {
+      grafoAnimacaoAgendada = false;
+      return;
+    }
+    const intervalo = orbe.cpuAtual > 70 ? 100 : 1000 / 30;
+    if (ts - grafoUltimoFrame >= intervalo) {
+      grafoUltimoFrame = ts;
+      grafoRotacao = (grafoRotacao + (orbe.cpuAtual > 70 ? 0.008 : 0.018)) % (Math.PI * 2);
+      renderizarGrafo();
+    }
+    requestAnimationFrame(animarGrafo);
   }
 
   function renderizarGrafo() {
@@ -642,25 +664,29 @@ document.addEventListener('DOMContentLoaded', () => {
     const nosIds = new Set(nosFiltrados.map(n => n.id));
     const arestasFiltradas = grafoDados.arestas.filter(a => nosIds.has(a.origem) && nosIds.has(a.destino));
 
-    // Layout em círculo/força simples
+    // Projeção esférica em 3D com rotação suave; os pontos vêm apenas do SQLite.
     const posicoes = {};
     const cx = w / 2 + grafoPan.x;
     const cy = h / 2 + grafoPan.y;
     const raioOrbita = Math.min(w, h) * 0.38 * grafoZoom;
+    const totalNos = Math.max(1, nosFiltrados.length);
+    const anguloDourado = Math.PI * (3 - Math.sqrt(5));
 
     nosFiltrados.forEach((no, idx) => {
       if (no.id === 'jarvis_core') {
-        posicoes[no.id] = { x: cx, y: cy };
+        posicoes[no.id] = { x: cx, y: cy, z: 1, escala: 1.22 };
       } else {
-        const ang = (idx / (nosFiltrados.length - (nosFiltrados.some(n => n.id === 'jarvis_core') ? 1 : 0))) * Math.PI * 2;
-        // Projeção pseudo-3D estável: cada entidade mantém sua posição,
-        // enquanto profundidade controla escala, brilho e ordem visual.
-        const profundidade = Math.sin(ang + grafoProfundidade);
-        const escalaZ = 0.82 + ((profundidade + 1) / 2) * 0.28;
+        const esferaIdx = idx - (nosFiltrados.some(n => n.id === 'jarvis_core') && idx > 0 ? 1 : 0);
+        const yEsfera = 1 - 2 * ((esferaIdx + 0.5) / Math.max(1, totalNos - (nosFiltrados.some(n => n.id === 'jarvis_core') ? 1 : 0)));
+        const raioSecao = Math.sqrt(Math.max(0, 1 - yEsfera * yEsfera));
+        const theta = esferaIdx * anguloDourado + grafoRotacao;
+        const xEsfera = Math.cos(theta) * raioSecao;
+        const zEsfera = Math.sin(theta) * raioSecao;
+        const escalaZ = 0.78 + ((zEsfera + 1) / 2) * 0.34;
         posicoes[no.id] = {
-          x: cx + Math.cos(ang) * raioOrbita * escalaZ,
-          y: cy + Math.sin(ang) * raioOrbita * 0.78 * escalaZ,
-          z: profundidade,
+          x: cx + xEsfera * raioOrbita * escalaZ,
+          y: cy + yEsfera * raioOrbita * 0.78 * escalaZ,
+          z: zEsfera,
           escala: escalaZ,
         };
       }
@@ -686,7 +712,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // 2. Nós
-    nosFiltrados.forEach(no => {
+    [...nosFiltrados].sort((a, b) => posicoes[a.id].z - posicoes[b.id].z).forEach(no => {
       const p = posicoes[no.id];
       if (!p) return;
 

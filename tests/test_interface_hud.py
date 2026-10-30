@@ -252,3 +252,13 @@ def test_configuracao_de_roteamento_manual_tem_seletores_funcionais():
     assert 'id="cfgModeloManual"' in html
     assert "carregarSelecaoModelo(configModelosAtual, cfg.provedores || [])" in js
     assert "permitir_fallback" in js
+
+
+def test_botao_tela_cheia_alterna_para_restaurar():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "interface" / "web"
+    html = (web / "index.html").read_text(encoding="utf8")
+    js = (web / "app.js").read_text(encoding="utf8")
+    assert 'id="btnModoTelaCheia"' in html
+    assert "modoJanelaAtual === 'tela_cheia' ? 'compacto' : 'tela_cheia'" in js
+    assert "'RESTAURAR' : 'TELA CHEIA'" in js

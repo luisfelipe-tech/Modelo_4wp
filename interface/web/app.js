@@ -56,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let wsReconnectTimer = null;
   let wsHeartbeatTimer = null;
   let wsReconnectDelay = 1000;
+  let modoJanelaAtual = 'compacto';
   const token = window.JARVIS_TOKEN || '';
 
   // =========================================================================
@@ -1452,13 +1453,17 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   btnModoTelaCheia.addEventListener('click', () => {
-    enviarMensagemWS('comando_janela', { acao: 'tela_cheia' });
-    aplicarModoJanelaCSS('tela_cheia');
+    const modo = modoJanelaAtual === 'tela_cheia' ? 'compacto' : 'tela_cheia';
+    enviarMensagemWS('comando_janela', { acao: modo });
+    aplicarModoJanelaCSS(modo);
   });
 
   carregarArquivosRapidos();
 
   function aplicarModoJanelaCSS(modo) {
+    if (modo === 'modo_tela_cheia') modo = 'tela_cheia';
+    if (modo === 'modo_compacto') modo = 'compacto';
+    if (modo === 'modo_widget') modo = 'widget';
     document.body.classList.remove('modo-widget', 'modo-compacto', 'modo-tela-cheia');
     if (modo === 'widget' || modo === 'modo_widget') {
       document.body.classList.add('modo-widget');
@@ -1467,10 +1472,16 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (modo === 'tela_cheia' || modo === 'modo_tela_cheia') {
       document.body.classList.add('modo-tela-cheia');
     }
+    if (['tela_cheia', 'compacto', 'widget'].includes(modo)) modoJanelaAtual = modo;
+    btnModoTelaCheia.textContent = modoJanelaAtual === 'tela_cheia' ? 'RESTAURAR' : 'TELA CHEIA';
+    btnModoTelaCheia.title = modoJanelaAtual === 'tela_cheia' ? 'Restaurar janela' : 'Ativar tela cheia';
     setTimeout(() => orbe.redimensionar(), 100);
   }
 
   // Inicializar WebSocket e HUD
+  fetch('/api/configuracoes').then(resp => resp.ok ? resp.json() : null).then(cfg => {
+    if (cfg?.interface?.modo_janela) aplicarModoJanelaCSS(cfg.interface.modo_janela);
+  }).catch(() => {});
   carregarListaConversas();
   conectarWS();
 });

@@ -66,3 +66,25 @@ def test_gerenciador_janela_modos(tmp_path):
     resp_mostrar = janela.mostrar()
     assert "restaurada" in resp_mostrar
     assert janela.visivel is True
+
+
+def test_tela_cheia_alterna_e_restauracao_sincroniza_janela():
+    janela = GerenciadorJanela(url="http://127.0.0.1:8765")
+    nativa = MagicMock()
+    janela._janela_webview = nativa
+
+    janela.definir_modo("tela_cheia")
+    janela.definir_modo("tela_cheia")
+    assert nativa.toggle_fullscreen.call_count == 1
+
+    janela.definir_modo("compacto")
+    assert nativa.toggle_fullscreen.call_count == 2
+    nativa.resize.assert_called_with(1080, 720)
+    assert nativa.on_top is False
+
+    janela.definir_modo("widget")
+    assert nativa.resize.call_args.args == (400, 480)
+    assert nativa.on_top is True
+
+    with pytest.raises(ValueError):
+        janela.definir_modo("invalido")

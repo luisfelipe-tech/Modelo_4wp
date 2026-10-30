@@ -18,6 +18,12 @@
 - Rota `somente_local` mantém prioridade sobre seleção manual; telemetria identifica modo, categoria e motivo operacional do roteamento.
 - Validação: `test_roteador_modelos.py` (10 aprovados), teste estrutural do seletor HUD (1 aprovado), `node --check`, `compileall` e `git diff --check` aprovados. Suíte combinada da interface travou em teste ASGI e foi interrompida.
 
+## Fase 7 — Alternância de tela cheia e restauração
+- Transições entre tela cheia, compacto e widget agora atualizam a janela nativa, tamanho e estado sempre no topo sem alternar tela cheia duas vezes.
+- Botão muda para RESTAURAR em tela cheia, retorna ao modo compacto e reflete comandos publicados pelo backend.
+- Modos inválidos são recusados explicitamente.
+- Validação: `test_janela.py` completo (4 aprovados), 2 testes focados de interface, `node --check`, `compileall` e `git diff --check` aprovados.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

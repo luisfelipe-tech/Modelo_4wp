@@ -111,9 +111,12 @@ class GerenciadorJanela:
 
     def definir_modo(self, modo: str, publicar_evento: bool = True) -> str:
         """Altera entre 'tela_cheia', 'compacto' e 'widget'."""
+        if modo not in {"tela_cheia", "compacto", "widget"}:
+            raise ValueError("Modo de janela inválido.")
         with self._lock:
             self._em_atualizacao = True
             try:
+                modo_anterior = self.modo_atual
                 self.modo_atual = modo
                 cfg = self.config_mgr.obter_interface()
                 cfg["modo_janela"] = modo
@@ -122,13 +125,17 @@ class GerenciadorJanela:
                 if self._janela_webview:
                     try:
                         if modo == "tela_cheia":
-                            self._janela_webview.toggle_fullscreen()
-                        elif modo == "widget":
-                            self._janela_webview.resize(400, 480)
-                            self._janela_webview.on_top = True
+                            if modo_anterior != "tela_cheia":
+                                self._janela_webview.toggle_fullscreen()
                         else:
-                            self._janela_webview.resize(1080, 720)
-                            self._janela_webview.on_top = False
+                            if modo_anterior == "tela_cheia":
+                                self._janela_webview.toggle_fullscreen()
+                            if modo == "widget":
+                                self._janela_webview.resize(400, 480)
+                                self._janela_webview.on_top = True
+                            else:
+                                self._janela_webview.resize(1080, 720)
+                                self._janela_webview.on_top = False
                     except Exception:
                         pass
 

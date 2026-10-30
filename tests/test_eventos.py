@@ -48,6 +48,13 @@ def test_barramento_snapshot():
     assert snapshot["estado"] == "pensando"
 
 
+def test_snapshot_nao_inventa_modelo_ou_metricas_do_sistema():
+    snapshot = BarramentoEventos().obter_snapshot()
+    assert snapshot["modelo_em_uso"]["provedor"] == "não consultado"
+    assert snapshot["modelo_em_uso"]["modelo"] == "aguardando primeira requisição"
+    assert snapshot["sistema"] is None
+
+
 def test_barramento_publica_medidas_de_latencia():
     bus = BarramentoEventos()
     recebidos = []

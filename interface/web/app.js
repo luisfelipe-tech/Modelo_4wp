@@ -36,6 +36,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const aiModelo = document.getElementById('aiModelo');
   const aiConsumo = document.getElementById('aiConsumo');
+  const aiStatus = document.getElementById('aiStatus');
+  const aiLatencia = document.getElementById('aiLatencia');
+  const aiTokensUltima = document.getElementById('aiTokensUltima');
 
   const chatFeed = document.getElementById('chatFeed');
   const chatForm = document.getElementById('chatForm');
@@ -234,6 +237,28 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'uso_do_dia':
         if (dados) {
           aiConsumo.textContent = `${dados.requisicoes || 0} req / ${dados.tokens || 0} tok`;
+        }
+        break;
+
+      case 'ia_status':
+        if (dados && aiStatus) {
+          const rotulos = {
+            ocioso: 'SEM REQUISIÇÃO',
+            em_andamento: 'EM ANDAMENTO',
+            concluido: 'CONCLUÍDA',
+            falha: 'FALHA NO PROVEDOR',
+            indisponivel: 'SEM PROVEDOR DISPONÍVEL',
+          };
+          aiStatus.textContent = rotulos[dados.estado] || String(dados.estado || 'DESCONHECIDO').toUpperCase();
+          aiStatus.title = dados.etapa || '';
+          if (Number.isFinite(Number(dados.latencia_ms))) {
+            aiLatencia.textContent = `${Number(dados.latencia_ms).toLocaleString('pt-BR')} ms`;
+          }
+          const temTokens = dados.tokens_disponiveis === true &&
+            Number.isFinite(Number(dados.tokens_entrada)) && Number.isFinite(Number(dados.tokens_saida));
+          aiTokensUltima.textContent = temTokens
+            ? `${Number(dados.tokens_entrada)} entrada / ${Number(dados.tokens_saida)} saída`
+            : (dados.estado === 'concluido' ? 'não informado pelo provedor' : aiTokensUltima.textContent);
         }
         break;
 

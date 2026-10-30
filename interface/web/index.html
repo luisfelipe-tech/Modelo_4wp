@@ -74,13 +74,13 @@
           <div class="hud-card system-card">
             <div class="card-header">
               <span class="card-title">DIAGNÓSTICO DO SISTEMA</span>
-              <span class="card-badge" id="cpuBadge">CPU: 0%</span>
+                  <span class="card-badge" id="cpuBadge">CPU: —</span>
             </div>
             <div class="system-bars">
               <div class="meter-group">
                 <div class="meter-labels">
                   <span>CPU USAGE</span>
-                  <span id="cpuText">0%</span>
+                  <span id="cpuText">—</span>
                 </div>
                 <div class="meter-track">
                   <div class="meter-fill" id="cpuFill"></div>
@@ -89,7 +89,7 @@
               <div class="meter-group">
                 <div class="meter-labels">
                   <span>RAM ALLOC</span>
-                  <span id="ramText">0%</span>
+                  <span id="ramText">—</span>
                 </div>
                 <div class="meter-track">
                   <div class="meter-fill" id="ramFill"></div>
@@ -134,11 +134,23 @@
             </div>
             <div class="ai-info-row">
               <span class="ai-label">MODELO:</span>
-              <span class="ai-val" id="aiModelo">Carregando...</span>
+              <span class="ai-val" id="aiModelo">Aguardando requisição</span>
             </div>
             <div class="ai-info-row">
               <span class="ai-label">CONSUMO HOJE:</span>
-              <span class="ai-val" id="aiConsumo">Carregando...</span>
+              <span class="ai-val" id="aiConsumo">Aguardando dados</span>
+            </div>
+            <div class="ai-info-row">
+              <span class="ai-label">ESTADO DA REQUISIÇÃO:</span>
+              <span class="ai-val" id="aiStatus">SEM REQUISIÇÃO</span>
+            </div>
+            <div class="ai-info-row">
+              <span class="ai-label">ÚLTIMA LATÊNCIA:</span>
+              <span class="ai-val" id="aiLatencia">—</span>
+            </div>
+            <div class="ai-info-row">
+              <span class="ai-label">TOKENS DA ÚLTIMA:</span>
+              <span class="ai-val" id="aiTokensUltima">—</span>
             </div>
           </div>
 

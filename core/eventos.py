@@ -28,8 +28,9 @@ class BarramentoEventos:
             "uso_do_dia": {"requisicoes": 0, "tokens": 0},
             "tarefa": None,
             "opcoes": None,
-            "modelo_em_uso": {"provedor": "local", "modelo": "qwen3:1.7b", "contexto": 40960},
-            "sistema": {"cpu_percent": 0.0, "ram_percent": 0.0},
+            "modelo_em_uso": {"provedor": "não consultado", "modelo": "aguardando primeira requisição"},
+            "ia_status": {"estado": "ocioso", "etapa": "aguardando solicitação"},
+            "sistema": None,
             "cor": {"cor_base": "laranja", "matiz_graus": 28},
         }
 

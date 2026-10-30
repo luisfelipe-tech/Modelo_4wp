@@ -120,7 +120,13 @@ def test_sem_chaves_faz_fallback_direto_ollama(rate_tracker):
     assert chamada.kwargs["json"]["think"] is False
 
 
-def test_selecao_manual_usa_modelo_escolhido(rate_tracker):
+def test_selecao_manual_usa_modelo_escolhido(rate_tracker, monkeypatch):
+    from core.eventos import BarramentoEventos
+    import core.roteador_modelos as modulo_roteador
+    bus = BarramentoEventos()
+    eventos = []
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    monkeypatch.setattr(modulo_roteador, "barramento", bus)
     http = MagicMock()
     resp = MagicMock(status_code=200, headers={})
     resp.json.return_value = {
@@ -143,6 +149,11 @@ def test_selecao_manual_usa_modelo_escolhido(rate_tracker):
     assert resultado.provedor == "groq"
     assert http.post.call_count == 1
     assert http.post.call_args.kwargs["json"]["model"] == "llama-3.1-8b-instant"
+    status_ia = [dados for tipo, dados in eventos if tipo == "ia_status"]
+    assert [item["estado"] for item in status_ia] == ["em_andamento", "concluido"]
+    assert status_ia[-1]["provedor"] == "groq"
+    assert status_ia[-1]["tokens_disponiveis"] is True
+    assert status_ia[-1]["latencia_ms"] >= 0
 
 
 def test_selecao_manual_sem_fallback_nao_tenta_outro_provedor(rate_tracker):

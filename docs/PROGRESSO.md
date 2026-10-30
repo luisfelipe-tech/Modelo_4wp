@@ -24,6 +24,12 @@
 - Modos inválidos são recusados explicitamente.
 - Validação: `test_janela.py` completo (4 aprovados), 2 testes focados de interface, `node --check`, `compileall` e `git diff --check` aprovados.
 
+## Fase 5 — Observabilidade real das requisições de IA
+- Painel recebe início, fallback, sucesso e falha de cada tentativa, com provedor/modelo e latência medida.
+- Tokens da última resposta aparecem somente quando o provedor informa uso; contadores ausentes ficam identificados como não informados.
+- Snapshot inicial não declara modelo nem métricas de CPU/RAM fictícias; campos aguardam a primeira medição real.
+- Validação: `test_roteador_modelos.py` e `test_eventos.py` (16 aprovados), teste estrutural do painel (1 aprovado), `node --check`, `compileall` e `git diff --check` aprovados.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

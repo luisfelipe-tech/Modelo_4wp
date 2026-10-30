@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -222,6 +223,7 @@ class RoteadorModelos:
                 try:
                     if prov_nome == "ollama":
                         ollama_ja_tentado = True
+                    inicio_requisicao = time.perf_counter()
                     barramento.publicar(
                         "modelo_em_uso",
                         {"provedor": prov_nome, "modelo": modelo,
@@ -230,6 +232,11 @@ class RoteadorModelos:
                          "motivo": "seleção manual" if modo_manual and prov_nome == selecao.get("provedor") else "roteamento por categoria e disponibilidade",
                          **({"contexto": int(p_info.get("contexto", 40960))} if prov_nome == "ollama" else {})},
                     )
+                    barramento.publicar("ia_status", {
+                        "estado": "em_andamento", "etapa": "aguardando resposta do modelo",
+                        "provedor": prov_nome, "modelo": modelo, "categoria": categoria,
+                        "modo": "manual" if modo_manual else "automatico",
+                    })
 
                     self.rate_tracker.registrar_requisicao_feita(prov_nome)
 
@@ -264,6 +271,15 @@ class RoteadorModelos:
                             prov_nome, modelo, tokens_p, tokens_r
                         )
                         barramento.publicar("uso_do_dia", self.rate_tracker.obter_uso_hoje())
+                        barramento.publicar("ia_status", {
+                            "estado": "concluido", "etapa": "resposta recebida",
+                            "provedor": prov_nome, "modelo": modelo,
+                            "latencia_ms": round((time.perf_counter() - inicio_requisicao) * 1000, 2),
+                            "tokens_entrada": tokens_p, "tokens_saida": tokens_r,
+                            "tokens_disponiveis": bool(resultado.get("usage_disponivel", any(
+                                chave in usage for chave in ("prompt_tokens", "completion_tokens")
+                            ))),
+                        })
 
                         try:
                             auditoria.registrar(
@@ -294,6 +310,11 @@ class RoteadorModelos:
                         f"{prov_nome}/{modelo}: HTTP {status}"
                         + (f" — {detalhe}" if detalhe else "")
                     )
+                    barramento.publicar("ia_status", {
+                        "estado": "falha", "etapa": "provedor recusou a requisição",
+                        "provedor": prov_nome, "modelo": modelo, "http_status": status,
+                        "latencia_ms": round((time.perf_counter() - inicio_requisicao) * 1000, 2),
+                    })
 
                     if status == 429:
                         self.rate_tracker.bloquear_temporariamente(
@@ -318,6 +339,13 @@ class RoteadorModelos:
                         )
 
                 except Exception as exc:
+                    if "inicio_requisicao" in locals():
+                        barramento.publicar("ia_status", {
+                            "estado": "falha", "etapa": "erro de conexão com o provedor",
+                            "provedor": prov_nome, "modelo": modelo,
+                            "erro": type(exc).__name__,
+                            "latencia_ms": round((time.perf_counter() - inicio_requisicao) * 1000, 2),
+                        })
                     ultimo_erro = (
                         f"{prov_nome}/{modelo}: "
                         f"{type(exc).__name__}: {exc}"
@@ -336,6 +364,18 @@ class RoteadorModelos:
         fallback_local_permitido = not modo_manual or selecao.get("permitir_fallback", True)
         if not ollama_ja_tentado and fallback_local_permitido:
             try:
+                inicio_requisicao = time.perf_counter()
+                barramento.publicar("modelo_em_uso", {
+                    "provedor": "ollama", "modelo": modelo_local,
+                    "contexto": int(p_ollama.get("contexto", 40960)),
+                    "modo": "manual" if modo_manual else "automatico",
+                    "categoria": categoria,
+                    "motivo": "fallback local" if not modo_manual else "fallback permitido",
+                })
+                barramento.publicar("ia_status", {
+                    "estado": "em_andamento", "etapa": "fallback para o modelo local",
+                    "provedor": "ollama", "modelo": modelo_local, "categoria": categoria,
+                })
                 sucesso, resultado, _, status = self._fazer_requisicao(
                     base_url=p_ollama.get("base_url", "http://localhost:11434/v1"),
                     api_key="local-ollama",
@@ -359,6 +399,15 @@ class RoteadorModelos:
                         "contexto": int(p_ollama.get("contexto", 40960)),
                     })
                     barramento.publicar("uso_do_dia", self.rate_tracker.obter_uso_hoje())
+                    barramento.publicar("ia_status", {
+                        "estado": "concluido", "etapa": "resposta recebida",
+                        "provedor": "ollama", "modelo": modelo_local,
+                        "latencia_ms": round((time.perf_counter() - inicio_requisicao) * 1000, 2),
+                        "tokens_entrada": tokens_p, "tokens_saida": tokens_r,
+                        "tokens_disponiveis": bool(resultado.get("usage_disponivel", any(
+                            chave in usage for chave in ("prompt_tokens", "completion_tokens")
+                        ))),
+                    })
                     return RespostaLLM(
                         conteudo=conteudo.strip(),
                         provedor="ollama",
@@ -371,8 +420,19 @@ class RoteadorModelos:
                 ultimo_erro += f"; Ollama HTTP {status}: {detalhe}"
 
             except Exception as exc:
+                if "inicio_requisicao" in locals():
+                    barramento.publicar("ia_status", {
+                        "estado": "falha", "etapa": "erro de conexão com o modelo local",
+                        "provedor": "ollama", "modelo": modelo_local,
+                        "erro": type(exc).__name__,
+                        "latencia_ms": round((time.perf_counter() - inicio_requisicao) * 1000, 2),
+                    })
                 ultimo_erro += f"; Ollama indisponível: {type(exc).__name__}: {exc}"
 
+        barramento.publicar("ia_status", {
+            "estado": "indisponivel", "etapa": "nenhum provedor respondeu",
+            "modo": "manual" if modo_manual else "automatico",
+        })
         try:
             tratamento = self.config_mgr.obter_personalidade().get(
                 "tratamento", "senhor"
@@ -529,6 +589,7 @@ class RoteadorModelos:
                                                    "tool_calls": mensagem.get("tool_calls", [])}}],
                         "usage": {"prompt_tokens": dados.get("prompt_eval_count", 0),
                                   "completion_tokens": dados.get("eval_count", 0)},
+                        "usage_disponivel": "prompt_eval_count" in dados or "eval_count" in dados,
                     }
                 return True, dados, headers_dict, 200
 

@@ -1,5 +1,13 @@
 # Progresso J.A.R.V.I.S.
 
+## Fechamento desta entrega — validação consolidada
+- Suítes sem sobreposição: 215 testes aprovados; 5 casos foram deliberadamente excluídos/deselecionados por bloqueios ASGI/asyncio observados neste ambiente. Não houve falhas nos casos executados.
+- Interface: 15 testes aprovados; quatro casos TestClient/ASGI não concluíram. Correções do agente: 31 aprovados; um caso com `asyncio.to_thread` não concluiu durante o encerramento do executor.
+- `node --check` em `app.js` e `orbe.js`, `compileall` e `git diff --check` aprovados.
+- Limites ainda pendentes de validação: captura/reprodução em hardware físico (nenhuma placa de som exposta), inspeção da janela WebKit/pywebview em desktop, execução de suíte ASGI completa em ambiente normal, OCR de documentos escaneados e rotinas autônomas genéricas/plugins dinâmicos.
+- A execução de tarefas atualmente cobre diário de solicitações do chat e automações locais de diagnóstico somente leitura; isso não equivale a um agente genérico autorizado a executar qualquer objetivo ou comando.
+- `config/interface.yaml` já estava modificado antes deste fechamento e foi preservado fora dos commits desta entrega.
+
 ## Fase 1 — Idempotência de mensagens do chat
 - Interface atribui ID único aos envios e o servidor ignora somente retransmissões do mesmo ID por até cinco minutos.
 - Mensagens com texto igual e IDs diferentes continuam sendo processadas; clientes antigos mantêm deduplicação temporal compatível.

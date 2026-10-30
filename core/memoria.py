@@ -143,6 +143,26 @@ class GerenciadorMemoria:
             ).fetchall()
             return [dict(row) for row in rows]
 
+    def buscar_conversas(self, termo: str, limite: int = 100) -> List[Dict[str, Any]]:
+        """Busca conversas por título ou conteúdo das mensagens, sem expor outras tabelas."""
+        termo = str(termo or "").strip()
+        if not termo:
+            return self.listar_conversas(limite)
+        padrao = f"%{termo}%"
+        with self._lock, self._obter_conexao() as conn:
+            rows = conn.execute(
+                """
+                SELECT c.* FROM conversas c
+                WHERE c.titulo LIKE ? OR EXISTS (
+                    SELECT 1 FROM mensagens m
+                    WHERE m.conversa_id = c.id AND m.texto LIKE ?
+                )
+                ORDER BY c.atualizada_em DESC, c.id DESC LIMIT ?
+                """,
+                (padrao, padrao, max(1, int(limite))),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
     def renomear_conversa(self, conversa_id: int, titulo: str) -> bool:
         titulo = str(titulo or "").strip()
         if not titulo:

@@ -120,6 +120,17 @@ def test_buscar_mensagens_usa_fts_ou_fallback_like(db_teste):
     assert "servidor azul" in resultado_like[0]["texto"]
 
 
+def test_buscar_conversas_por_titulo_ou_conteudo(db_teste):
+    primeira = db_teste.criar_conversa("Projeto Astronomia")
+    segunda = db_teste.criar_conversa("Notas pessoais")
+    db_teste.adicionar_mensagem(segunda["id"], "usuario", "O telescópio está calibrado")
+
+    por_titulo = db_teste.buscar_conversas("Astronomia")
+    por_mensagem = db_teste.buscar_conversas("telescópio")
+    assert [item["id"] for item in por_titulo] == [primeira["id"]]
+    assert [item["id"] for item in por_mensagem] == [segunda["id"]]
+
+
 def test_conversas_e_mensagens_persistem_ao_reabrir_banco(tmp_path):
     caminho = tmp_path / "historico.db"
     primeira_instancia = GerenciadorMemoria(db_path=caminho)

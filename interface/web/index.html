@@ -507,6 +507,14 @@
 
     <!-- Rodapé: Chat Embutido Persistente em Todas as Telas -->
     <footer class="hud-footer">
+      <div class="chat-conversation-tools" aria-label="Gerenciar conversas">
+        <select id="conversaSelect" aria-label="Conversa atual"><option value="">Carregando conversas…</option></select>
+        <input id="conversaBusca" type="search" placeholder="Buscar conversas" aria-label="Buscar conversas" />
+        <button type="button" class="hud-btn-mini" id="btnNovaConversa">NOVA</button>
+        <button type="button" class="hud-btn-mini" id="btnRenomearConversa">RENOMEAR</button>
+        <button type="button" class="hud-btn-mini" id="btnExcluirConversa">EXCLUIR</button>
+        <span id="conversaStatus" role="status" aria-live="polite"></span>
+      </div>
       <div class="chat-feed" id="chatFeed">
         <div class="chat-msg system">
           <span class="sender">SISTEMA:</span>

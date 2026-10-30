@@ -525,7 +525,7 @@ body.hud-body {
    Footer & Chat
    ========================================================================== */
 .hud-footer {
-  height: 140px;
+  height: 168px;
   display: flex;
   flex-direction: column;
   background: var(--c-bg-card);
@@ -535,6 +535,31 @@ body.hud-body {
   padding: 8px 12px;
   gap: 8px;
 }
+
+.chat-conversation-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 26px;
+}
+.chat-conversation-tools select,
+.chat-conversation-tools input {
+  min-width: 0;
+  height: 26px;
+  color: var(--c-text);
+  background: rgba(4, 7, 11, .82);
+  border: 1px solid var(--c-border);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font: inherit;
+  font-size: .68rem;
+}
+.chat-conversation-tools select { flex: 1 1 240px; }
+.chat-conversation-tools input { flex: 0 1 180px; }
+.chat-conversation-tools button { white-space: nowrap; }
+#conversaStatus { color: var(--c-text-muted); font-size: .65rem; }
+.chat-feed { min-height: 34px; }
 
 .chat-feed {
   flex: 1;
@@ -1330,6 +1355,8 @@ body.hud-body {
   .hud-sidebar { flex:none; max-height:44vh; }
   .pesquisa-content-area, .sistema-grid-layout, .config-grid-layout { grid-template-columns:1fr; overflow:visible; }
   .chat-input-bar { position:sticky; bottom:0; height:38px; }
+  .chat-conversation-tools input { flex-basis: 110px; }
+  .chat-conversation-tools button { padding-inline: 5px; font-size: .55rem; }
   .hud-nav-tabs { max-width:calc(100vw - 16px); }
   .hud-btn-voice { padding:0 7px; font-size:.58rem; }
 }

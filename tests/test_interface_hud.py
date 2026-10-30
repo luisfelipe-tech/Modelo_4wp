@@ -227,3 +227,16 @@ def test_orbe_hud_e_grafo_usam_profundidade_responsiva():
     assert "const profundidade = Math.sin(ang + grafoProfundidade)" in app
     assert "perspective(1100px) rotateX(5deg)" in css
     assert "prefers-reduced-motion" in css
+
+
+def test_hud_expoe_controles_integrados_de_conversa():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "interface" / "web"
+    html = (web / "index.html").read_text(encoding="utf8")
+    js = (web / "app.js").read_text(encoding="utf8")
+    assert 'id="conversaSelect"' in html
+    assert 'id="conversaBusca"' in html
+    for identificador in ("btnNovaConversa", "btnRenomearConversa", "btnExcluirConversa"):
+        assert f'id="{identificador}"' in html
+    assert "/api/conversas?busca=" in js
+    assert "/ativar`" in js

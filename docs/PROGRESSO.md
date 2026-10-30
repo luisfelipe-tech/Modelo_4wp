@@ -6,6 +6,12 @@
 - Cache de IDs é limitado a 2.048 entradas.
 - Validação: `test_chat_web.py` (8 aprovados), `node --check` e `git diff --check` aprovados.
 
+## Fase 2 — Navegação e recuperação de conversas
+- HUD permite buscar por título ou conteúdo, criar, renomear, excluir e abrir conversas persistidas.
+- A ativação restaura mensagens e sincroniza o identificador usado pela sessão de voz.
+- Busca SQL usa parâmetros e restringe resultados a conversas e mensagens existentes.
+- Validação: `test_chat_web.py` e `test_memoria_persistente.py` (20 aprovados), teste estrutural do HUD (1 aprovado), `node --check`, `compileall` e `git diff --check` aprovados. A seleção ampla que incluía testes ASGI conhecidos travou e foi interrompida.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

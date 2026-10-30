@@ -201,7 +201,10 @@ class ServidorHUD:
             return {"sucesso": sucesso}
 
         @self.app.get("/api/conversas")
-        async def api_listar_conversas():
+        async def api_listar_conversas(busca: str = ""):
+            buscar = getattr(self.memoria, "buscar_conversas", None)
+            if busca.strip() and callable(buscar):
+                return buscar(busca)
             return self.memoria.listar_conversas()
 
         @self.app.post("/api/conversas")
@@ -218,6 +221,22 @@ class ServidorHUD:
         async def api_renomear_conversa(conversa_id: int, dados: Dict[str, Any]):
             sucesso = self.memoria.renomear_conversa(conversa_id, dados.get("titulo", ""))
             return {"sucesso": sucesso}
+
+        @self.app.post("/api/conversas/{conversa_id}/ativar")
+        async def api_ativar_conversa(conversa_id: int):
+            conversas = self.memoria.listar_conversas(limite=10000)
+            conversa = next((c for c in conversas if int(c["id"]) == conversa_id), None)
+            if conversa is None:
+                raise HTTPException(status_code=404, detail="Conversa não encontrada.")
+            with self._lock_conversa:
+                self._conversa_atual_id = conversa_id
+            sessao_voz = getattr(self.cerebro, "sessao_voz", None)
+            if sessao_voz is not None:
+                sessao_voz._conversa_atual_id = conversa_id
+            return {
+                "conversa": conversa,
+                "mensagens": self.memoria.obter_mensagens(conversa_id, limite=500),
+            }
 
         @self.app.delete("/api/conversas/{conversa_id}")
         async def api_excluir_conversa(conversa_id: int):

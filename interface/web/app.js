@@ -40,6 +40,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const chatFeed = document.getElementById('chatFeed');
   const chatForm = document.getElementById('chatForm');
   const chatInput = document.getElementById('chatInput');
+  const conversaSelect = document.getElementById('conversaSelect');
+  const conversaBusca = document.getElementById('conversaBusca');
+  const conversaStatus = document.getElementById('conversaStatus');
+  let conversaAtualId = null;
+  let temporizadorBuscaConversas = null;
 
   const btnModoWidget = document.getElementById('btnModoWidget');
   const btnModoCompacto = document.getElementById('btnModoCompacto');
@@ -445,6 +450,121 @@ document.addEventListener('DOMContentLoaded', () => {
     chatFeed.appendChild(msgDiv);
     chatFeed.scrollTop = chatFeed.scrollHeight;
   }
+
+  function statusConversa(texto, erro = false) {
+    conversaStatus.textContent = texto;
+    conversaStatus.style.color = erro ? '#ffb27a' : '';
+  }
+
+  async function carregarListaConversas(busca = '') {
+    try {
+      const resp = await fetch(`/api/conversas?busca=${encodeURIComponent(busca)}`);
+      if (!resp.ok) throw new Error('Não foi possível carregar as conversas.');
+      const conversas = await resp.json();
+      const tituloAtivo = conversaSelect.selectedOptions[0]?.textContent || `Conversa ${conversaAtualId || ''}`;
+      conversaSelect.replaceChildren();
+      if (!conversas.length) {
+        if (conversaAtualId !== null) {
+          const ativa = document.createElement('option');
+          ativa.value = String(conversaAtualId);
+          ativa.textContent = `ATIVA · ${tituloAtivo}`;
+          conversaSelect.appendChild(ativa);
+          conversaSelect.value = ativa.value;
+          return;
+        }
+        const vazio = document.createElement('option');
+        vazio.value = '';
+        vazio.textContent = busca ? 'Nenhuma conversa encontrada' : 'Sem conversas';
+        conversaSelect.appendChild(vazio);
+        return;
+      }
+      for (const conversa of conversas) {
+        const option = document.createElement('option');
+        option.value = String(conversa.id);
+        option.textContent = conversa.titulo || `Conversa ${conversa.id}`;
+        conversaSelect.appendChild(option);
+      }
+      const atualExiste = conversas.some(c => Number(c.id) === Number(conversaAtualId));
+      if (conversaAtualId !== null && !atualExiste) {
+        const ativa = document.createElement('option');
+        ativa.value = String(conversaAtualId);
+        ativa.textContent = `ATIVA · ${tituloAtivo}`;
+        conversaSelect.prepend(ativa);
+      }
+      const escolhida = conversaAtualId !== null ? conversaAtualId : conversas[0].id;
+      conversaSelect.value = String(escolhida);
+      if (conversaAtualId === null && escolhida !== undefined) conversaAtualId = Number(escolhida);
+    } catch (erro) {
+      statusConversa(erro.message || 'Falha ao carregar conversas.', true);
+    }
+  }
+
+  async function ativarConversa(id) {
+    if (!id) return;
+    statusConversa('Abrindo…');
+    try {
+      const resp = await fetch(`/api/conversas/${encodeURIComponent(id)}/ativar`, { method: 'POST' });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || 'Não foi possível abrir a conversa.');
+      conversaAtualId = Number(dados.conversa.id);
+      chatFeed.replaceChildren();
+      for (const item of (dados.mensagens || [])) {
+        const origem = ['usuario', 'user'].includes(item.papel) ? 'usuario' : 'jarvis';
+        adicionarMensagemChat(origem, item.texto || '');
+      }
+      statusConversa('Conversa aberta');
+      window.setTimeout(() => { if (conversaStatus.textContent === 'Conversa aberta') statusConversa(''); }, 1800);
+    } catch (erro) {
+      statusConversa(erro.message || 'Falha ao abrir conversa.', true);
+    }
+  }
+
+  conversaSelect.addEventListener('change', () => ativarConversa(conversaSelect.value));
+  conversaBusca.addEventListener('input', () => {
+    window.clearTimeout(temporizadorBuscaConversas);
+    temporizadorBuscaConversas = window.setTimeout(
+      () => carregarListaConversas(conversaBusca.value.trim()), 180
+    );
+  });
+  document.getElementById('btnNovaConversa').addEventListener('click', async () => {
+    try {
+      const resp = await fetch('/api/conversas', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || 'Não foi possível criar conversa.');
+      conversaAtualId = Number(dados.id);
+      await carregarListaConversas(conversaBusca.value.trim());
+      await ativarConversa(conversaAtualId);
+    } catch (erro) { statusConversa(erro.message || 'Falha ao criar conversa.', true); }
+  });
+  document.getElementById('btnRenomearConversa').addEventListener('click', async () => {
+    const atual = conversaSelect.selectedOptions[0];
+    if (!conversaAtualId || !atual) return;
+    const titulo = window.prompt('Novo nome para esta conversa:', atual.textContent);
+    if (!titulo || !titulo.trim()) return;
+    try {
+      const resp = await fetch(`/api/conversas/${conversaAtualId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ titulo: titulo.trim() }),
+      });
+      if (!resp.ok) throw new Error('Não foi possível renomear a conversa.');
+      await carregarListaConversas(conversaBusca.value.trim());
+      statusConversa('Conversa renomeada');
+    } catch (erro) { statusConversa(erro.message || 'Falha ao renomear.', true); }
+  });
+  document.getElementById('btnExcluirConversa').addEventListener('click', async () => {
+    if (!conversaAtualId || !window.confirm('Excluir esta conversa e todas as mensagens dela?')) return;
+    try {
+      const resp = await fetch(`/api/conversas/${conversaAtualId}`, { method: 'DELETE' });
+      if (!resp.ok) throw new Error('Não foi possível excluir a conversa.');
+      conversaAtualId = null;
+      conversaBusca.value = '';
+      await carregarListaConversas('');
+      if (conversaAtualId) await ativarConversa(conversaAtualId);
+      statusConversa('Conversa excluída');
+    } catch (erro) { statusConversa(erro.message || 'Falha ao excluir.', true); }
+  });
 
   function escapeHTML(str) {
     const div = document.createElement('div');
@@ -1291,5 +1411,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Inicializar WebSocket e HUD
+  carregarListaConversas();
   conectarWS();
 });

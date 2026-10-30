@@ -9,6 +9,7 @@ from core.cerebro import JarvisCerebro
 from core.eventos import BarramentoEventos
 from interfaces.chat_web import criar_interface_gradio
 from interface.servidor import ServidorHUD
+from core.memoria import GerenciadorMemoria
 
 
 class MemoriaConversaFalsa:
@@ -112,6 +113,28 @@ def test_servidor_deduplica_por_id_sem_bloquear_texto_repetido():
 
     asyncio.run(executar())
     assert processadas == ["a", "b"]
+
+
+def test_ativar_conversa_restaura_historico_e_sessao_de_voz(tmp_path):
+    memoria = GerenciadorMemoria(tmp_path / "conversas.db")
+    primeira = memoria.criar_conversa("Anterior")
+    memoria.adicionar_mensagem(primeira["id"], "usuario", "Lembrete de projeto")
+    memoria.adicionar_mensagem(primeira["id"], "assistente", "Contexto recuperado")
+    sessao_voz = SimpleNamespace(_conversa_atual_id=None)
+    server = ServidorHUD(
+        cerebro=SimpleNamespace(sessao_voz=sessao_voz), gerenciador_memoria=memoria
+    )
+    endpoint = next(
+        rota.endpoint for rota in server.app.routes
+        if getattr(rota, "path", "") == "/api/conversas/{conversa_id}/ativar"
+    )
+
+    resultado = asyncio.run(endpoint(primeira["id"]))
+    assert resultado["conversa"]["id"] == primeira["id"]
+    assert [m["texto"] for m in resultado["mensagens"]] == [
+        "Lembrete de projeto", "Contexto recuperado"
+    ]
+    assert server._conversa_atual_id == sessao_voz._conversa_atual_id == primeira["id"]
 
 
 def test_resposta_antiga_nao_e_publicada_depois_da_nova(monkeypatch):

@@ -80,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (abaId === 'grafo') { carregarGrafo(); iniciarAnimacaoGrafo(); }
     else if (abaId === 'memoria') carregarMemorias();
-    else if (abaId === 'sistema') { carregarDiretorio('~'); carregarStatusSistema(); }
+    else if (abaId === 'sistema') { carregarDiretorio('~'); carregarStatusSistema(); carregarExecucoes(); }
     else if (abaId === 'configuracoes') carregarConfiguracoes();
   }
 
@@ -1580,6 +1580,71 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btnAtualizarProcessos').addEventListener('click', carregarStatusSistema);
+
+  let execucaoRelatorioAtual = '';
+  async function carregarExecucoes() {
+    const lista = document.getElementById('execucoesLista');
+    try {
+      const resp = await fetch('/api/execucoes?limite=100');
+      const itens = await resp.json();
+      if (!resp.ok) throw new Error(itens.detail || `Erro ${resp.status}`);
+      lista.replaceChildren();
+      if (!itens.length) {
+        const opcao = document.createElement('option');
+        opcao.textContent = 'Nenhuma execução registrada';
+        opcao.value = '';
+        lista.append(opcao);
+        document.getElementById('execucaoRelatorio').textContent = 'O histórico começa com as próximas mensagens enviadas pelo chat.';
+        execucaoRelatorioAtual = '';
+        return;
+      }
+      itens.forEach(item => {
+        const opcao = document.createElement('option');
+        opcao.value = item.id;
+        const solicitacao = String(item.solicitacao || '').replace(/\s+/g, ' ').slice(0, 72);
+        opcao.textContent = `${item.estado} · ${item.tipo} · ${item.iniciada_em} · ${solicitacao}`;
+        lista.append(opcao);
+      });
+      await carregarRelatorioExecucao(lista.value);
+    } catch (erro) {
+      document.getElementById('execucaoRelatorio').textContent = `Falha ao carregar execuções: ${erro.message}`;
+    }
+  }
+
+  async function carregarRelatorioExecucao(id) {
+    if (!id) return;
+    try {
+      const resp = await fetch(`/api/execucoes/${encodeURIComponent(id)}/relatorio`);
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || `Erro ${resp.status}`);
+      execucaoRelatorioAtual = dados.relatorio;
+      document.getElementById('execucaoRelatorio').textContent = execucaoRelatorioAtual;
+    } catch (erro) { document.getElementById('execucaoRelatorio').textContent = erro.message; }
+  }
+
+  document.getElementById('execucoesLista').addEventListener('change', evento => carregarRelatorioExecucao(evento.target.value));
+  document.getElementById('btnAtualizarExecucoes').addEventListener('click', carregarExecucoes);
+  document.getElementById('btnCopiarRelatorioExecucao').addEventListener('click', async () => {
+    if (!execucaoRelatorioAtual) return;
+    try { await navigator.clipboard.writeText(execucaoRelatorioAtual); }
+    catch (_) { document.getElementById('execucaoRelatorio').textContent += '\n\nNão foi possível acessar a área de transferência.'; }
+  });
+  document.getElementById('btnSalvarRelatorioExecucao').addEventListener('click', () => {
+    if (!execucaoRelatorioAtual) return;
+    const arquivo = new Blob([execucaoRelatorioAtual], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(arquivo);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `jarvis-execucao-${document.getElementById('execucoesLista').value}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+  document.getElementById('btnExcluirExecucao').addEventListener('click', async () => {
+    const lista = document.getElementById('execucoesLista');
+    if (!lista.value || !window.confirm('Excluir permanentemente este relatório local?')) return;
+    const resp = await fetch(`/api/execucoes/${encodeURIComponent(lista.value)}`, { method: 'DELETE' });
+    if (resp.ok) await carregarExecucoes();
+  });
 
   // =========================================================================
   // 8. CONFIGURAÇÕES & DIAGNÓSTICOS EM TEMPO REAL

@@ -422,6 +422,21 @@
               </div>
             </div>
 
+            <section class="hud-card" aria-labelledby="historicoExecucoesTitulo">
+              <div class="card-header">
+                <span class="card-title" id="historicoExecucoesTitulo">EXECUÇÕES E RELATÓRIOS</span>
+                <button class="hud-btn-mini" id="btnAtualizarExecucoes" type="button">ATUALIZAR</button>
+              </div>
+              <p class="card-subtitle">Registros locais do processamento pelo chat; resultado não significa que toda ação externa foi verificada.</p>
+              <div class="toolbar-group">
+                <select id="execucoesLista" class="hud-select" aria-label="Execuções recentes"><option>Carregando…</option></select>
+                <button class="hud-btn-mini" id="btnCopiarRelatorioExecucao" type="button">COPIAR RELATÓRIO</button>
+                <button class="hud-btn-mini" id="btnSalvarRelatorioExecucao" type="button">SALVAR .TXT</button>
+                <button class="hud-btn-mini" id="btnExcluirExecucao" type="button">EXCLUIR REGISTRO</button>
+              </div>
+              <pre id="execucaoRelatorio" class="execucao-relatorio" aria-live="polite">Nenhuma execução selecionada.</pre>
+            </section>
+
           </div>
         </div>
       </div>

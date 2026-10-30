@@ -913,6 +913,19 @@ body.hud-body {
   padding: 7px 0;
   border-bottom: 1px solid var(--c-border);
 }
+
+.execucao-relatorio {
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 1rem;
+  color: var(--text-primary, #f2eee9);
+  background: rgba(5, 10, 15, .72);
+  border: 1px solid rgba(255, 142, 54, .28);
+  border-radius: .65rem;
+  font: 500 .82rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
 .text-error { color: #ffb27a; }
 
 .inspector-entity-title {

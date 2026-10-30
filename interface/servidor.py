@@ -375,6 +375,25 @@ class ServidorHUD:
                     pass
             return {"sucesso": removido}
 
+        # --- API: relatórios locais de execução ---
+        @self.app.get("/api/execucoes")
+        async def api_listar_execucoes(limite: int = 50):
+            from core.execucoes import registro_execucoes
+            return registro_execucoes.listar(limite)
+
+        @self.app.get("/api/execucoes/{execucao_id}/relatorio")
+        async def api_relatorio_execucao(execucao_id: str):
+            from core.execucoes import registro_execucoes
+            relatorio = registro_execucoes.relatorio(execucao_id)
+            if relatorio is None:
+                raise HTTPException(status_code=404, detail="Execução não encontrada.")
+            return {"id": execucao_id, "relatorio": relatorio}
+
+        @self.app.delete("/api/execucoes/{execucao_id}")
+        async def api_excluir_execucao(execucao_id: str):
+            from core.execucoes import registro_execucoes
+            return {"sucesso": registro_execucoes.excluir(execucao_id)}
+
         # --- API: Sistema e Permissões ---
         @self.app.get("/api/sistema/status")
         async def api_status_sistema():
@@ -701,20 +720,61 @@ class ServidorHUD:
             if duplicada:
                 return
 
-        token, central = self._iniciar_requisicao("hud")
+        solicitacao = str(msg.get("dados") or "").strip()
+        from core.execucoes import registro_execucoes
+        inicio = time.perf_counter()
         try:
-            await self._tratar_mensagem_cliente_com_token(msg, websocket, token)
+            execucao_id = registro_execucoes.iniciar(tipo, solicitacao, msg.get("request_id"))
         except Exception:
-            if not token.is_set():
+            execucao_id = None  # Falha do diário local não impede o chat.
+        token: Optional[threading.Event] = None
+        central = False
+        resultado_execucao: Dict[str, str] = {}
+        try:
+            token, central = self._iniciar_requisicao("hud")
+            handler = self._tratar_mensagem_cliente_com_token
+            try:
+                aceita_resultado = "resultado_execucao" in inspect.signature(handler).parameters
+            except (TypeError, ValueError):
+                aceita_resultado = True
+            if aceita_resultado:
+                await handler(msg, websocket, token, resultado_execucao)
+            else:
+                await handler(msg, websocket, token)
+            estado = "cancelada" if token.is_set() else "concluida"
+            resposta = resultado_execucao.get("resposta", "")
+            if execucao_id:
+                try:
+                    registro_execucoes.finalizar(
+                        execucao_id, estado, resposta=resposta,
+                        duracao_ms=round((time.perf_counter() - inicio) * 1000, 2),
+                    )
+                except Exception:
+                    pass
+        except Exception as exc:
+            if execucao_id:
+                try:
+                    if token is not None and token.is_set():
+                        registro_execucoes.finalizar(execucao_id, "cancelada", duracao_ms=round((time.perf_counter() - inicio) * 1000, 2))
+                    else:
+                        registro_execucoes.finalizar(
+                            execucao_id, "falhou", erro=f"{type(exc).__name__}: operação interrompida por erro.",
+                            duracao_ms=round((time.perf_counter() - inicio) * 1000, 2),
+                        )
+                except Exception:
+                    pass
+            if token is None or not token.is_set():
                 raise
         finally:
-            self._finalizar_requisicao(token, central)
+            if token is not None:
+                self._finalizar_requisicao(token, central)
 
     async def _tratar_mensagem_cliente_com_token(
         self,
         msg: Dict[str, Any],
         websocket: WebSocket,
         cancelamento: Optional[threading.Event],
+        resultado_execucao: Optional[Dict[str, str]] = None,
     ) -> None:
         """Processa requisições que chegam da interface pelo WebSocket."""
         tipo = msg.get("tipo")
@@ -789,6 +849,8 @@ class ServidorHUD:
 
             if cancelamento is not None and cancelamento.is_set():
                 return
+            if resultado_execucao is not None:
+                resultado_execucao["resposta"] = resposta
             self._gravar_mensagem_conversa("assistente", resposta, conversa_id)
             barramento.publicar("mensagem", {"origem": "jarvis", "texto": resposta, "canal": "hud"})
             self._falar_resposta(resposta, cancelamento)
@@ -810,6 +872,8 @@ class ServidorHUD:
                 )
                 if cancelamento is not None and cancelamento.is_set():
                     return
+                if resultado_execucao is not None:
+                    resultado_execucao["resposta"] = resp
                 self._gravar_mensagem_conversa("assistente", resp, conversa_id)
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": resp, "canal": "hud"})
                 self._falar_resposta(resp, cancelamento)
@@ -830,6 +894,8 @@ class ServidorHUD:
                 )
                 if cancelamento is not None and cancelamento.is_set():
                     return
+                if resultado_execucao is not None:
+                    resultado_execucao["resposta"] = resp
                 self._gravar_mensagem_conversa("assistente", resp, conversa_id)
                 barramento.publicar("mensagem", {"origem": "jarvis", "texto": resp, "canal": "hud"})
                 self._falar_resposta(resp, cancelamento)

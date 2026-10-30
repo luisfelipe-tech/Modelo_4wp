@@ -47,7 +47,13 @@
 ## Fase 7 — Atalho de aplicativo para Linux Mint
 - Adicionado ícone vetorial SVG da orbe e instalador de atalho `.desktop` para o menu do usuário, apontando ao ambiente virtual e ao `main.py` deste checkout.
 - Instalação do atalho não requer sudo nem altera arquivos do sistema; o script pode ser executado depois da instalação do ambiente Python.
-- Validação: `test_atalho_desktop.py` e `test_janela.py` (5 aprovados), execução isolada do instalador em diretório XDG temporário, `desktop-file-validate`, `bash -n`, `node --check`, `compileall` e `git diff --check` aprovados. O atalho ainda não foi registrado no menu real do usuário.
+- Validação: `test_atalho_desktop.py` e `test_janela.py` (5 aprovados), execução isolada do instalador em diretório XDG temporário, `desktop-file-validate`, `bash -n`, `node --check`, `compileall` e `git diff --check` aprovados. O atalho está registrado em `~/.local/share/applications/jarvis.desktop` e o ícone em `~/.local/share/icons/hicolor/scalable/apps/jarvis.svg`.
+
+## Fase 6/18 — Diário de execuções e relatórios do chat
+- Cada entrada de chat recebe um registro SQLite separado da memória pessoal, com solicitação, resposta daquela execução, estado de processamento, duração e falha genérica sem stack trace ou conteúdo interno.
+- Relatórios podem ser consultados, copiados, salvos como TXT e removidos na aba Sistema. A interface informa que o processamento concluído não garante que uma ação externa tenha sido verificada.
+- O arquivo SQLite usa modo 0600, limita histórico a 5.000 registros e redige padrões comuns de chaves, bearer tokens e credenciais. Erro de gravação no diário não bloqueia o chat.
+- Validação: `test_execucoes.py` e `test_chat_web.py` (13 aprovados); `node --check`, `compileall` e `git diff --check` aprovados.
 
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.

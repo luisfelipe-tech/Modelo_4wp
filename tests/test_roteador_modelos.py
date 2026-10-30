@@ -156,6 +156,70 @@ def test_selecao_manual_usa_modelo_escolhido(rate_tracker, monkeypatch):
     assert status_ia[-1]["latencia_ms"] >= 0
 
 
+def test_privacidade_local_impede_chamada_a_provedor_remoto(tmp_path, rate_tracker):
+    from core.config_loader import ConfigManager
+    config_mgr = ConfigManager(tmp_path / "config")
+    config_mgr.salvar_modelos({
+        "provedores": {"ollama": {"nome": "Ollama", "base_url": "http://127.0.0.1:11434/v1",
+                                    "env_key": None, "modelo_padrao": "qwen3:1.7b", "contexto": 4096}},
+        "rotas": {"conversa": ["groq", "ollama"], "comando_simples": ["groq", "ollama"]},
+        "roteamento_manual": {"modo": "automatico", "somente_local": True},
+    })
+    http = MagicMock()
+    resposta = MagicMock(status_code=200, headers={})
+    resposta.json.return_value = {"message": {"content": "Resposta local"}, "prompt_eval_count": 2, "eval_count": 3}
+    http.post.return_value = resposta
+    roteador = RoteadorModelos(config_mgr=config_mgr, rate_tracker=rate_tracker, http_client=http)
+    resultado = roteador.responder("Olá")
+    assert resultado == "Resposta local"
+    assert http.post.call_count == 1
+    assert "127.0.0.1:11434" in http.post.call_args.args[0]
+
+
+def test_roteamento_de_tarefas_simples_adapta_latencia_medida(rate_tracker):
+    roteador = RoteadorModelos(rate_tracker=rate_tracker)
+    roteador._registrar_latencia("conversa", "groq", "fast", 280)
+    roteador._registrar_latencia("conversa", "groq", "fast", 250)
+    roteador._registrar_latencia("conversa", "groq", "fast", 260)
+    roteador._registrar_latencia("conversa", "ollama", "local", 80)
+    roteador._registrar_latencia("conversa", "ollama", "local", 90)
+    roteador._registrar_latencia("conversa", "ollama", "local", 85)
+    assert roteador._ordenar_por_latencia(
+        ["groq", "ollama"], "conversa",
+        {"groq": {"modelo_padrao": "fast"}, "ollama": {"modelo_padrao": "local"}},
+    ) == ["ollama", "groq"]
+    assert roteador._ordenar_por_latencia(
+        ["groq", "ollama"], "codigo", {}
+    ) == ["groq", "ollama"]
+
+
+def test_openrouter_cost_real_aparece_no_uso_e_na_sessao(rate_tracker, monkeypatch):
+    from core.eventos import BarramentoEventos
+    import core.roteador_modelos as modulo_roteador
+    bus = BarramentoEventos()
+    eventos = []
+    bus.inscrever(lambda tipo, dados: eventos.append((tipo, dados)))
+    monkeypatch.setattr(modulo_roteador, "barramento", bus)
+    http = MagicMock()
+    resposta = MagicMock(status_code=200, headers={})
+    resposta.json.return_value = {
+        "choices": [{"message": {"content": "Resposta"}}],
+        "usage": {"prompt_tokens": 8, "completion_tokens": 4, "cost": 0.00125},
+    }
+    http.post.return_value = resposta
+    roteador = RoteadorModelos(rate_tracker=rate_tracker, http_client=http)
+    config = roteador.config_mgr.obter_modelos()
+    config["roteamento_manual"] = {"modo": "manual", "provedor": "openrouter", "modelo": "meta-llama/llama-3.3-70b-instruct:free", "permitir_fallback": False}
+    roteador.config_mgr.salvar_modelos(config)
+    with patch.object(roteador, "_obter_env_atualizado", return_value={"OPENROUTER_API_KEY": "fake"}):
+        assert roteador.enviar_com_fallback("Olá", "conversa").sucesso
+    assert http.post.call_args.kwargs["json"]["usage"] == {"include": True}
+    assert rate_tracker.obter_uso_hoje()["custo_usd_informado"] == pytest.approx(0.00125)
+    status = [dados for tipo, dados in eventos if tipo == "ia_status" and dados.get("estado") == "concluido"][-1]
+    assert status["custo_usd_informado"] == pytest.approx(0.00125)
+    assert status["custo_sessao_usd_informado"] == pytest.approx(0.00125)
+
+
 def test_selecao_manual_sem_fallback_nao_tenta_outro_provedor(rate_tracker):
     http = MagicMock()
     http.post.side_effect = ConnectionError("rede fora")

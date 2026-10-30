@@ -237,6 +237,10 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'uso_do_dia':
         if (dados) {
           aiConsumo.textContent = `${dados.requisicoes || 0} req / ${dados.tokens || 0} tok`;
+          const custo = document.getElementById('aiCusto');
+          if (custo) custo.textContent = Number.isFinite(Number(dados.custo_usd_informado))
+            ? `US$ ${Number(dados.custo_usd_informado).toFixed(6)} reportados (${dados.requisicoes_com_custo || 0} chamadas)`
+            : (Number(dados.requisicoes) > 0 ? 'sem preço divulgado pelos provedores usados' : 'sem chamadas hoje');
         }
         break;
 
@@ -259,6 +263,13 @@ document.addEventListener('DOMContentLoaded', () => {
           aiTokensUltima.textContent = temTokens
             ? `${Number(dados.tokens_entrada)} entrada / ${Number(dados.tokens_saida)} saída`
             : (dados.estado === 'concluido' ? 'não informado pelo provedor' : aiTokensUltima.textContent);
+          const custo = document.getElementById('aiCusto');
+          const custoUltima = document.getElementById('aiCustoUltima');
+          if (custoUltima && dados.estado === 'concluido') {
+            custoUltima.textContent = Number.isFinite(Number(dados.custo_usd_informado))
+              ? `US$ ${Number(dados.custo_usd_informado).toFixed(6)} · sessão US$ ${Number(dados.custo_sessao_usd_informado || 0).toFixed(6)}`
+              : 'não informado pelo provedor desta chamada';
+          }
         }
         break;
 
@@ -1819,6 +1830,7 @@ document.addEventListener('DOMContentLoaded', () => {
     provedorSelect.value = wanted;
     document.getElementById('cfgRoteamentoModo').value = roteamento.modo === 'manual' ? 'manual' : 'automatico';
     document.getElementById('cfgFallbackProvedor').checked = roteamento.permitir_fallback !== false;
+    document.getElementById('cfgSomenteLocal').checked = roteamento.somente_local === true;
     atualizarModelosManuais(roteamento.modelo || '');
     atualizarEstadoSelecaoManual();
     const ajuda = document.getElementById('cfgProvedorAjuda');
@@ -1877,6 +1889,7 @@ document.addEventListener('DOMContentLoaded', () => {
       provedor: document.getElementById('cfgProvedorManual').value,
       modelo: document.getElementById('cfgModeloManual').value,
       permitir_fallback: document.getElementById('cfgFallbackProvedor').checked,
+      somente_local: document.getElementById('cfgSomenteLocal').checked,
     };
 
     try {

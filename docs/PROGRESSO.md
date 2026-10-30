@@ -61,6 +61,12 @@
 - Cada execução grava estado, resultado, erro, duração e horário; a interface permite configurar intervalos de 1 minuto a 30 dias e consultar, copiar ou salvar o histórico.
 - Validação: `test_automacoes.py`, `test_execucoes.py` e `test_chat_web.py` (18 aprovados); rotas CRUD e execução manual verificadas sem TestClient, execução agendada validada em thread de teste; `node --check`, `compileall` e `git diff --check` aprovados.
 
+## Fase 5 — Privacidade local, roteamento adaptativo e custo informado
+- Configuração da HUD permite forçar Ollama para chamadas ao modelo; nesse modo não há fallback remoto, e indisponibilidade local permanece explícita. Pesquisas web que o usuário pedir continuam dependendo da internet.
+- Tarefas simples podem reordenar provedores após ao menos 3 medições de latência bem-sucedidas da sessão. Tarefas de código e raciocínio conservam a prioridade configurada. Eventos indicam a razão operacional e a mediana observada.
+- Requisições OpenRouter pedem o campo de uso oficial e contabilizam somente `usage.cost` realmente retornado. O painel distingue custo da última chamada, da sessão e do dia; provedores que não informam custo aparecem como indisponíveis, sem estimativa baseada em preços memorizados.
+- Validação: testes de privacidade local, latência adaptativa, custo OpenRouter, roteamento manual e eventos (19 aprovados); 2 testes focados de HUD, `node --check`, `compileall` e `git diff --check` aprovados.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

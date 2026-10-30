@@ -55,6 +55,7 @@ roteamento_manual:
   provedor: ""
   modelo: ""
   permitir_fallback: true
+  somente_local: false
 
 rotas:
   comando_simples:

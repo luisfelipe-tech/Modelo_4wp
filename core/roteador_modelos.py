@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import os
 import re
+import math
+import statistics
+import threading
 import time
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -57,6 +61,46 @@ class RoteadorModelos:
         self.rate_tracker = rate_tracker or RateLimitTracker()
         self.aviso_voz_cb = aviso_voz_cb
         self.http_client = http_client or requests
+        self._latencias: Dict[Tuple[str, str, str], Any] = defaultdict(lambda: deque(maxlen=20))
+        self._lock_telemetria = threading.RLock()
+        self._custo_sessao_usd = 0.0
+
+    def _registrar_latencia(self, categoria: str, provedor: str, modelo: str, latencia_ms: float) -> None:
+        if not math.isfinite(latencia_ms) or latencia_ms < 0:
+            return
+        with self._lock_telemetria:
+            self._latencias[(categoria, provedor, modelo)].append(float(latencia_ms))
+
+    def _latencia_mediana(self, categoria: str, provedor: str, modelo: str) -> Optional[float]:
+        with self._lock_telemetria:
+            amostras = list(self._latencias.get((categoria, provedor, modelo), ()))
+        return statistics.median(amostras) if len(amostras) >= 3 else None
+
+    def _ordenar_por_latencia(
+        self, provedores: List[str], categoria: str, provedores_cfg: Dict[str, Any]
+    ) -> List[str]:
+        """Adapta apenas tarefas simples, mantendo prioridades configuradas até haver 3 amostras."""
+        if categoria not in {"conversa", "comando_simples"}:
+            return list(provedores)
+        prioridades = {nome: indice for indice, nome in enumerate(provedores)}
+        medidas = {
+            nome: self._latencia_mediana(categoria, nome, str(provedores_cfg.get(nome, {}).get("modelo_padrao", "")))
+            for nome in provedores
+        }
+        return sorted(provedores, key=lambda nome: (
+            0 if medidas[nome] is not None else 1,
+            medidas[nome] if medidas[nome] is not None else prioridades[nome],
+            prioridades[nome],
+        ))
+
+    @staticmethod
+    def _custo_informado(usage: Dict[str, Any]) -> Optional[float]:
+        valor = usage.get("cost")
+        try:
+            custo = float(valor)
+        except (TypeError, ValueError):
+            return None
+        return custo if math.isfinite(custo) and custo >= 0 else None
 
     def _obter_env_atualizado(self) -> Dict[str, str]:
         """Carrega variáveis do ambiente e do .env do projeto."""
@@ -108,11 +152,8 @@ class RoteadorModelos:
         apenas_local: bool = False,
         usuario: str = "Felipe",
     ) -> str:
-        categoria = (
-            "somente_local"
-            if apenas_local
-            else self.classificar_categoria(mensagem)
-        )
+        privacy = self.config_mgr.carregar_yaml("modelos.yaml", {}).get("roteamento_manual", {})
+        categoria = "somente_local" if apenas_local or bool(privacy.get("somente_local")) else self.classificar_categoria(mensagem)
         especificacao_extensa = self._especificacao_codigo_extensa(mensagem, categoria)
         resposta = self.enviar_com_fallback(
             mensagem,
@@ -177,6 +218,8 @@ class RoteadorModelos:
             lista_provedores = [provedor_escolhido]
             if selecao.get("permitir_fallback", True):
                 lista_provedores += [p for p in rotas.get(categoria, []) if p != provedor_escolhido]
+        elif categoria != "somente_local":
+            lista_provedores = self._ordenar_por_latencia(lista_provedores, categoria, provedores_cfg)
 
         env = self._obter_env_atualizado()
         mensagens = self._montar_mensagens(
@@ -224,12 +267,24 @@ class RoteadorModelos:
                     if prov_nome == "ollama":
                         ollama_ja_tentado = True
                     inicio_requisicao = time.perf_counter()
+                    latencia_conhecida = self._latencia_mediana(categoria, prov_nome, modelo)
+                    motivo_rota = (
+                        "seleção manual" if modo_manual and prov_nome == selecao.get("provedor")
+                        else "menor mediana observada em tarefas simples" if (
+                            prov_nome == lista_provedores[0] and latencia_conhecida is not None
+                            and categoria in {"conversa", "comando_simples"}
+                        )
+                        else "fallback após indisponibilidade ou erro anterior" if prov_nome != lista_provedores[0]
+                        else "prioridade configurada por categoria e disponibilidade"
+                    )
                     barramento.publicar(
                         "modelo_em_uso",
                         {"provedor": prov_nome, "modelo": modelo,
                          "modo": "manual" if modo_manual else "automatico",
                          "categoria": categoria,
-                         "motivo": "seleção manual" if modo_manual and prov_nome == selecao.get("provedor") else "roteamento por categoria e disponibilidade",
+                         "motivo": motivo_rota,
+                         **({"latencia_mediana_ms": round(latencia_conhecida, 2)}
+                            if latencia_conhecida is not None else {}),
                          **({"contexto": int(p_info.get("contexto", 40960))} if prov_nome == "ollama" else {})},
                     )
                     barramento.publicar("ia_status", {
@@ -266,19 +321,28 @@ class RoteadorModelos:
                         usage = resultado.get("usage", {})
                         tokens_p = usage.get("prompt_tokens", 0)
                         tokens_r = usage.get("completion_tokens", 0)
+                        custo_usd = self._custo_informado(usage)
+                        latencia_ms = round((time.perf_counter() - inicio_requisicao) * 1000, 2)
+                        self._registrar_latencia(categoria, prov_nome, modelo, latencia_ms)
+                        if custo_usd is not None:
+                            with self._lock_telemetria:
+                                self._custo_sessao_usd += custo_usd
 
                         self.rate_tracker.registrar_consumo(
-                            prov_nome, modelo, tokens_p, tokens_r
+                            prov_nome, modelo, tokens_p, tokens_r, custo_usd=custo_usd
                         )
                         barramento.publicar("uso_do_dia", self.rate_tracker.obter_uso_hoje())
                         barramento.publicar("ia_status", {
                             "estado": "concluido", "etapa": "resposta recebida",
                             "provedor": prov_nome, "modelo": modelo,
-                            "latencia_ms": round((time.perf_counter() - inicio_requisicao) * 1000, 2),
+                            "latencia_ms": latencia_ms,
                             "tokens_entrada": tokens_p, "tokens_saida": tokens_r,
                             "tokens_disponiveis": bool(resultado.get("usage_disponivel", any(
                                 chave in usage for chave in ("prompt_tokens", "completion_tokens")
                             ))),
+                            **({"custo_usd_informado": custo_usd,
+                                "custo_sessao_usd_informado": round(self._custo_sessao_usd, 8)}
+                               if custo_usd is not None else {}),
                         })
 
                         try:
@@ -577,6 +641,9 @@ class RoteadorModelos:
             "temperature": 0.4,
             "max_tokens": max_tokens,
         }
+
+        if "openrouter.ai" in base_url.lower():
+            corpo["usage"] = {"include": True}
 
         if local_ollama:
             corpo.pop("max_tokens")

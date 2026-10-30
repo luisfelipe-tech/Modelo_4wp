@@ -252,6 +252,10 @@ def test_configuracao_de_roteamento_manual_tem_seletores_funcionais():
     assert 'id="cfgModeloManual"' in html
     assert "carregarSelecaoModelo(configModelosAtual, cfg.provedores || [])" in js
     assert "permitir_fallback" in js
+    assert 'id="cfgSomenteLocal"' in html
+    assert "somente_local" in js
+    assert 'id="aiCusto"' in html
+    assert 'id="aiCustoUltima"' in html
 
 
 def test_botao_tela_cheia_alterna_para_restaurar():

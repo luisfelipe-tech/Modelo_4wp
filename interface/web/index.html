@@ -141,6 +141,14 @@
               <span class="ai-val" id="aiConsumo">Aguardando dados</span>
             </div>
             <div class="ai-info-row">
+              <span class="ai-label">CUSTO INFORMADO HOJE:</span>
+              <span class="ai-val" id="aiCusto">Não informado</span>
+            </div>
+            <div class="ai-info-row">
+              <span class="ai-label">ÚLTIMA CHAMADA / SESSÃO:</span>
+              <span class="ai-val" id="aiCustoUltima">Não informado</span>
+            </div>
+            <div class="ai-info-row">
               <span class="ai-label">ESTADO DA REQUISIÇÃO:</span>
               <span class="ai-val" id="aiStatus">SEM REQUISIÇÃO</span>
             </div>
@@ -528,6 +536,11 @@
                   <input type="checkbox" id="cfgFallbackProvedor" checked />
                   <span>Permitir fallback automático se o provedor escolhido falhar</span>
                 </label>
+                <label class="hud-checkbox-label form-field-full">
+                  <input type="checkbox" id="cfgSomenteLocal" />
+                  <span>Privacidade local: não enviar conversas ao provedor de nuvem; usar somente Ollama</span>
+                </label>
+                <p class="card-subtitle form-field-full">Nesse modo, o J.A.R.V.I.S. permanece sem resposta de IA se o Ollama estiver indisponível. Pesquisas web explícitas continuam usando a internet.</p>
                 <p id="cfgProvedorAjuda" class="card-subtitle form-field-full">A seleção manual é validada pelo roteador. O status de conexão só é confirmado durante uma requisição real.</p>
               </div>
             </div>

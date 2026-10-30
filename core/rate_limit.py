@@ -137,6 +137,7 @@ class RateLimitTracker:
         modelo: str,
         tokens_prompt: int,
         tokens_resposta: int,
+        custo_usd: Optional[float] = None,
     ) -> None:
         """Acumula o consumo de tokens e requisições no arquivo persistente."""
         dados = self._carregar_dados()
@@ -152,6 +153,14 @@ class RateLimitTracker:
         mod_dados["prompt_tokens"] += tokens_prompt
         mod_dados["completion_tokens"] += tokens_resposta
         mod_dados["total_tokens"] += (tokens_prompt + tokens_resposta)
+        if custo_usd is not None:
+            try:
+                custo = float(custo_usd)
+                if custo >= 0:
+                    mod_dados["custo_usd"] = round(float(mod_dados.get("custo_usd", 0.0)) + custo, 8)
+                    mod_dados["requisicoes_com_custo"] = int(mod_dados.get("requisicoes_com_custo", 0)) + 1
+            except (TypeError, ValueError):
+                pass
 
         self._salvar_dados(dados)
 
@@ -178,10 +187,15 @@ class RateLimitTracker:
         linhas.append(f"Total: {total_geral_req} requisições e {total_geral_tokens} tokens.")
         return "\n".join(linhas)
 
-    def obter_uso_hoje(self) -> Dict[str, int]:
+    def obter_uso_hoje(self) -> Dict[str, Any]:
         """Retorna os totais reais do dia para a telemetria da interface."""
         dados = self._carregar_dados().get(self._data_hoje_local(), {})
-        return {
+        resultado: Dict[str, Any] = {
             "requisicoes": sum(int(info.get("requisicoes", 0)) for info in dados.values()),
             "tokens": sum(int(info.get("total_tokens", 0)) for info in dados.values()),
         }
+        custos = [float(info["custo_usd"]) for info in dados.values() if "custo_usd" in info]
+        if custos:
+            resultado["custo_usd_informado"] = round(sum(custos), 8)
+            resultado["requisicoes_com_custo"] = sum(int(info.get("requisicoes_com_custo", 0)) for info in dados.values())
+        return resultado

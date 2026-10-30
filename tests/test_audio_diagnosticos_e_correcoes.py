@@ -79,12 +79,12 @@ def test_diagnostico_microfone(monkeypatch):
     assert "Microfone ativo" in diag["mensagem"]
 
 
-def test_roteador_system_prompt_consciencia_audio():
+def test_roteador_system_prompt_representa_capacidades_com_honestidade():
     roteador = RoteadorModelos()
     mensagens = roteador._montar_mensagens("Você pode me ouvir?", None)
     sys_prompt = mensagens[0]["content"]
 
-    # Deve conter instrução explícita de que opera com microfone e STT/TTS
-    assert "microfone real ativo" in sys_prompt
-    assert "NUNCA afirme que não pode ouvir" in sys_prompt
-    assert "texto transcrito" in sys_prompt
+    assert "texto produzido por reconhecimento de fala (STT)" in sys_prompt
+    assert "só afirme que o microfone está ativo quando o estado real do sistema confirmar isso" in sys_prompt
+    assert "Só declare uma ação concluída quando uma ferramenta retornar sucesso" in sys_prompt
+    assert "Não invente dados, fontes, estados do sistema" in sys_prompt

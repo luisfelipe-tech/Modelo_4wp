@@ -1,5 +1,11 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase — Confiabilidade das respostas do assistente
+- Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
+- Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.
+- Respostas complexas recebem estrutura de diagnóstico, plano, execução e resultado; pedidos simples permanecem diretos.
+- Validação: `test_roteador_modelos.py` e `test_audio_diagnosticos_e_correcoes.py` (12 aprovados).
+
 ## Fase — Escuta de ativação com menor consumo em espera
 - App inicia aguardando a palavra de ativação em vez de transcrever continuamente a conversa ambiente.
 - Modo conversa continua disponível pelo botão e após ativação de voz; a sessão de voz já é iniciada em background pelo desktop.

@@ -150,8 +150,8 @@ def test_validacao_completa_persiste_etapas_allowlisted_e_resumo(tmp_path, monke
     assert len(chamadas) == 5
     assert chamadas[0][1:6] == ["-m", "pytest", "-q", "-p", "no:cacheprovider"]
     assert chamadas[1][1:4] == ["-m", "compileall", "-q"]
-    assert chamadas[2] == ["node", "--check", "interface/web/app.js"]
-    assert chamadas[3] == ["node", "--check", "interface/web/orbe.js"]
+    assert chamadas[2][0].endswith("/node") and chamadas[2][1:] == ["--check", "interface/web/app.js"]
+    assert chamadas[3][0].endswith("/node") and chamadas[3][1:] == ["--check", "interface/web/orbe.js"]
 
 
 def test_validacao_completa_invalida_se_head_mudar_antes_da_confirmacao(tmp_path):
@@ -183,4 +183,4 @@ def test_validacao_completa_retomada_reinicia_no_checkpoint_salvo(tmp_path, monk
 
     assert final["estado"] == "concluida"
     assert len(chamadas) == 3
-    assert chamadas[0] == ["node", "--check", "interface/web/app.js"]
+    assert chamadas[0][0].endswith("/node") and chamadas[0][1:] == ["--check", "interface/web/app.js"]

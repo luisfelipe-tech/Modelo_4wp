@@ -10,6 +10,7 @@ import json
 import os
 import re
 import signal
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -255,8 +256,8 @@ class GerenciadorTarefas:
             comandos = {
                 "pytest_suite": ([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], 300),
                 "compileall": ([sys.executable, "-m", "compileall", "-q", "core", "ferramentas", "interface", "tests"], 60),
-                "node_app": (["node", "--check", "interface/web/app.js"], 30),
-                "node_orbe": (["node", "--check", "interface/web/orbe.js"], 30),
+                "node_app": ([shutil.which("node") or "node", "--check", "interface/web/app.js"], 30),
+                "node_orbe": ([shutil.which("node") or "node", "--check", "interface/web/orbe.js"], 30),
             }
             if acao in {"pytest", "pytest_suite"}:
                 comando, timeout = comandos.get(acao, ([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(destino.relative_to(self.raiz))], 180))

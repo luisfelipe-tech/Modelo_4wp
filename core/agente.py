@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 import inspect
 import subprocess
+import sys
 import time
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional
@@ -48,6 +49,11 @@ _PEDIDO_OPERACIONAL = re.compile(
 _CRIAR_ARQUIVO = re.compile(
     r"^(?:jarvis\s*,?\s*)?(?:crie|criar|escreva|escrever)\s+(?:um\s+)?arquivo\s+"
     r"(?P<caminho>.+?)\s+com\s+(?:o\s+)?conte[uú]do\s*[:=]\s*(?P<conteudo>[\s\S]+)$",
+    re.IGNORECASE,
+)
+_EXECUTAR_TESTES = re.compile(
+    r"^(?:jarvis\s*,?\s*)?(?:rode|rodar|execute|executar)\s+(?:os\s+)?testes\s+(?:de|do arquivo)\s+"
+    r"(?P<caminho>tests/test_[A-Za-z0-9_]+\.py)$",
     re.IGNORECASE,
 )
 
@@ -296,8 +302,29 @@ class AgenteExecucao:
         ))
 
     def _executar_ferramenta_local(self, texto: str, usuario: str) -> Optional[str]:
-        """Executa somente consultas locais de leitura com verificações reais."""
+        """Executa capacidades locais allowlisted com confirmação e verificação real."""
         pedido = normalizar(texto)
+        teste = _EXECUTAR_TESTES.match(texto.strip())
+        if teste:
+            raiz = Path(__file__).resolve().parent.parent
+            destino_teste = (raiz / teste.group("caminho")).resolve()
+            pasta_testes = (raiz / "tests").resolve()
+            if destino_teste.parent != pasta_testes or not destino_teste.is_file():
+                return "Não agendei os testes: informe um arquivo existente tests/test_*.py."
+            self.operacao_pendente = {
+                "tipo": "executar_testes", "caminho": teste.group("caminho"),
+                "destino_resolvido": str(destino_teste), "criado_em": self.relogio(), "usuario": usuario,
+            }
+            from core.eventos import barramento
+            barramento.publicar("tarefa", {
+                "nome": f"Executar testes {destino_teste.name}", "status": "aguardando_confirmacao",
+                "etapa_atual": 0, "total_etapas": 1, "progresso": 0,
+                "tempo_estimado": "aguardando confirmação", "tempo_decorrido": "0s",
+                "status_etapas": [{"descricao": f"Executar {destino_teste.name}", "status": "pendente"}],
+            })
+            return (f"A execução de {destino_teste.name} pode alterar arquivos temporários. "
+                    "Ainda não iniciei os testes. Responda 'sim, confirmo' para executar ou 'cancelar'.")
+
         leitura = re.search(
             r"^(?:jarvis )?(?:leia|ler|mostre|mostrar|abra|abrir) (?:o )?(?:arquivo|conteudo do arquivo) (.+)$",
             texto.strip(), re.IGNORECASE,
@@ -343,22 +370,20 @@ class AgenteExecucao:
                 nivel = self.ferramentas_linux.permissoes.nivel_operacao("escrita")
                 if nivel == "bloqueado":
                     return "Não criei o arquivo: a política de escrita está bloqueada."
-                if destino.exists() or nivel == "confirmacao":
-                    self.operacao_pendente = {
-                        "tipo": "gravar_arquivo", "caminho": caminho, "conteudo": conteudo,
-                        "destino_resolvido": str(destino),
-                        "criado_em": self.relogio(), "usuario": usuario,
-                    }
-                    from core.eventos import barramento
-                    barramento.publicar("tarefa", {
-                        "nome": f"Gravar arquivo {destino.name}", "status": "aguardando_confirmacao",
-                        "etapa_atual": 0, "total_etapas": 1, "progresso": 0,
-                        "tempo_estimado": "aguardando confirmação", "tempo_decorrido": "0s",
-                        "status_etapas": [{"descricao": f"Substituir {destino.name}", "status": "pendente"}],
-                    })
-                    return (f"O arquivo {destino.name} já existe ou a política exige confirmação. "
-                            "Ainda não fiz alterações. Responda exatamente 'sim, confirmo' para gravar, "
-                            "ou 'cancelar'.")
+                self.operacao_pendente = {
+                    "tipo": "gravar_arquivo", "caminho": caminho, "conteudo": conteudo,
+                    "destino_resolvido": str(destino),
+                    "criado_em": self.relogio(), "usuario": usuario,
+                }
+                from core.eventos import barramento
+                barramento.publicar("tarefa", {
+                    "nome": f"Gravar arquivo {destino.name}", "status": "aguardando_confirmacao",
+                    "etapa_atual": 0, "total_etapas": 1, "progresso": 0,
+                    "tempo_estimado": "aguardando confirmação", "tempo_decorrido": "0s",
+                    "status_etapas": [{"descricao": f"Criar ou substituir {destino.name}", "status": "pendente"}],
+                })
+                return (f"A gravação de {destino.name} altera dados. Ainda não fiz alterações. "
+                        "Responda 'sim, confirmo' para gravar ou 'cancelar'.")
             except Exception as exc:
                 return f"Não criei o arquivo: validação falhou ({type(exc).__name__})."
             return self._gravar_arquivo_verificado(caminho, conteudo, usuario, confirmado=False)
@@ -402,32 +427,122 @@ class AgenteExecucao:
             return "Não há operação aguardando confirmação."
         if self.relogio() - operacao["criado_em"] > 120:
             self.operacao_pendente = None
-            return "A confirmação expirou. Nenhuma alteração foi aplicada."
+            from core.eventos import barramento
+            barramento.publicar("tarefa", None)
+            return "A confirmação expirou. Nenhuma ação foi executada."
         decisao = normalizar(texto)
         if decisao not in {"sim confirmo", "confirmo"}:
             if decisao in {"nao confirmo", "nao", "cancela", "cancelar"}:
                 self.operacao_pendente = None
                 from core.eventos import barramento
                 barramento.publicar("tarefa", None)
-                return "Operação cancelada. O arquivo não foi alterado."
+                return "Operação cancelada. Nenhuma ação foi executada."
             return "Confirmação pendente. Diga exatamente 'sim, confirmo' ou 'cancelar'."
+        if operacao.get("tipo") == "executar_testes":
+            raiz = Path(__file__).resolve().parent.parent
+            destino_teste = (raiz / operacao["caminho"]).resolve()
+            if (str(destino_teste) != operacao["destino_resolvido"]
+                    or destino_teste.parent != (raiz / "tests").resolve()
+                    or not destino_teste.is_file()):
+                self.operacao_pendente = None
+                from core.eventos import barramento
+                barramento.publicar("tarefa", None)
+                return "Não executei os testes: o arquivo mudou ou deixou de ser válido."
+            self.operacao_pendente = None
+            return self._executar_testes_verificados(destino_teste, usuario or operacao["usuario"])
         try:
             destino_atual = self.ferramentas_linux.permissoes.resolver_caminho(operacao["caminho"])
             if (str(destino_atual) != operacao["destino_resolvido"]
                     or not self.ferramentas_linux.permissoes.caminho_permitido(destino_atual)
                     or self.ferramentas_linux._caminho_sensivel(destino_atual)):
                 self.operacao_pendente = None
+                from core.eventos import barramento
+                barramento.publicar("tarefa", None)
                 return "Não gravei o arquivo: o destino mudou ou deixou de ser autorizado."
             if destino_atual.exists() and not destino_atual.is_file():
                 self.operacao_pendente = None
+                from core.eventos import barramento
+                barramento.publicar("tarefa", None)
                 return "Não gravei o arquivo: o destino não é um arquivo regular."
         except Exception as exc:
             self.operacao_pendente = None
+            from core.eventos import barramento
+            barramento.publicar("tarefa", None)
             return f"Não gravei o arquivo: revalidação falhou ({type(exc).__name__})."
         self.operacao_pendente = None
         return self._gravar_arquivo_verificado(
             operacao["caminho"], operacao["conteudo"], usuario or operacao["usuario"], confirmado=True
         )
+
+    def _executar_testes_verificados(self, caminho: Path, usuario: str) -> str:
+        raiz = Path(__file__).resolve().parent.parent
+        from core.eventos import barramento
+        barramento.publicar("tarefa", {
+            "nome": f"Executar testes {caminho.name}", "status": "em_execucao",
+            "etapa_atual": 1, "total_etapas": 1, "progresso": 20,
+            "tempo_estimado": "até 180 segundos", "tempo_decorrido": "iniciado",
+            "status_etapas": [{"descricao": "Executar e verificar teste/diff", "status": "em_andamento"}],
+        })
+
+        def estado_git():
+            diff = subprocess.run(
+                ["git", "diff", "--quiet", "--", ".", ":!config/interface.yaml"],
+                cwd=raiz, capture_output=True, check=False, timeout=10,
+            )
+            status = subprocess.run(
+                ["git", "status", "--porcelain", "--untracked-files=all"],
+                cwd=raiz, capture_output=True, text=True, check=False, timeout=10,
+            )
+            arquivos = {
+                linha[3:].split(" -> ")[-1] for linha in status.stdout.splitlines()
+                if len(linha) > 3 and linha[3:].split(" -> ")[-1] != "config/interface.yaml"
+            }
+            return diff.returncode, arquivos
+
+        try:
+            antes = estado_git()
+            if antes[0] != 0:
+                barramento.publicar("tarefa", None)
+                return "Não executei os testes: há alterações locais além de config/interface.yaml; revise o diff primeiro."
+            resultado = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q", str(caminho.relative_to(raiz))],
+                cwd=raiz, capture_output=True, text=True, timeout=180, check=False,
+            )
+            depois = estado_git()
+        except subprocess.TimeoutExpired:
+            auditoria.registrar("agente_testes_expirados", {"arquivo": caminho.name}, usuario=usuario, sucesso=False)
+            barramento.publicar("tarefa", None)
+            return f"A execução de {caminho.name} excedeu 180 segundos e foi interrompida."
+        except OSError as exc:
+            barramento.publicar("tarefa", None)
+            return f"Não consegui iniciar {caminho.name} ({type(exc).__name__})."
+
+        saida = resultado.stdout + "\n" + resultado.stderr
+        def contagem(padrao):
+            encontrados = re.findall(padrao, saida)
+            return int(encontrados[-1]) if encontrados else 0
+        aprovados = contagem(r"(\d+) passed")
+        falhos = contagem(r"(\d+) failed")
+        sem_execucao = contagem(r"(\d+) (?:skipped|deselected|xfailed)")
+        diff_limpo = depois == antes
+        sucesso = resultado.returncode == 0 and diff_limpo
+        auditoria.registrar(
+            "agente_testes_concluidos" if sucesso else "agente_testes_falharam",
+            {"arquivo": caminho.name, "codigo_saida": resultado.returncode,
+             "aprovados": aprovados, "falhos": falhos, "diff_limpo": diff_limpo},
+            usuario=usuario, sucesso=sucesso,
+        )
+        estado = "concluida" if sucesso else "falhou"
+        barramento.publicar("tarefa", {
+            "nome": f"Executar testes {caminho.name}", "status": estado,
+            "etapa_atual": 1 if sucesso else 0, "total_etapas": 1,
+            "progresso": 100 if sucesso else 0,
+            "tempo_estimado": "resultado do pytest", "tempo_decorrido": "concluído" if sucesso else "falhou",
+            "status_etapas": [{"descricao": "Executar e verificar teste/diff", "status": estado}],
+        })
+        verificacao = "diff limpo" if diff_limpo else "mudanças detectadas no repositório; revise o diff"
+        return (f"Pytest de {caminho.name}: código {resultado.returncode}, {aprovados} aprovados, "
+                f"{falhos} falhos, {sem_execucao} sem execução; {verificacao}.")
 
     def _gravar_arquivo_verificado(
         self, caminho: str, conteudo: str, usuario: str, *, confirmado: bool

@@ -122,6 +122,21 @@ def test_escrever_arquivo_respeita_politica_de_confirmacao(tmp_path):
     assert not arquivo.exists()
 
 
+def test_escrever_arquivo_novo_tambem_exige_confirmacao_explicita(tmp_path):
+    arquivo = tmp_path / "novo.txt"
+    ferramentas = FerramentasLinux()
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(ferramentas.permissoes, "caminho_permitido", lambda _p: True)
+        m.setattr(ferramentas.permissoes, "resolver_caminho", lambda _p: arquivo)
+        m.setattr(ferramentas.permissoes, "nivel_operacao", lambda _op: "autorizado")
+        sucesso, _, confirmar = ferramentas.escrever_arquivo(str(arquivo), "novo")
+        assert not sucesso and confirmar and not arquivo.exists()
+        sucesso, _, confirmar = ferramentas.escrever_arquivo(
+            str(arquivo), "novo", confirmar_substituicao=True
+        )
+    assert sucesso and not confirmar and arquivo.read_text() == "novo"
+
+
 def test_falha_de_disco_nao_substitui_arquivo_existente(tmp_path, monkeypatch):
     arquivo = tmp_path / "config.txt"
     arquivo.write_text("original")

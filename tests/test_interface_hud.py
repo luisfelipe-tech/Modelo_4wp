@@ -95,6 +95,26 @@ def test_explorador_esconde_caminhos_com_segredos(tmp_path, monkeypatch):
     assert erro.value.status_code == 404
 
 
+def test_api_salvar_arquivo_exige_confirmacao_explicita(tmp_path, monkeypatch):
+    from ferramentas.sistema_linux import ferramentas_linux
+    arquivo = tmp_path / "nota.txt"
+    servidor = ServidorHUD()
+    monkeypatch.setattr(servidor, "_resolver_arquivo_usuario", lambda _c, permitir_novo=False: arquivo)
+    chamadas = []
+    monkeypatch.setattr(ferramentas_linux, "escrever_arquivo", lambda *a, **kw: (
+        chamadas.append((a, kw)) or (True, "salvo", False)
+    ))
+    rota = next(r.endpoint for r in servidor.app.routes if getattr(r, "path", None) == "/api/sistema/arquivo" and "PUT" in (r.methods or set()))
+
+    with pytest.raises(HTTPException) as erro:
+        asyncio.run(rota({"caminho": str(arquivo), "conteudo": "novo"}))
+    assert erro.value.status_code == 409 and not chamadas
+
+    resultado = asyncio.run(rota({"caminho": str(arquivo), "conteudo": "novo", "confirmado": True}))
+    assert resultado["sucesso"] is True
+    assert chamadas[0][1]["confirmar_substituicao"] is True
+
+
 def test_controle_hud_alterna_conversa_continua():
     eventos = []
     modos = []

@@ -6,6 +6,7 @@ import asyncio
 import subprocess
 import threading
 import time
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -167,10 +168,13 @@ def test_criacao_de_arquivo_por_chat_grava_e_verifica_conteudo(tmp_path, monkeyp
     ferramenta = _ferramenta_escrita_teste(monkeypatch, destino)
     agente = _agente_direto(ferramentas_linux=ferramenta)
 
-    resposta = agente.executar(
+    pendente = agente.executar(
         f"Jarvis, crie um arquivo {destino} com conteúdo: primeira linha\nsegunda linha"
     )
 
+    assert "altera dados" in pendente
+    assert not destino.exists()
+    resposta = agente.executar("sim, confirmo")
     assert "Arquivo gravado e verificado" in resposta
     assert destino.read_text() == "primeira linha\nsegunda linha"
     assert agente.operacao_pendente is None
@@ -265,6 +269,68 @@ def test_chat_le_arquivo_autorizado_e_roda_comando_git_allowlisted(tmp_path, mon
     assert "código 0" in resposta and "## branch" in resposta
     assert chamadas[0][0] == ["git", "status", "--short", "--branch"]
     assert "shell" not in chamadas[0][1]
+
+
+def test_execucao_de_teste_allowlisted_exige_confirmacao_e_revalida(monkeypatch):
+    agente = _agente_direto()
+    chamadas = []
+    monkeypatch.setattr(
+        agente, "_executar_testes_verificados",
+        lambda caminho, usuario: chamadas.append((caminho, usuario)) or "Pytest terminou.",
+    )
+    pedido = "rode os testes de tests/test_agente_correcoes.py"
+
+    resposta = agente.executar(pedido)
+    assert "Ainda não iniciei" in resposta
+    assert not chamadas
+
+    resultado = agente.executar("confirmo")
+    assert resultado == "Pytest terminou."
+    assert len(chamadas) == 1
+    assert chamadas[0][0].name == "test_agente_correcoes.py"
+    assert chamadas[0][1] == "Felipe"
+
+
+def test_executor_testes_usa_argv_fixo_e_compara_diff(monkeypatch):
+    agente = _agente_direto()
+    comandos = []
+
+    def executar(argv, **kwargs):
+        comandos.append((argv, kwargs))
+        if argv[:2] == ["git", "diff"]:
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv[:2] == ["git", "status"]:
+            return subprocess.CompletedProcess(argv, 0, " M config/interface.yaml\n", "")
+        return subprocess.CompletedProcess(argv, 0, "3 passed in 0.1s\n", "")
+
+    monkeypatch.setattr("core.agente.subprocess.run", executar)
+    caminho = Path(__file__).resolve()
+
+    resposta = agente._executar_testes_verificados(caminho, "Felipe")
+
+    assert "3 aprovados" in resposta and "diff limpo" in resposta
+    chamada_pytest = comandos[2]
+    assert chamada_pytest[0][-2:] == ["-q", "tests/test_agente_correcoes.py"]
+    assert "shell" not in chamada_pytest[1]
+
+
+def test_executor_testes_nao_declara_sucesso_se_diff_mudar(monkeypatch):
+    agente = _agente_direto()
+    diffs = iter([0, 1])
+
+    def executar(argv, **kwargs):
+        if argv[:2] == ["git", "diff"]:
+            return subprocess.CompletedProcess(argv, next(diffs), "", "")
+        if argv[:2] == ["git", "status"]:
+            return subprocess.CompletedProcess(argv, 0, " M config/interface.yaml\n", "")
+        return subprocess.CompletedProcess(argv, 0, "1 passed in 0.1s\n", "")
+
+    monkeypatch.setattr("core.agente.subprocess.run", executar)
+
+    resposta = agente._executar_testes_verificados(Path(__file__).resolve(), "Felipe")
+
+    assert "mudanças detectadas" in resposta
+    assert "diff limpo" not in resposta
 
 
 def test_comando_shell_arbitrario_nao_e_executado_pelo_agente(monkeypatch):

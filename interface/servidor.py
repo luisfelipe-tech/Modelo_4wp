@@ -529,8 +529,12 @@ class ServidorHUD:
                 raise HTTPException(status_code=400, detail="Conteúdo de texto inválido.")
             if len(conteudo.encode("utf-8")) > 1_000_000:
                 raise HTTPException(status_code=413, detail="O arquivo excede o limite de 1 MB.")
+            if dados.get("confirmado") is not True:
+                raise HTTPException(status_code=409, detail="Confirmação explícita necessária para gravar alterações.")
             arquivo = self._resolver_arquivo_usuario(caminho, permitir_novo=True)
-            sucesso, mensagem, precisa_confirmacao = ferramentas_linux.escrever_arquivo(str(arquivo), conteudo)
+            sucesso, mensagem, precisa_confirmacao = ferramentas_linux.escrever_arquivo(
+                str(arquivo), conteudo, confirmar_substituicao=True
+            )
             if precisa_confirmacao:
                 raise HTTPException(status_code=409, detail=mensagem)
             if not sucesso:

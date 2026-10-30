@@ -1625,7 +1625,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const resp = await fetch('/api/sistema/arquivo', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ caminho: arquivoAtual, conteudo: document.getElementById('editorArquivoTexto').value }),
+        body: JSON.stringify({ caminho: arquivoAtual, conteudo: document.getElementById('editorArquivoTexto').value, confirmado: true }),
       });
       const dados = await resp.json();
       if (!resp.ok) throw new Error(dados.detail || 'Falha ao salvar.');

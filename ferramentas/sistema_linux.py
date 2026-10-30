@@ -185,7 +185,7 @@ class FerramentasLinux:
         self, caminho_str: str, conteudo: str, usuario: str = "Felipe",
         *, confirmar_substituicao: bool = False,
     ) -> Tuple[bool, str, bool]:
-        """Grava atomicamente em diretório autorizado e preserva backup sem sobrescrevê-lo."""
+        """Exige confirmação, grava atomicamente e preserva backups sem sobrescrevê-los."""
         p = self.permissoes.resolver_caminho(caminho_str)
         if not self.permissoes.caminho_permitido(p):
             return False, f"Acesso negado: pasta de destino não autorizada para '{caminho_str}'.", False
@@ -201,8 +201,8 @@ class FerramentasLinux:
         nivel = self.permissoes.nivel_operacao("escrita")
         if nivel == "bloqueado":
             return False, "Operação de escrita de arquivos bloqueada nas configurações.", False
-        if not confirmar_substituicao and (p.exists() or nivel == "confirmacao"):
-            return False, f"Gravação em '{p.name}' requer sua confirmação.", True
+        if not confirmar_substituicao:
+            return False, f"Gravação em '{p.name}' requer sua confirmação explícita.", True
         if not p.parent.is_dir():
             return False, "A pasta de destino não existe; crie e autorize a pasta antes de gravar.", False
 

@@ -24,6 +24,7 @@
 - Consultas reais locais agora incluem métricas de CPU/RAM/disco e listagem de diretórios usando a camada de permissões Linux; escrita, exclusão, comandos arbitrários e tarefas sem handler continuam sem execução automática.
 - O agente só marca tarefas como concluídas quando uma capacidade local compatível retorna resultado verificável. Caso contrário, audita como não verificada e informa que não executou; uma resposta genérica sem provedor também não afirma “feito”.
 - A HUD mostra estados planejada, em execução, concluída e não executada; descrições das etapas são inseridas como texto para impedir interpretação de HTML.
+- Teste real após o commit: pelo chat WebSocket, listou `/home/felipe/Documentos/Javis` usando a permissão de diretório, persistiu a resposta e marcou a execução do pedido como processada. Um pedido por `/etc` foi negado sem conteúdo. Conversas e registros temporários foram removidos em ambos os casos.
 - Validação: 209 testes aprovados e 1 caso async não executado; interface 16 aprovados e 4 TestClient não executados. Total: 225 aprovados, 5 não executados. Testes cobrem ferramenta real simulada por interface controlada, permissão negada, resultado local e estado visual. `node --check`, `compileall` e `git diff --check` aprovados.
 - Pendência explícita: ainda não existe executor genérico de objetivos nem plano multi-etapas com operações de escrita. O núcleo recusa afirmar conclusão quando a ferramenta não existe.
 

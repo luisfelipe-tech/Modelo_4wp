@@ -68,6 +68,19 @@ def test_gerenciador_janela_modos(tmp_path):
     assert janela.visivel is True
 
 
+def test_venv_inclui_bindings_gtk_instalados_pelo_linux(tmp_path, monkeypatch):
+    import sys
+    import interface.janela as modulo
+
+    raiz_sistema = tmp_path / "dist-packages"
+    (raiz_sistema / "gi").mkdir(parents=True)
+    monkeypatch.setattr(modulo, "_CAMINHOS_GI", (raiz_sistema,))
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+
+    assert modulo._incluir_bindings_gtk_do_sistema()
+    assert str(raiz_sistema) in sys.path
+
+
 def test_tela_cheia_alterna_e_restauracao_sincroniza_janela():
     janela = GerenciadorJanela(url="http://127.0.0.1:8765")
     nativa = MagicMock()

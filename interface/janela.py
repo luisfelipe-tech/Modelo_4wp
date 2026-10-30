@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -16,6 +17,24 @@ from typing import Any, Dict, Optional
 from core.auditoria import auditoria
 from core.config_loader import ConfigManager
 from core.eventos import barramento
+
+
+_CAMINHOS_GI = (
+    Path("/usr/lib/python3/dist-packages"),
+    Path(f"/usr/lib/python{sys.version_info.major}.{sys.version_info.minor}/dist-packages"),
+)
+
+
+def _incluir_bindings_gtk_do_sistema() -> bool:
+    """Torna os bindings GI da distribuição visíveis ao venv, se instalados."""
+    for raiz in _CAMINHOS_GI:
+        caminho = raiz / "gi"
+        if caminho.is_dir():
+            valor = str(raiz)
+            if valor not in sys.path:
+                sys.path.append(valor)
+            return True
+    return False
 
 
 class GerenciadorJanela:
@@ -58,6 +77,7 @@ class GerenciadorJanela:
 
         # Tentar pywebview
         try:
+            _incluir_bindings_gtk_do_sistema()
             import webview
 
             largura, altura, on_top, fullscreen = self._obter_dimensoes_modo(self.modo_atual)

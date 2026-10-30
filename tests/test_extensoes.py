@@ -41,6 +41,17 @@ def test_registro_rejeita_ids_duplicados_handlers_e_permissoes_invalidas(tmp_pat
         RegistroExtensoes(tmp_path).registrar(manifesto_invalido, {"ler": lambda: "ok"})
 
 
+def test_arquivo_python_solto_nao_e_importado_automaticamente(tmp_path):
+    marcador = tmp_path / "importado.txt"
+    (tmp_path / "plugin_solto.py").write_text(
+        f"from pathlib import Path\nPath({str(marcador)!r}).write_text('executado')\n",
+        encoding="utf-8",
+    )
+    registro = RegistroExtensoes(tmp_path)
+    assert registro.listar() == []
+    assert not marcador.exists()
+
+
 def test_catalogo_real_tem_manifestos_completos_e_rotas_hud():
     from pathlib import Path
     itens = registro_extensoes.listar()

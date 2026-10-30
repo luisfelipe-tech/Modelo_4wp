@@ -12,6 +12,11 @@
 - Revalidação integral após as mudanças: 246 aprovados, 0 falhas, 0 testes bloqueados/não executados (`.venv/bin/python -m pytest -q`). Separadamente, agente 47 aprovados; permissões + execuções + HUD + dependências 36 aprovados. `bash -n instalar.sh`, `node --check` nos dois scripts, `compileall` em core/ferramentas/interface/tests, `pip check` e `git diff --check` aprovados. Saídas ALSA/Jack de áudio apareceram nos testes, mas não causaram falha; hardware real continua não validado.
 - Ainda não foi feito `pip install` a partir do novo lock; isso exigiria baixar pacotes e não faz parte da validação local. O lock representa as 93 distribuições instaladas e testadas neste checkout, não dependências do sistema GTK/WebKit/ALSA.
 
+## Fase 4 — Limites de segurança das extensões
+- O catálogo e dispatch continuam restritos a handlers registrados explicitamente no código; arquivos Python soltos não são importados nem executados. As permissões declaradas são verificadas no dispatch.
+- Limite documentado: handlers rodam no mesmo processo e com a identidade/permissões Linux do J.A.R.V.I.S.; o registro não cria sandbox nem isola dependências. Só código confiável e revisado deve ser registrado. Isolamento real exigiria processo/contêiner separado com política do sistema operacional.
+- Validação: `tests/test_extensoes.py` (4 aprovados), incluindo prova de que plugin `.py` solto não é importado; `compileall` e `git diff --check` aprovados.
+
 ## Fase 2 — Leitura segura e verificações de engenharia allowlisted
 - Leitura pelo chat agora usa a camada de permissões, bloqueia nomes/caminhos sensíveis, aceita somente UTF-8 e limita cada arquivo a 1 MB/200 linhas.
 - Adicionados comandos de engenharia com argv fixo e diretório de projeto controlado: `git status --short --branch`, `git diff --stat` e `git diff --check`. Não há `shell=True`, interpolação de argumentos ou execução do texto arbitrário do usuário/modelo. Pedidos não allowlisted continuam recusados pelo agente.

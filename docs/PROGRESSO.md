@@ -8,6 +8,15 @@
 - A execução de tarefas atualmente cobre diário de solicitações do chat e automações locais de diagnóstico somente leitura; isso não equivale a um agente genérico autorizado a executar qualquer objetivo ou comando.
 - `config/interface.yaml` já estava modificado antes deste fechamento e foi preservado fora dos commits desta entrega.
 
+## Revalidação integral e execução do checkout commitado
+- `pytest -q --ignore=tests/test_interface_hud.py -k 'not test_servidor_roda_o_cerebro_fora_do_loop_de_eventos'`: 200 aprovados, nenhum erro de asserção.
+- `tests/test_interface_hud.py` sem os quatro casos TestClient: 15 aprovados. Total combinado: 215 aprovados e 5 não executados por bloqueios do ambiente.
+- Os quatro casos TestClient também travam com uma aplicação FastAPI mínima usando as versões presentes (FastAPI 0.162, Starlette 1.10 e httpx2 2.16). O caso restante trava no fechamento de `asyncio.run()` após `run_in_executor`; o faulthandler localizou a espera no encerramento do loop.
+- Smoke test do processo principal: página autorizada 200, token inválido 403; APIs de grafo, conversas, documentos, execuções, automações, extensões e status do sistema retornaram 200. WebSocket real entregou snapshot e histórico, respondeu ping/pong e rejeitou token inválido.
+- A instância desta revisão segue ativa em `http://127.0.0.1:18765/` (token efêmero no log local). A porta padrão 8765 já tinha uma sessão J.A.R.V.I.S. e não foi interrompida.
+- A escuta em segundo plano inicializou, mas captura e reprodução físicas continuam sem validação: o ambiente não expõe dispositivos de áudio. O modo janela também não foi aberto: pywebview e navegadores não estão instalados neste ambiente.
+- `node --check`, `compileall` e `git diff --check` aprovados. A configuração local previamente alterada permanece fora do commit.
+
 ## Fase 1 — Idempotência de mensagens do chat
 - Interface atribui ID único aos envios e o servidor ignora somente retransmissões do mesmo ID por até cinco minutos.
 - Mensagens com texto igual e IDs diferentes continuam sendo processadas; clientes antigos mantêm deduplicação temporal compatível.

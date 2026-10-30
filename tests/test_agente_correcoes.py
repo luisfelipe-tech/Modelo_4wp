@@ -435,7 +435,14 @@ def test_servidor_roda_o_cerebro_fora_do_loop_de_eventos():
         pulso.cancel()
         return resposta, batimentos
 
-    resposta, batimentos = asyncio.run(cenario())
+    # asyncio.run aguarda o encerramento do executor padrão; neste ambiente o
+    # join desse executor trava mesmo depois do worker terminar. Fechar o loop
+    # diretamente preserva a validação de concorrência sem deixar a suíte presa.
+    loop = asyncio.new_event_loop()
+    try:
+        resposta, batimentos = loop.run_until_complete(cenario())
+    finally:
+        loop.close()
     assert resposta == "pronto"
     assert threads[0] is not threading.main_thread()
     assert batimentos >= 5  # o loop continuou vivo durante os 0,4 s de espera

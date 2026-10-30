@@ -43,20 +43,13 @@ if [ ! -f ".venv/bin/pip" ]; then
 fi
 .venv/bin/pip install --upgrade pip setuptools wheel
 
-# 3. Instalação de pacotes Python essenciais
-echo "[3/7] Instalando pacotes Python essenciais..."
-.venv/bin/pip install \
-    pytest numpy pyyaml requests python-dotenv pydantic \
-    gradio sounddevice scipy \
-    fastapi "uvicorn[standard]" websockets pywebview psutil
-
-echo "[4/7] Instalando PyTorch (versão CPU para economia de RAM) e SpeechBrain..."
-# Voz e escuta primeiro: se o PyTorch falhar mais abaixo, estes já estão instalados.
-.venv/bin/pip install piper-tts faster-whisper ollama
-.venv/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
-    || echo "Aviso: PyTorch não instalou. A biometria de voz fica indisponível até você rodar de novo."
-.venv/bin/pip install speechbrain \
-    || echo "Aviso: speechbrain não instalou. A biometria de voz fica indisponível."
+# 3. Instalação de pacotes Python fixados para Linux x86_64 / Python 3.12
+echo "[3/7] Instalando versões fixadas em requirements-linux-py312.lock..."
+if ! .venv/bin/pip install -r requirements-linux-py312.lock \
+    --extra-index-url https://download.pytorch.org/whl/cpu; then
+    echo "Falha ao instalar o conjunto Python fixado. Nenhuma atualização parcial será declarada como concluída."
+    exit 1
+fi
 
 # 4. Criação de pastas necessárias
 echo "[5/7] Criando estrutura de pastas locais..."

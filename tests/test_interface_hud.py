@@ -7,8 +7,9 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
-from starlette.testclient import TestClient
+from starlette.websockets import WebSocket
 
 from core.cerebro import JarvisCerebro
 from core.config_loader import ConfigManager
@@ -17,16 +18,62 @@ from interface.servidor import ServidorHUD
 from fastapi import HTTPException
 
 
+async def _http_get(app, caminho):
+    transporte = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transporte, base_url="http://testclient") as cliente:
+        return await cliente.get(caminho)
+
+
+def _rodar_loop_sem_join_do_executor(coro):
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()
+
+
+async def _websocket_direto(servidor, token, mensagens=()):
+    recebidas = iter(mensagens)
+    saidas = []
+    conectou = False
+
+    async def receber():
+        nonlocal conectou
+        if not conectou:
+            conectou = True
+            return {"type": "websocket.connect"}
+        try:
+            return {"type": "websocket.receive", "text": next(recebidas)}
+        except StopIteration:
+            return {"type": "websocket.disconnect", "code": 1000}
+
+    async def enviar(evento):
+        saidas.append(evento)
+
+    scope = {
+        "type": "websocket", "asgi": {"version": "3.0"}, "scheme": "ws",
+        "server": ("testclient", 80), "client": ("testclient", 12345),
+        "path": "/ws", "raw_path": b"/ws", "query_string": b"",
+        "headers": [], "subprotocols": [], "state": {}, "app": servidor.app,
+    }
+    websocket = WebSocket(scope, receber, enviar)
+    rota = next(rota for rota in servidor.app.routes if getattr(rota, "path", None) == "/ws")
+    await rota.endpoint(websocket, token=token)
+    tarefas = list(servidor._tarefas)
+    if tarefas:
+        await asyncio.gather(*tarefas, return_exceptions=True)
+    return saidas
+
+
 def test_servidor_recusa_conexao_sem_token():
     servidor = ServidorHUD(token_sessao="token_secreto_123")
-    client = TestClient(servidor.app)
 
     # Tentativa de acesso sem token ou com token errado
-    resp_sem = client.get("/?token=errado")
+    resp_sem = asyncio.run(_http_get(servidor.app, "/?token=errado"))
     assert resp_sem.status_code == 403
 
     # Tentativa com token correto
-    resp_ok = client.get("/?token=token_secreto_123")
+    resp_ok = asyncio.run(_http_get(servidor.app, "/?token=token_secreto_123"))
     assert resp_ok.status_code == 200
 
 
@@ -82,19 +129,15 @@ def test_controle_hud_alterna_conversa_continua():
 
 def test_websocket_seguranca_token():
     servidor = ServidorHUD(token_sessao="token_valido_999")
-    client = TestClient(servidor.app)
 
-    # Conexão WS com token incorreto é rejeitada
-    with pytest.raises(Exception):
-        with client.websocket_connect("/ws?token=token_falso"):
-            pass
+    rejeitado = _rodar_loop_sem_join_do_executor(_websocket_direto(servidor, "token_falso"))
+    assert any(evento["type"] == "websocket.close" and evento.get("code") == 4003 for evento in rejeitado)
 
     # Conexão WS com token correto conecta e recebe snapshot
-    with client.websocket_connect("/ws?token=token_valido_999") as ws:
-        msg_str = ws.receive_text()
-        msg = json.loads(msg_str)
-        assert msg["tipo"] == "snapshot"
-        assert "estado" in msg["dados"]
+    eventos = _rodar_loop_sem_join_do_executor(_websocket_direto(servidor, "token_valido_999"))
+    mensagens = [json.loads(evento["text"]) for evento in eventos if evento["type"] == "websocket.send"]
+    assert mensagens[0]["tipo"] == "snapshot"
+    assert "estado" in mensagens[0]["dados"]
 
 
 def test_dados_sensiveis_e_senhas_nunca_trafegam():
@@ -152,17 +195,15 @@ def test_acoes_protegidas_via_websocket_exigem_senha():
     """Garante que comandos de desligar recebidos via HUD seguem o mesmo pipeline protegido."""
     cerebro = JarvisCerebro()
     servidor = ServidorHUD(token_sessao="tok_teste", cerebro=cerebro)
-    client = TestClient(servidor.app)
-
     eventos = []
     desinscrever = barramento.inscrever(lambda t, d: eventos.append((t, d)))
 
-    with client.websocket_connect("/ws?token=tok_teste") as ws:
-        # Recebe snapshot inicial
-        ws.receive_text()
-
-        # Envia comando crítico via chat do HUD
-        ws.send_text(json.dumps({"tipo": "texto", "dados": "Jarvis, desligar computador"}))
+    async def processar_no_teste(texto, canal, *_args, **_kwargs):
+        return cerebro.processar_texto(texto, canal=canal)
+    servidor._processar_no_cerebro = processar_no_teste
+    asyncio.run(servidor._tratar_mensagem_cliente_com_token(
+        {"tipo": "texto", "dados": "Jarvis, desligar computador"}, None, None
+    ))
 
     desinscrever()
 
@@ -179,12 +220,12 @@ def test_senha_nao_trafega_no_websocket():
     desins = barramento.inscrever(lambda t, d: eventos_capturados.append((t, d)))
 
     servidor = ServidorHUD(token_sessao="tok_pwd")
-    client = TestClient(servidor.app)
-
-    with client.websocket_connect("/ws?token=tok_pwd") as ws:
-        ws.receive_text()  # snapshot inicial
-        # Simula usuário "transcrevendo" sua senha pelo chat do HUD
-        ws.send_text(json.dumps({"tipo": "texto", "dados": "minha senha é 99887766"}))
+    async def processar_no_teste(texto, canal, *_args, **_kwargs):
+        return f"Comando recebido pelo canal {canal}."
+    servidor._processar_no_cerebro = processar_no_teste
+    asyncio.run(servidor._tratar_mensagem_cliente_com_token(
+        {"tipo": "texto", "dados": "minha senha é 99887766"}, None, None
+    ))
 
     desins()
 

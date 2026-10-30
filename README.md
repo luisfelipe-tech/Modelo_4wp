@@ -90,6 +90,16 @@ python main.py --sem-janela
 python main.py --gradio
 ```
 
+### Atalho próprio no Linux Mint
+
+Depois de instalar as dependências, registre o J.A.R.V.I.S. no menu de aplicativos da sua sessão:
+
+```bash
+./instalar_atalho_desktop.sh
+```
+
+O atalho usa o ambiente virtual e o `main.py` deste checkout, instala o ícone SVG na pasta de ícones do usuário e inicia a janela pywebview (com os fallbacks já configurados). Ele não instala pacotes nem altera arquivos do sistema.
+
 ### Opcional: Início automático no login (Systemd)
 Para que o Jarvis inicie automaticamente sempre que você entrar no Linux Mint:
 ```bash

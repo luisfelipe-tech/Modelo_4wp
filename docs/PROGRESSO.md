@@ -44,6 +44,11 @@
 - Recuperação local usa busca textual SQLite, sem carregar modelo de embeddings nem fazer chamadas web.
 - Validação: `test_base_conhecimento.py`, `test_roteador_modelos.py` e `test_grafo_conhecimento.py` (19 aprovados); 2 testes focados de API/UI documental aprovados; `node --check`, `compileall` e `git diff --check` aprovados. A execução integral de `test_interface_hud.py` travou ao iniciar um caso TestClient/ASGI neste ambiente, após os testes de roteador e grafo terem passado; testes documentais da mesma suíte passaram quando executados isoladamente.
 
+## Fase 7 — Atalho de aplicativo para Linux Mint
+- Adicionado ícone vetorial SVG da orbe e instalador de atalho `.desktop` para o menu do usuário, apontando ao ambiente virtual e ao `main.py` deste checkout.
+- Instalação do atalho não requer sudo nem altera arquivos do sistema; o script pode ser executado depois da instalação do ambiente Python.
+- Validação: `test_atalho_desktop.py` e `test_janela.py` (5 aprovados), execução isolada do instalador em diretório XDG temporário, `desktop-file-validate`, `bash -n`, `node --check`, `compileall` e `git diff --check` aprovados. O atalho ainda não foi registrado no menu real do usuário.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

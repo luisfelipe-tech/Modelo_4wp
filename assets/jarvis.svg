@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="J.A.R.V.I.S.">
+  <defs>
+    <radialGradient id="core" cx="50%" cy="45%" r="58%">
+      <stop offset="0" stop-color="#fff3d8"/>
+      <stop offset=".16" stop-color="#ffbd69"/>
+      <stop offset=".48" stop-color="#ff791d"/>
+      <stop offset=".76" stop-color="#a63808"/>
+      <stop offset="1" stop-color="#11151a"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ff8b32" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ff8b32" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <rect width="128" height="128" rx="29" fill="#080b10"/>
+  <circle cx="64" cy="64" r="54" fill="url(#glow)" filter="url(#blur)"/>
+  <circle cx="64" cy="64" r="41" fill="none" stroke="#ff9a47" stroke-opacity=".45" stroke-width="1.5"/>
+  <circle cx="64" cy="64" r="35" fill="none" stroke="#ffc17b" stroke-opacity=".75" stroke-width="2" stroke-dasharray="2 5"/>
+  <circle cx="64" cy="64" r="29" fill="url(#core)" stroke="#ffe2bd" stroke-opacity=".8" stroke-width="1.5"/>
+  <path d="M64 38v52M38 64h52M45.6 45.6l36.8 36.8m0-36.8L45.6 82.4" stroke="#fff2df" stroke-opacity=".38" stroke-width="1"/>
+  <circle cx="64" cy="64" r="8" fill="#fff8ed"/>
+  <circle cx="64" cy="64" r="4" fill="#ff8b27"/>
+</svg>

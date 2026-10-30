@@ -711,13 +711,20 @@ document.addEventListener('DOMContentLoaded', () => {
       circle.setAttribute('color', cor);
       circle.setAttribute('opacity', String(0.62 + ((p.z || 0) + 1) * 0.19));
       circle.setAttribute('stroke', '#ffffff');
-      circle.setAttribute('stroke-width', no === noSelecionado ? '3' : '1.5');
+      circle.setAttribute('stroke-width', no.id === noSelecionado?.id ? '3' : '1.5');
       circle.style.cursor = 'pointer';
+      circle.setAttribute('role', 'button');
+      circle.setAttribute('tabindex', '0');
+      circle.setAttribute('aria-label', `Inspecionar ${no.nome}, ${no.tipo}`);
 
-      circle.addEventListener('click', () => {
+      const selecionarNo = () => {
         noSelecionado = no;
         renderizarGrafo();
         exibirInspecaoNo(no);
+      };
+      circle.addEventListener('click', selecionarNo);
+      circle.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selecionarNo(); }
       });
 
       const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -738,24 +745,221 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function exibirInspecaoNo(no) {
     const body = document.getElementById('grafoInspectorBody');
-    let propsHtml = '';
-    if (no.propriedades && typeof no.propriedades === 'object') {
-      propsHtml = '<table class="inspector-prop-table">';
-      for (const [k, v] of Object.entries(no.propriedades)) {
-        propsHtml += `<tr><td>${k}</td><td><strong>${JSON.stringify(v)}</strong></td></tr>`;
-      }
-      propsHtml += '</table>';
-    }
+    body.replaceChildren();
+    const titulo = document.createElement('div');
+    titulo.className = 'inspector-entity-title';
+    titulo.textContent = no.nome;
+    const meta = document.createElement('p');
+    meta.className = 'text-muted';
+    meta.textContent = `Tipo: ${no.tipo} · ID: ${no.id} · Criado em: ${no.criado_em || 'não registrado'}`;
+    const descricao = document.createElement('p');
+    descricao.textContent = no.descricao || 'Sem descrição cadastrada.';
+    body.append(titulo, meta, descricao);
 
-    body.innerHTML = `
-      <div class="inspector-entity-title">${escapeHTML(no.nome)}</div>
-      <div style="font-size: 0.75rem; color: var(--c-orange-light); margin-bottom: 8px;">Tipo: [${escapeHTML(no.tipo)}]</div>
-      <p style="margin-bottom: 10px;">${escapeHTML(no.descricao || 'Sem descrição cadastrada.')}</p>
-      <div style="font-size: 0.7rem; color: var(--c-text-muted);">ID: ${escapeHTML(no.id)}</div>
-      <div style="font-size: 0.7rem; color: var(--c-text-muted);">Criado em: ${escapeHTML(no.criado_em || '--')}</div>
-      ${propsHtml}
-    `;
+    const propriedades = document.createElement('table');
+    propriedades.className = 'inspector-prop-table';
+    for (const [chave, valor] of Object.entries(no.propriedades || {})) {
+      const linha = propriedades.insertRow();
+      linha.insertCell().textContent = chave;
+      linha.insertCell().textContent = typeof valor === 'string' ? valor : JSON.stringify(valor);
+    }
+    body.appendChild(propriedades);
+
+    const tituloRelacoes = document.createElement('h3');
+    tituloRelacoes.className = 'card-title';
+    tituloRelacoes.textContent = 'RELAÇÕES';
+    body.appendChild(tituloRelacoes);
+    const relacoes = grafoDados.arestas.filter(a => a.origem === no.id || a.destino === no.id);
+    if (!relacoes.length) {
+      const semRelacoes = document.createElement('p');
+      semRelacoes.className = 'text-muted';
+      semRelacoes.textContent = 'Nenhuma relação cadastrada.';
+      body.appendChild(semRelacoes);
+    }
+    relacoes.forEach(aresta => {
+      const linha = document.createElement('div');
+      linha.className = 'grafo-relacao-item';
+      const destino = grafoDados.nos.find(n => n.id === (aresta.origem === no.id ? aresta.destino : aresta.origem));
+      const texto = document.createElement('span');
+      texto.textContent = `${aresta.origem} — ${aresta.tipo} → ${aresta.destino}${destino ? ` (${destino.nome})` : ''}`;
+      const editar = document.createElement('button');
+      editar.type = 'button'; editar.className = 'hud-btn-mini'; editar.textContent = 'EDITAR';
+      editar.addEventListener('click', () => editarRelacao(aresta));
+      const excluir = document.createElement('button');
+      excluir.type = 'button'; excluir.className = 'hud-btn-mini'; excluir.textContent = 'EXCLUIR';
+      excluir.addEventListener('click', () => excluirRelacao(aresta));
+      linha.append(texto, editar, excluir);
+      body.appendChild(linha);
+    });
+
+    const acoes = document.createElement('div');
+    acoes.className = 'grafo-inspector-actions';
+    const editarNo = document.createElement('button');
+    editarNo.type = 'button'; editarNo.className = 'hud-btn-sm'; editarNo.textContent = 'EDITAR PONTO';
+    editarNo.addEventListener('click', () => editarPonto(no));
+    const excluirNo = document.createElement('button');
+    excluirNo.type = 'button'; excluirNo.className = 'hud-btn-sm'; excluirNo.textContent = 'EXCLUIR PONTO';
+    excluirNo.addEventListener('click', () => excluirPonto(no));
+    acoes.append(editarNo, excluirNo);
+    body.appendChild(acoes);
   }
+
+  function exibirAvisoGrafo(texto, erro = false) {
+    const aviso = document.createElement('p');
+    aviso.className = erro ? 'text-error' : 'text-muted';
+    aviso.textContent = texto;
+    document.getElementById('grafoInspectorBody').prepend(aviso);
+  }
+
+  function lerPropriedadesDialogo(valor) {
+    try {
+      const props = JSON.parse(valor || '{}');
+      if (!props || Array.isArray(props) || typeof props !== 'object') throw new Error();
+      return props;
+    } catch (_) {
+      window.alert('As propriedades precisam ser um objeto JSON válido.');
+      return null;
+    }
+  }
+
+  async function criarPonto() {
+    const nome = window.prompt('Nome do ponto:');
+    if (!nome?.trim()) return;
+    const tipo = window.prompt('Categoria do ponto:');
+    if (!tipo?.trim()) return;
+    const descricao = window.prompt('Descrição (opcional):') || '';
+    const propriedadesTexto = window.prompt('Propriedades em JSON (opcional):', '{}');
+    if (propriedadesTexto === null) return;
+    const propriedades = lerPropriedadesDialogo(propriedadesTexto);
+    if (propriedades === null) return;
+    try {
+      const resp = await fetch('/api/grafo/nos', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: nome.trim(), tipo: tipo.trim(), descricao, propriedades }),
+      });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || 'Não foi possível criar o ponto.');
+      await carregarGrafo();
+      noSelecionado = dados;
+      exibirInspecaoNo(dados);
+    } catch (erro) { exibirAvisoGrafo(erro.message, true); }
+  }
+
+  async function editarPonto(no) {
+    const nome = window.prompt('Nome do ponto:', no.nome);
+    if (!nome?.trim()) return;
+    const tipo = window.prompt('Categoria:', no.tipo);
+    if (!tipo?.trim()) return;
+    const descricao = window.prompt('Descrição:', no.descricao || '');
+    if (descricao === null) return;
+    const propriedadesTexto = window.prompt('Propriedades em JSON:', JSON.stringify(no.propriedades || {}, null, 2));
+    if (propriedadesTexto === null) return;
+    const propriedades = lerPropriedadesDialogo(propriedadesTexto);
+    if (propriedades === null) return;
+    try {
+      const resp = await fetch(`/api/grafo/nos/${encodeURIComponent(no.id)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: nome.trim(), tipo: tipo.trim(), descricao, propriedades }),
+      });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || 'Não foi possível editar o ponto.');
+      await carregarGrafo();
+      noSelecionado = dados;
+      exibirInspecaoNo(dados);
+    } catch (erro) { exibirAvisoGrafo(erro.message, true); }
+  }
+
+  async function excluirPonto(no) {
+    if (!window.confirm(`Excluir “${no.nome}” e suas relações?`)) return;
+    try {
+      const resp = await fetch(`/api/grafo/nos/${encodeURIComponent(no.id)}`, { method: 'DELETE' });
+      const dados = await resp.json();
+      if (!resp.ok || !dados.sucesso) throw new Error(dados.detail || 'Não foi possível excluir o ponto.');
+      noSelecionado = null;
+      await carregarGrafo();
+      document.getElementById('grafoInspectorBody').textContent = 'Ponto excluído. Relações dependentes também foram removidas.';
+    } catch (erro) { exibirAvisoGrafo(erro.message, true); }
+  }
+
+  async function criarRelacao() {
+    if (!noSelecionado) { exibirAvisoGrafo('Selecione um ponto de origem primeiro.', true); return; }
+    const alvos = grafoDados.nos.filter(n => n.id !== noSelecionado.id)
+      .map(n => `${n.id} — ${n.nome}`).join('\n');
+    const destino = window.prompt(`ID do destino:\n${alvos}`);
+    if (!destino) return;
+    const tipo = window.prompt('Tipo de relação:');
+    if (!tipo?.trim()) return;
+    try {
+      const resp = await fetch('/api/grafo/arestas', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ origem: noSelecionado.id, destino: destino.trim(), tipo: tipo.trim() }),
+      });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || 'Não foi possível criar a relação.');
+      await carregarGrafo();
+      const atualizado = grafoDados.nos.find(n => n.id === noSelecionado.id);
+      noSelecionado = atualizado;
+      exibirInspecaoNo(atualizado);
+    } catch (erro) { exibirAvisoGrafo(erro.message, true); }
+  }
+
+  async function editarRelacao(aresta) {
+    const origem = window.prompt(`Origem (ID):\n${grafoDados.nos.map(n => `${n.id} — ${n.nome}`).join('\n')}`, aresta.origem);
+    if (!origem) return;
+    const destino = window.prompt('Destino (ID):', aresta.destino);
+    if (!destino) return;
+    const tipo = window.prompt('Tipo:', aresta.tipo);
+    if (!tipo?.trim()) return;
+    const peso = Number(window.prompt('Peso numérico:', String(aresta.peso ?? 1)));
+    if (!Number.isFinite(peso)) { window.alert('Peso inválido.'); return; }
+    try {
+      const resp = await fetch(`/api/grafo/arestas/${encodeURIComponent(aresta.id)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ origem: origem.trim(), destino: destino.trim(), tipo: tipo.trim(), peso, propriedades: aresta.propriedades || {} }),
+      });
+      const dados = await resp.json();
+      if (!resp.ok) throw new Error(dados.detail || 'Não foi possível atualizar a relação.');
+      await carregarGrafo();
+      const selecionado = grafoDados.nos.find(n => n.id === noSelecionado?.id);
+      if (selecionado) { noSelecionado = selecionado; exibirInspecaoNo(selecionado); }
+    } catch (erro) { exibirAvisoGrafo(erro.message, true); }
+  }
+
+  async function excluirRelacao(aresta) {
+    if (!window.confirm(`Excluir a relação “${aresta.tipo}”?`)) return;
+    try {
+      const resp = await fetch(`/api/grafo/arestas/${encodeURIComponent(aresta.id)}`, { method: 'DELETE' });
+      const dados = await resp.json();
+      if (!resp.ok || !dados.sucesso) throw new Error(dados.detail || 'Não foi possível excluir a relação.');
+      await carregarGrafo();
+      const selecionado = grafoDados.nos.find(n => n.id === noSelecionado?.id);
+      if (selecionado) { noSelecionado = selecionado; exibirInspecaoNo(selecionado); }
+    } catch (erro) { exibirAvisoGrafo(erro.message, true); }
+  }
+
+  async function mostrarHistoricoGrafo() {
+    try {
+      const resp = await fetch('/api/grafo/historico?limite=100');
+      if (!resp.ok) throw new Error('Não foi possível carregar o histórico.');
+      const historico = await resp.json();
+      const body = document.getElementById('grafoInspectorBody');
+      body.replaceChildren();
+      const titulo = document.createElement('div');
+      titulo.className = 'inspector-entity-title'; titulo.textContent = 'HISTÓRICO DE ALTERAÇÕES';
+      body.appendChild(titulo);
+      historico.forEach(item => {
+        const linha = document.createElement('pre');
+        linha.className = 'grafo-historico-item';
+        linha.textContent = `${item.criado_em} · ${item.operacao} ${item.entidade_tipo} ${item.entidade_id}\nANTES: ${JSON.stringify(item.antes)}\nDEPOIS: ${JSON.stringify(item.depois)}`;
+        body.appendChild(linha);
+      });
+      if (!historico.length) body.append('Nenhuma alteração registrada.');
+    } catch (erro) { exibirAvisoGrafo(erro.message, true); }
+  }
+
+  document.getElementById('btnGrafoNovoNo').addEventListener('click', criarPonto);
+  document.getElementById('btnGrafoNovaRelacao').addEventListener('click', criarRelacao);
+  document.getElementById('btnGrafoHistorico').addEventListener('click', mostrarHistoricoGrafo);
 
   document.getElementById('btnGrafoZoomIn').addEventListener('click', () => { grafoZoom *= 1.2; renderizarGrafo(); });
   document.getElementById('btnGrafoZoomOut').addEventListener('click', () => { grafoZoom /= 1.2; renderizarGrafo(); });
@@ -780,6 +984,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   window.addEventListener('mouseup', () => { arrastandoGrafo = false; });
+  window.addEventListener('resize', () => {
+    if (document.getElementById('pane-grafo').classList.contains('active')) renderizarGrafo();
+  });
 
   // =========================================================================
   // 5. MEMÓRIA PERSISTENTE (CRUD SQLITE)

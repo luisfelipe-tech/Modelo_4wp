@@ -29,6 +29,7 @@ class GrafoConhecimento:
     def _obter_conexao(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
     def _inicializar_banco(self) -> None:
@@ -63,7 +64,50 @@ class GrafoConhecimento:
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_nos_tipo ON nos(tipo)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_arestas_origem ON arestas(origem)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_arestas_destino ON arestas(destino)")
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS historico_grafo (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entidade_tipo TEXT NOT NULL,
+                    entidade_id TEXT NOT NULL,
+                    operacao TEXT NOT NULL,
+                    antes TEXT,
+                    depois TEXT,
+                    criado_em TEXT NOT NULL
+                )
+                """
+            )
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_historico_grafo_entidade ON historico_grafo(entidade_tipo, entidade_id, id)")
             conn.commit()
+
+    @staticmethod
+    def _registrar_historico(
+        conn: sqlite3.Connection,
+        entidade_tipo: str,
+        entidade_id: str,
+        operacao: str,
+        antes: Optional[Dict[str, Any]],
+        depois: Optional[Dict[str, Any]],
+    ) -> None:
+        serializar = lambda item: json.dumps(item, ensure_ascii=False) if item is not None else None
+        conn.execute(
+            "INSERT INTO historico_grafo (entidade_tipo, entidade_id, operacao, antes, depois, criado_em) VALUES (?, ?, ?, ?, ?, ?)",
+            (entidade_tipo, str(entidade_id), operacao, serializar(antes), serializar(depois), datetime.now().isoformat(timespec="seconds")),
+        )
+
+    def obter_historico(self, limite: int = 100) -> List[Dict[str, Any]]:
+        with self._lock, self._obter_conexao() as conn:
+            rows = conn.execute(
+                "SELECT * FROM historico_grafo ORDER BY id DESC LIMIT ?",
+                (max(1, min(int(limite), 500)),),
+            ).fetchall()
+            resultado = []
+            for row in rows:
+                item = dict(row)
+                for campo in ("antes", "depois"):
+                    item[campo] = json.loads(item[campo]) if item[campo] else None
+                resultado.append(item)
+            return resultado
 
     def _semear_dados_iniciais_reais(self) -> None:
         """Semeia as entidades REAIS da arquitetura e ambiente operacional do Jarvis."""
@@ -203,6 +247,20 @@ class GrafoConhecimento:
 
             return {"nos": nos, "arestas": arestas}
 
+    @staticmethod
+    def _obter_entidade(conn: sqlite3.Connection, tabela: str, chave: str) -> Optional[Dict[str, Any]]:
+        if tabela not in {"nos", "arestas"}:
+            raise ValueError("Tipo de entidade inválido.")
+        row = conn.execute(f"SELECT * FROM {tabela} WHERE id = ?", (chave,)).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        try:
+            item["propriedades"] = json.loads(item.get("propriedades") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            item["propriedades"] = {}
+        return item
+
     def adicionar_no(
         self,
         no_id: str,
@@ -214,6 +272,7 @@ class GrafoConhecimento:
         agora = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
         props = propriedades or {}
         with self._lock, self._obter_conexao() as conn:
+            antes = self._obter_entidade(conn, "nos", no_id)
             cursor = conn.cursor()
             cursor.execute(
                 """
@@ -227,8 +286,30 @@ class GrafoConhecimento:
                 """,
                 (no_id, nome, tipo, descricao, json.dumps(props, ensure_ascii=False), agora),
             )
+            depois = self._obter_entidade(conn, "nos", no_id)
+            self._registrar_historico(conn, "no", no_id, "atualizado" if antes else "criado", antes, depois)
             conn.commit()
-            return {"id": no_id, "nome": nome, "tipo": tipo, "descricao": descricao, "propriedades": props}
+            return depois or {"id": no_id, "nome": nome, "tipo": tipo, "descricao": descricao, "propriedades": props}
+
+    def editar_no(
+        self, no_id: str, nome: str, tipo: str, descricao: str = "",
+        propriedades: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Atualiza somente um nó existente; não cria IDs acidentalmente."""
+        if not str(nome or "").strip() or not str(tipo or "").strip():
+            raise ValueError("Nome e tipo são obrigatórios.")
+        with self._lock, self._obter_conexao() as conn:
+            antes = self._obter_entidade(conn, "nos", no_id)
+            if antes is None:
+                return None
+            conn.execute(
+                "UPDATE nos SET nome=?, tipo=?, descricao=?, propriedades=? WHERE id=?",
+                (nome.strip(), tipo.strip(), descricao or "", json.dumps(propriedades or {}, ensure_ascii=False), no_id),
+            )
+            depois = self._obter_entidade(conn, "nos", no_id)
+            self._registrar_historico(conn, "no", no_id, "atualizado", antes, depois)
+            conn.commit()
+            return depois
 
     def adicionar_aresta(
         self,
@@ -241,6 +322,7 @@ class GrafoConhecimento:
         aresta_id = f"{origem}__{tipo}__{destino}"
         props = propriedades or {}
         with self._lock, self._obter_conexao() as conn:
+            antes = self._obter_entidade(conn, "arestas", aresta_id)
             cursor = conn.cursor()
             cursor.execute(
                 """
@@ -253,23 +335,54 @@ class GrafoConhecimento:
                 """,
                 (aresta_id, origem, destino, tipo, peso, json.dumps(props, ensure_ascii=False)),
             )
+            depois = self._obter_entidade(conn, "arestas", aresta_id)
+            self._registrar_historico(conn, "aresta", aresta_id, "atualizada" if antes else "criada", antes, depois)
             conn.commit()
-            return {"id": aresta_id, "origem": origem, "destino": destino, "tipo": tipo, "peso": peso}
+            return depois or {"id": aresta_id, "origem": origem, "destino": destino, "tipo": tipo, "peso": peso}
+
+    def editar_aresta(
+        self, aresta_id: str, origem: str, destino: str, tipo: str,
+        peso: float = 1.0, propriedades: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Edita relação e seus extremos numa transação, respeitando FKs."""
+        if not str(tipo or "").strip():
+            raise ValueError("O tipo da relação é obrigatório.")
+        nova_id = f"{origem}__{tipo}__{destino}"
+        with self._lock, self._obter_conexao() as conn:
+            antes = self._obter_entidade(conn, "arestas", aresta_id)
+            if antes is None:
+                return None
+            conn.execute("DELETE FROM arestas WHERE id=?", (aresta_id,))
+            conn.execute(
+                "INSERT INTO arestas (id, origem, destino, tipo, peso, propriedades) VALUES (?, ?, ?, ?, ?, ?)",
+                (nova_id, origem, destino, tipo.strip(), float(peso), json.dumps(propriedades or {}, ensure_ascii=False)),
+            )
+            depois = self._obter_entidade(conn, "arestas", nova_id)
+            self._registrar_historico(conn, "aresta", nova_id, "atualizada", antes, depois)
+            conn.commit()
+            return depois
 
     def remover_no(self, no_id: str) -> bool:
         with self._lock, self._obter_conexao() as conn:
-            cursor = conn.cursor()
-            cursor.execute("DELETE FROM arestas WHERE origem = ? OR destino = ?", (no_id, no_id))
-            cursor.execute("DELETE FROM nos WHERE id = ?", (no_id,))
+            antes = self._obter_entidade(conn, "nos", no_id)
+            if antes is None:
+                return False
+            cursor = conn.execute("DELETE FROM nos WHERE id = ?", (no_id,))
             removido = cursor.rowcount > 0
+            if removido:
+                self._registrar_historico(conn, "no", no_id, "excluido", antes, None)
             conn.commit()
             return removido
 
     def remover_aresta(self, aresta_id: str) -> bool:
         with self._lock, self._obter_conexao() as conn:
-            cursor = conn.cursor()
-            cursor.execute("DELETE FROM arestas WHERE id = ?", (aresta_id,))
+            antes = self._obter_entidade(conn, "arestas", aresta_id)
+            if antes is None:
+                return False
+            cursor = conn.execute("DELETE FROM arestas WHERE id = ?", (aresta_id,))
             removido = cursor.rowcount > 0
+            if removido:
+                self._registrar_historico(conn, "aresta", aresta_id, "excluida", antes, None)
             conn.commit()
             return removido
 

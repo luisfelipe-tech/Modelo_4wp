@@ -894,6 +894,27 @@ body.hud-body {
   line-height: 1.5;
 }
 
+.grafo-relacao-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--c-border);
+  font-size: .68rem;
+  overflow-wrap: anywhere;
+}
+.grafo-inspector-actions { display: flex; gap: 6px; margin-top: 12px; }
+.grafo-historico-item {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: .65rem;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+.text-error { color: #ffb27a; }
+
 .inspector-entity-title {
   font-size: 1rem;
   font-weight: 800;

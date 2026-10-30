@@ -30,6 +30,12 @@
 - Snapshot inicial não declara modelo nem métricas de CPU/RAM fictícias; campos aguardam a primeira medição real.
 - Validação: `test_roteador_modelos.py` e `test_eventos.py` (16 aprovados), teste estrutural do painel (1 aprovado), `node --check`, `compileall` e `git diff --check` aprovados.
 
+## Fase 4 — Edição rastreável do grafo de conhecimento
+- SQLite ativa chaves estrangeiras, registra alterações de nós/relações e mantém histórico anterior/posterior.
+- Backend permite editar nós e relações, cria relações só entre nós existentes e remove arestas em cascata ao excluir nós.
+- HUD exibe atributos com inserção DOM segura, permite criar/editar/excluir pontos e relações com confirmação e consultar histórico.
+- Validação: `test_grafo_conhecimento.py` completo (5 aprovados), testes de rota/estrutura HUD (2 aprovados), `node --check`, `compileall` e `git diff --check` aprovados.
+
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.
 - Instruções de áudio refletem o estado real do microfone e tratam a entrada como transcrição STT, sem inventar análise acústica.

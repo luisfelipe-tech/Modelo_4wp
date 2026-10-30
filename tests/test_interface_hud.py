@@ -274,3 +274,49 @@ def test_painel_ia_exibe_status_e_metrica_da_resposta():
     assert 'id="aiTokensUltima"' in html
     assert "case 'ia_status'" in js
     assert "dados.tokens_disponiveis === true" in js
+
+
+def test_grafo_oferece_edicao_de_nos_relacoes_e_historico():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "interface" / "web"
+    html = (web / "index.html").read_text(encoding="utf8")
+    js = (web / "app.js").read_text(encoding="utf8")
+    assert 'id="btnGrafoNovoNo"' in html
+    assert 'id="btnGrafoNovaRelacao"' in html
+    assert 'id="btnGrafoHistorico"' in html
+    assert "grafoConhecimento" not in js
+    assert "editarPonto" in js and "editarRelacao" in js
+    assert "grafoInspectorBody').prepend" in js
+    assert "textContent = typeof valor" in js
+
+
+def test_rotas_crud_do_grafo_validam_relacoes_e_historico(tmp_path, monkeypatch):
+    from core.grafo import GrafoConhecimento
+    import core.grafo as modulo_grafo
+    from core.memoria import GerenciadorMemoria
+
+    grafo = GrafoConhecimento(tmp_path / "grafo.db")
+    monkeypatch.setattr(modulo_grafo, "grafo_conhecimento", grafo)
+    servidor = ServidorHUD(gerenciador_memoria=GerenciadorMemoria(tmp_path / "memoria.db"))
+
+    async def rota(path, method="POST"):
+        item = next(r for r in servidor.app.routes if getattr(r, "path", "") == path and method in r.methods)
+        return item.endpoint
+
+    async def executar():
+        criar_no = await rota("/api/grafo/nos")
+        primeiro = await criar_no({"nome": "Novo", "tipo": "Teste"})
+        segundo = grafo.adicionar_no("segundo", "Segundo", "Teste")
+        criar_aresta = await rota("/api/grafo/arestas")
+        relacao = await criar_aresta({"origem": primeiro["id"], "destino": segundo["id"], "tipo": "liga"})
+        assert relacao["origem"] == primeiro["id"]
+        with pytest.raises(HTTPException) as erro:
+            await criar_aresta({"origem": "ausente", "destino": segundo["id"], "tipo": "inválida"})
+        assert erro.value.status_code == 400
+        editar = await rota("/api/grafo/nos/{no_id}", "PUT")
+        alterado = await editar(primeiro["id"], {"nome": "Editado", "tipo": "Projeto"})
+        assert alterado["nome"] == "Editado"
+        historico = await rota("/api/grafo/historico", "GET")
+        assert any(item["entidade_id"] == primeiro["id"] for item in await historico())
+
+    asyncio.run(executar())

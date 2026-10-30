@@ -142,22 +142,82 @@ class ServidorHUD:
 
         @self.app.post("/api/grafo/nos")
         async def api_adicionar_no(dados: Dict[str, Any]):
-            import time
+            import uuid
             from core.grafo import grafo_conhecimento
-            no_id = dados.get("id") or f"no_{int(time.time()*1000)}"
+            nome = str(dados.get("nome") or "").strip()
+            tipo = str(dados.get("tipo") or "").strip()
+            if not nome or not tipo:
+                raise HTTPException(status_code=400, detail="Nome e tipo são obrigatórios.")
+            no_id = f"no_{uuid.uuid4().hex}"
             return grafo_conhecimento.adicionar_no(
                 no_id=no_id,
-                nome=dados.get("nome", "Novo Nó"),
-                tipo=dados.get("tipo", "Geral"),
+                nome=nome,
+                tipo=tipo,
                 descricao=dados.get("descricao", ""),
                 propriedades=dados.get("propriedades", {}),
             )
+
+        @self.app.put("/api/grafo/nos/{no_id}")
+        async def api_editar_no(no_id: str, dados: Dict[str, Any]):
+            from core.grafo import grafo_conhecimento
+            try:
+                atualizado = grafo_conhecimento.editar_no(
+                    no_id, str(dados.get("nome") or ""), str(dados.get("tipo") or ""),
+                    str(dados.get("descricao") or ""), dados.get("propriedades") or {},
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc))
+            if atualizado is None:
+                raise HTTPException(status_code=404, detail="Nó não encontrado.")
+            return atualizado
 
         @self.app.delete("/api/grafo/nos/{no_id}")
         async def api_remover_no(no_id: str):
             from core.grafo import grafo_conhecimento
             sucesso = grafo_conhecimento.remover_no(no_id)
             return {"sucesso": sucesso}
+
+        @self.app.post("/api/grafo/arestas")
+        async def api_adicionar_aresta(dados: Dict[str, Any]):
+            import sqlite3
+            from core.grafo import grafo_conhecimento
+            origem = str(dados.get("origem") or "")
+            destino = str(dados.get("destino") or "")
+            tipo = str(dados.get("tipo") or "").strip()
+            if not origem or not destino or not tipo:
+                raise HTTPException(status_code=400, detail="Origem, destino e tipo são obrigatórios.")
+            try:
+                return grafo_conhecimento.adicionar_aresta(
+                    origem, destino, tipo, float(dados.get("peso", 1.0)), dados.get("propriedades") or {}
+                )
+            except (sqlite3.IntegrityError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail=f"Relação inválida: {type(exc).__name__}.")
+
+        @self.app.put("/api/grafo/arestas/{aresta_id:path}")
+        async def api_editar_aresta(aresta_id: str, dados: Dict[str, Any]):
+            import sqlite3
+            from core.grafo import grafo_conhecimento
+            try:
+                atualizada = grafo_conhecimento.editar_aresta(
+                    aresta_id, str(dados.get("origem") or ""), str(dados.get("destino") or ""),
+                    str(dados.get("tipo") or ""), float(dados.get("peso", 1.0)),
+                    dados.get("propriedades") or {},
+                )
+            except (sqlite3.IntegrityError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail=f"Relação inválida: {type(exc).__name__}.")
+            if atualizada is None:
+                raise HTTPException(status_code=404, detail="Relação não encontrada.")
+            return atualizada
+
+        @self.app.delete("/api/grafo/arestas/{aresta_id:path}")
+        async def api_remover_aresta(aresta_id: str):
+            from core.grafo import grafo_conhecimento
+            return {"sucesso": grafo_conhecimento.remover_aresta(aresta_id)}
+
+        @self.app.get("/api/grafo/historico")
+        async def api_historico_grafo(limite: int = 100):
+            from core.grafo import grafo_conhecimento
+            return grafo_conhecimento.obter_historico(limite)
 
         # --- API: Memória Persistente ---
         @self.app.get("/api/memorias")

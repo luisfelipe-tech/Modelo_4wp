@@ -38,7 +38,7 @@
 - Validação: `test_grafo_conhecimento.py` completo (5 aprovados), testes de rota/estrutura HUD (2 aprovados; esfera animada novamente validada), `node --check`, `compileall` e `git diff --check` aprovados.
 
 ## Fase 3/5 — Base documental local e recuperação com fontes
-- Adicionado índice SQLite local para documentos autorizados em texto, Markdown, CSV, JSON, Python e YAML, com limite de 10 MB, atualização por arquivo e hash SHA-256.
+- Adicionado índice SQLite local para documentos autorizados em texto, Markdown, CSV, JSON, Python, YAML, HTML, PDF, DOCX e ODT, com limite de 10 MB, atualização por arquivo e hash SHA-256. PDF usa `pdftotext` quando presente; documentos escaneados sem camada de texto não têm OCR.
 - API valida cada caminho pelas permissões já aplicadas ao explorador, indexa fora do loop assíncrono, lista, pesquisa trechos com referências de origem e remove o índice sem apagar o arquivo original.
 - Aba Pesquisa permite indexar, buscar e remover documentos locais; resultados são inseridos como texto seguro no DOM. Documentos indexados viram pontos reais no grafo e trechos relevantes são enviados ao roteador com instrução explícita para citar a fonte e tratar conteúdo como não confiável.
 - Recuperação local usa busca textual SQLite, sem carregar modelo de embeddings nem fazer chamadas web.
@@ -66,6 +66,11 @@
 - Tarefas simples podem reordenar provedores após ao menos 3 medições de latência bem-sucedidas da sessão. Tarefas de código e raciocínio conservam a prioridade configurada. Eventos indicam a razão operacional e a mediana observada.
 - Requisições OpenRouter pedem o campo de uso oficial e contabilizam somente `usage.cost` realmente retornado. O painel distingue custo da última chamada, da sessão e do dia; provedores que não informam custo aparecem como indisponíveis, sem estimativa baseada em preços memorizados.
 - Validação: testes de privacidade local, latência adaptativa, custo OpenRouter, roteamento manual e eventos (19 aprovados); 2 testes focados de HUD, `node --check`, `compileall` e `git diff --check` aprovados.
+
+## Fase 3 — Extração local de formatos documentais adicionais
+- HTML/HTM remove conteúdo de script/estilo; DOCX e ODT são extraídos via XML da biblioteca padrão; PDF usa `pdftotext` local com limite de 100 páginas e 20 segundos, sem enviar documentos à web.
+- Formatos inválidos, arquivos vazios, conteúdo extraído acima de 10 MB e PDF sem utilitário disponível retornam erro explícito. OCR não é simulado.
+- Validação: `test_base_conhecimento.py` completo (5 aprovados), incluindo extração de um PDF real com o `pdftotext` instalado, além de HTML, DOCX e ODT; `compileall` e `git diff --check` aprovados.
 
 ## Fase — Confiabilidade das respostas do assistente
 - Prompt agora separa fatos, inferências e incertezas e evita alegar ações concluídas sem retorno de sucesso.

@@ -2,17 +2,72 @@
 from __future__ import annotations
 
 import hashlib
+import html.parser
 import re
 import sqlite3
+import shutil
+import subprocess
 import threading
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 PROJETO_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = PROJETO_DIR / "data" / "base_conhecimento.db"
-EXTENSOES_SUPORTADAS = {".txt", ".md", ".rst", ".csv", ".json", ".py", ".yaml", ".yml"}
+EXTENSOES_SUPORTADAS = {
+    ".txt", ".md", ".rst", ".csv", ".json", ".py", ".yaml", ".yml",
+    ".html", ".htm", ".pdf", ".docx", ".odt",
+}
 TAMANHO_MAXIMO_BYTES = 10 * 1024 * 1024
+
+
+class _ExtratorHTML(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.trechos: List[str] = []
+        self._ignorar = 0
+
+    def handle_starttag(self, tag: str, attrs: Any) -> None:
+        if tag.lower() in {"script", "style", "noscript"}:
+            self._ignorar += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() in {"script", "style", "noscript"} and self._ignorar:
+            self._ignorar -= 1
+
+    def handle_data(self, data: str) -> None:
+        if not self._ignorar and data.strip():
+            self.trechos.append(data.strip())
+
+
+def _extrair_office(caminho: Path) -> str:
+    membro, namespace, tags = (
+        ("word/document.xml", "http://schemas.openxmlformats.org/wordprocessingml/2006/main", {"t", "tab", "br"})
+        if caminho.suffix.lower() == ".docx"
+        else ("content.xml", "urn:oasis:names:tc:opendocument:xmlns:text:1.0", {"p", "h", "span", "tab"})
+    )
+    try:
+        with zipfile.ZipFile(caminho) as pacote:
+            info = pacote.getinfo(membro)
+            if info.file_size > TAMANHO_MAXIMO_BYTES:
+                raise ValueError("O conteúdo extraído do documento excede o limite de 10 MB.")
+            xml = pacote.read(membro)
+        raiz = ET.fromstring(xml)
+    except (KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        raise ValueError("O documento Office está inválido ou incompleto.") from exc
+    saida = []
+    for elemento in raiz.iter():
+        local = elemento.tag.rsplit("}", 1)[-1]
+        if local in tags:
+            if local in {"tab", "br"}:
+                saida.append("\n" if local == "br" else "\t")
+            elif elemento.text:
+                saida.append(elemento.text)
+            if local in {"p", "h"}:
+                saida.append("\n")
+    return "".join(saida)
 
 
 class BaseConhecimento:
@@ -46,7 +101,7 @@ class BaseConhecimento:
     @staticmethod
     def _validar(caminho: Path, conteudo: str) -> bytes:
         if caminho.suffix.lower() not in EXTENSOES_SUPORTADAS:
-            raise ValueError("Formato não suportado; use texto, Markdown, CSV, JSON, Python ou YAML.")
+            raise ValueError("Formato não suportado; use texto, Markdown, CSV, JSON, Python, YAML, HTML, PDF, DOCX ou ODT.")
         dados = conteudo.encode("utf-8")
         if len(dados) > TAMANHO_MAXIMO_BYTES:
             raise ValueError("O documento excede o limite de 10 MB.")
@@ -61,7 +116,30 @@ class BaseConhecimento:
         stat = caminho.stat()
         if stat.st_size > TAMANHO_MAXIMO_BYTES:
             raise ValueError("O documento excede o limite de 10 MB.")
-        conteudo = caminho.read_text(encoding="utf-8")
+        extensao = caminho.suffix.lower()
+        if extensao in {".docx", ".odt"}:
+            conteudo = _extrair_office(caminho)
+        elif extensao in {".html", ".htm"}:
+            extrator = _ExtratorHTML()
+            extrator.feed(caminho.read_text(encoding="utf-8"))
+            conteudo = "\n".join(extrator.trechos)
+        elif extensao == ".pdf":
+            binario = shutil.which("pdftotext")
+            if not binario:
+                raise ValueError("Para indexar PDF, instale o utilitário poppler-utils (pdftotext) no sistema.")
+            try:
+                processo = subprocess.run(
+                    [binario, "-f", "1", "-l", "100", "-layout", str(caminho), "-"],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace",
+                    timeout=20, check=False,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise ValueError("A extração do PDF excedeu 20 segundos.") from exc
+            if processo.returncode != 0:
+                raise ValueError("Não foi possível extrair texto deste PDF.")
+            conteudo = processo.stdout
+        else:
+            conteudo = caminho.read_text(encoding="utf-8")
         return self.indexar_texto(caminho, conteudo, stat.st_mtime_ns)
 
     def indexar_texto(self, caminho: Path, conteudo: str, modificado_ns: Optional[int] = None) -> Dict[str, Any]:

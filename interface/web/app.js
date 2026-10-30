@@ -385,7 +385,8 @@ document.addEventListener('DOMContentLoaded', () => {
       concluida: 'CONCLUÍDA',
       nao_executada: 'NÃO EXECUTADA',
       falhou: 'FALHOU',
-      cancelada: 'CANCELADA'
+      cancelada: 'CANCELADA',
+      interrompida: 'INTERROMPIDA NO ENCERRAMENTO'
     };
     taskStatus.textContent = statusTarefa[tarefa.status] || 'EM EXECUÇÃO';
     taskNome.textContent = tarefa.nome || 'Executando tarefa...';

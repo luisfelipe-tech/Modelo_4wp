@@ -1,5 +1,10 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase 3 — Recuperação segura do diário de execuções
+- Na inicialização, registros deixados em `em_andamento` por encerramento abrupto são fechados como `interrompida`, com erro genérico e auditoria apenas da quantidade. O sistema não repete solicitações automaticamente, evitando duplicar ações potencialmente externas. O estado aparece na interface.
+- As execuções atuais são processamento síncrono de mensagens e não têm checkpoint seguro para pausa/retomada. Automação de diagnóstico já possui pausa/reativação persistida; retomada genérica de tarefas permanece fora das capacidades disponíveis.
+- Validação: `tests/test_execucoes.py` (5 aprovados), incluindo reinicialização simulada e ausência de replay; `node --check` e `git diff --check` pendentes da validação final desta fase.
+
 ## Fase 2 — Leitura segura e verificações de engenharia allowlisted
 - Leitura pelo chat agora usa a camada de permissões, bloqueia nomes/caminhos sensíveis, aceita somente UTF-8 e limita cada arquivo a 1 MB/200 linhas.
 - Adicionados comandos de engenharia com argv fixo e diretório de projeto controlado: `git status --short --branch`, `git diff --stat` e `git diff --check`. Não há `shell=True`, interpolação de argumentos ou execução do texto arbitrário do usuário/modelo. Pedidos não allowlisted continuam recusados pelo agente.

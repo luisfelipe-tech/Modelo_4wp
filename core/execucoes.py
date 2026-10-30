@@ -54,6 +54,9 @@ class RegistroExecucoes:
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_execucoes_data ON execucoes(iniciada_em DESC)")
             conn.commit()
+        # Execuções do chat não são jobs retomáveis: após um crash, não reexecutar
+        # automaticamente uma solicitação que pode ter efeitos externos.
+        self.recuperar_interrompidas()
         try:
             os.chmod(self.caminho, 0o600)
         except OSError:
@@ -79,7 +82,7 @@ class RegistroExecucoes:
         self, identificador: str, estado: str, resposta: str = "", erro: str = "",
         duracao_ms: Optional[float] = None,
     ) -> bool:
-        if estado not in {"concluida", "falhou", "cancelada"}:
+        if estado not in {"concluida", "falhou", "cancelada", "interrompida"}:
             raise ValueError("Estado de execução inválido.")
         with self._lock, self._conexao() as conn:
             cursor = conn.execute(
@@ -88,6 +91,21 @@ class RegistroExecucoes:
             )
             conn.commit()
             return cursor.rowcount == 1
+
+    def recuperar_interrompidas(self) -> int:
+        """Fecha registros deixados em andamento por encerramento abrupto, sem replay."""
+        agora = _agora()
+        with self._lock, self._conexao() as conn:
+            cursor = conn.execute(
+                "UPDATE execucoes SET estado='interrompida', erro='Processo encerrado antes da conclusão; não houve retomada automática.', finalizada_em=? WHERE estado='em_andamento'",
+                (agora,),
+            )
+            conn.commit()
+            quantidade = cursor.rowcount
+        if quantidade:
+            from core.auditoria import auditoria
+            auditoria.registrar("execucoes_recuperadas", {"quantidade": quantidade}, sucesso=True)
+        return quantidade
 
     @staticmethod
     def _serializar(row: sqlite3.Row) -> Dict[str, Any]:

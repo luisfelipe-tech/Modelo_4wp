@@ -29,6 +29,20 @@ def test_execucao_rejeita_estado_desconhecido(tmp_path):
         registro.finalizar(execucao, "sucesso")
 
 
+def test_reinicializacao_marca_execucao_abandonada_sem_reexecutar(tmp_path):
+    caminho = tmp_path / "execucoes.db"
+    primeira = RegistroExecucoes(caminho)
+    execucao = primeira.iniciar("texto", "solicitação pendente")
+
+    segunda = RegistroExecucoes(caminho)
+
+    item = segunda.obter(execucao)
+    assert item["estado"] == "interrompida"
+    assert "não houve retomada automática" in item["erro"]
+    assert item["finalizada_em"]
+    assert segunda.recuperar_interrompidas() == 0
+
+
 def test_chat_registra_execucao_com_resposta_correlacionada(tmp_path, monkeypatch):
     import interface.servidor as modulo_servidor
     from core.execucoes import registro_execucoes

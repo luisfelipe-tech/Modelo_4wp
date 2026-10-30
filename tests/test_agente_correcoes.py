@@ -152,6 +152,102 @@ def test_agente_consulta_metricas_locais_sem_provedor_remoto():
     assert "12.5" in resposta and "44.0" in resposta
 
 
+def _ferramenta_escrita_teste(monkeypatch, destino, nivel="autorizado"):
+    from ferramentas.sistema_linux import FerramentasLinux
+    ferramenta = FerramentasLinux()
+    monkeypatch.setattr(ferramenta.permissoes, "resolver_caminho", lambda _c: destino)
+    monkeypatch.setattr(ferramenta.permissoes, "caminho_permitido", lambda _p: True)
+    monkeypatch.setattr(ferramenta.permissoes, "nivel_operacao", lambda _op: nivel)
+    return ferramenta
+
+
+def test_criacao_de_arquivo_por_chat_grava_e_verifica_conteudo(tmp_path, monkeypatch):
+    destino = tmp_path / "nota.txt"
+    ferramenta = _ferramenta_escrita_teste(monkeypatch, destino)
+    agente = _agente_direto(ferramentas_linux=ferramenta)
+
+    resposta = agente.executar(
+        f"Jarvis, crie um arquivo {destino} com conteúdo: primeira linha\nsegunda linha"
+    )
+
+    assert "Arquivo gravado e verificado" in resposta
+    assert destino.read_text() == "primeira linha\nsegunda linha"
+    assert agente.operacao_pendente is None
+
+
+def test_sobrescrita_pede_confirmacao_antes_de_fazer_backup(tmp_path, monkeypatch):
+    destino = tmp_path / "config.txt"
+    destino.write_text("original")
+    ferramenta = _ferramenta_escrita_teste(monkeypatch, destino)
+    agente = _agente_direto(ferramentas_linux=ferramenta)
+    pedido = f"crie arquivo {destino} com conteúdo: alterado"
+
+    resposta = agente.executar(pedido)
+    assert "Ainda não fiz alterações" in resposta
+    assert destino.read_text() == "original"
+    assert not destino.with_suffix(".txt.bak").exists()
+
+    agente.executar("simples")
+    assert destino.read_text() == "original"
+    confirmado = agente.executar("sim, confirmo")
+    assert "Arquivo gravado e verificado" in confirmado
+    assert destino.read_text() == "alterado"
+    assert destino.with_suffix(".txt.bak").read_text() == "original"
+
+
+def test_cancelar_escrita_pendente_nao_altera_arquivo(tmp_path, monkeypatch):
+    destino = tmp_path / "config.txt"
+    destino.write_text("original")
+    agente = _agente_direto(ferramentas_linux=_ferramenta_escrita_teste(monkeypatch, destino))
+    agente.executar(f"crie arquivo {destino} com conteúdo: alterado")
+
+    resposta = agente.executar("cancelar")
+
+    assert "cancelada" in resposta.lower()
+    assert agente.operacao_pendente is None
+    assert destino.read_text() == "original"
+
+
+def test_escrita_por_chat_bloqueia_caminhos_de_credenciais(tmp_path, monkeypatch):
+    destino = tmp_path / ".env"
+    agente = _agente_direto(ferramentas_linux=_ferramenta_escrita_teste(monkeypatch, destino))
+
+    resposta = agente.executar(f"crie arquivo {destino} com conteúdo: TOKEN=valor")
+
+    assert "credenciais" in resposta.lower()
+    assert not destino.exists()
+
+
+def test_confirmacao_de_escrita_expira(tmp_path, monkeypatch):
+    destino = tmp_path / "config.txt"
+    destino.write_text("original")
+    agora = [100.0]
+    ferramenta = _ferramenta_escrita_teste(monkeypatch, destino)
+    agente = _agente_direto(ferramentas_linux=ferramenta, relogio=lambda: agora[0])
+    agente.executar(f"crie arquivo {destino} com conteúdo: novo")
+    agora[0] += 121
+    resposta = agente.executar("sim, confirmo")
+    assert "expirou" in resposta.lower()
+    assert agente.operacao_pendente is None
+    assert destino.read_text() == "original"
+
+
+def test_confirmacao_revalida_caminho_autorizado(tmp_path, monkeypatch):
+    destino = tmp_path / "config.txt"
+    destino.write_text("original")
+    outro = tmp_path / "outro.txt"
+    ferramenta = _ferramenta_escrita_teste(monkeypatch, destino)
+    agente = _agente_direto(ferramentas_linux=ferramenta)
+    agente.executar(f"crie arquivo {destino} com conteúdo: novo")
+    monkeypatch.setattr(ferramenta.permissoes, "resolver_caminho", lambda _c: outro)
+
+    resposta = agente.executar("sim, confirmo")
+
+    assert "destino mudou" in resposta.lower()
+    assert destino.read_text() == "original"
+    assert not outro.exists()
+
+
 def test_texto_sem_relacao_com_opcoes_nao_escolhe_por_acidente():
     agente = _agente_consultivo()
     agente.executar("refatore o codigo do sistema")

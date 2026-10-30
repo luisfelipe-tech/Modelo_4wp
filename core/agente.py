@@ -9,6 +9,7 @@ import inspect
 import time
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional
+from pathlib import Path
 
 from core.auditoria import auditoria
 from core.classificador_modo import ClassificadorModo
@@ -43,6 +44,11 @@ _PEDIDO_OPERACIONAL = re.compile(
     r"delete|instale|instalar|execute|executar|gere|gerar|escreva|escrever|modifique|"
     r"modificar|edite|editar|copie|copiar|mova|mover|limpe|limpar|configure|configurar)\b"
 )
+_CRIAR_ARQUIVO = re.compile(
+    r"^(?:jarvis\s*,?\s*)?(?:crie|criar|escreva|escrever)\s+(?:um\s+)?arquivo\s+"
+    r"(?P<caminho>.+?)\s+com\s+(?:o\s+)?conte[uú]do\s*[:=]\s*(?P<conteudo>[\s\S]+)$",
+    re.IGNORECASE,
+)
 
 
 class AgenteExecucao:
@@ -66,6 +72,7 @@ class AgenteExecucao:
 
         # Estado de consulta pendente (quando aguarda escolha do plano/opção)
         self.plano_pendente: Optional[Dict[str, Any]] = None
+        self.operacao_pendente: Optional[Dict[str, Any]] = None
         self.etapa_atual: int = 0
         self.tempo_inicio_tarefa: float = 0.0
 
@@ -103,8 +110,9 @@ class AgenteExecucao:
             barramento.publicar("opcoes", None)
             barramento.publicar("tarefa", None)
             barramento.publicar("estado", "espera")
-            if self.plano_pendente:
+            if self.plano_pendente or self.operacao_pendente:
                 self.plano_pendente = None
+                self.operacao_pendente = None
                 self.etapa_atual = 0
                 auditoria.registrar("tarefa_cancelada", {"texto": texto}, usuario=usuario)
                 return f"Tarefa interrompida e cancelada, {t}. Nenhuma alteração pendente foi aplicada."
@@ -115,6 +123,9 @@ class AgenteExecucao:
         if res_cfg:
             _, msg = res_cfg
             return msg
+
+        if self.operacao_pendente:
+            return self._tratar_confirmacao_operacao(texto, usuario)
 
         # 2. Resposta a plano pendente no modo consultivo
         if self.plano_pendente:
@@ -279,10 +290,47 @@ class AgenteExecucao:
             if any(termo in pedido_norm for termo in ("listar", "quais", "mostre")):
                 return resultado_norm.startswith(("lembretes registrados", "nenhum lembrete"))
             return resultado_norm.startswith("lembrete salvo")
-        return resultado_norm.startswith(("status do sistema verificado:", "diretorio consultado:"))
+        return resultado_norm.startswith((
+            "status do sistema verificado:", "diretorio consultado:", "arquivo gravado e verificado:"
+        ))
 
     def _executar_ferramenta_local(self, texto: str, usuario: str) -> Optional[str]:
         """Executa somente consultas locais de leitura com verificações reais."""
+        criar = _CRIAR_ARQUIVO.match(texto.strip())
+        if criar:
+            caminho = criar.group("caminho").strip().strip("'\" ").rstrip(".,!? ")
+            conteudo = criar.group("conteudo")
+            if len(conteudo.encode("utf-8")) > 1_000_000:
+                return "Não criei o arquivo: o conteúdo excede o limite de 1 MB."
+            try:
+                destino = self.ferramentas_linux.permissoes.resolver_caminho(caminho)
+                if not self.ferramentas_linux.permissoes.caminho_permitido(destino):
+                    return "Não criei o arquivo: o destino está fora das pastas autorizadas."
+                if self.ferramentas_linux._caminho_sensivel(destino):
+                    return "Não criei o arquivo: destinos de credenciais ou chaves são bloqueados."
+                nivel = self.ferramentas_linux.permissoes.nivel_operacao("escrita")
+                if nivel == "bloqueado":
+                    return "Não criei o arquivo: a política de escrita está bloqueada."
+                if destino.exists() or nivel == "confirmacao":
+                    self.operacao_pendente = {
+                        "tipo": "gravar_arquivo", "caminho": caminho, "conteudo": conteudo,
+                        "destino_resolvido": str(destino),
+                        "criado_em": self.relogio(), "usuario": usuario,
+                    }
+                    from core.eventos import barramento
+                    barramento.publicar("tarefa", {
+                        "nome": f"Gravar arquivo {destino.name}", "status": "aguardando_confirmacao",
+                        "etapa_atual": 0, "total_etapas": 1, "progresso": 0,
+                        "tempo_estimado": "aguardando confirmação", "tempo_decorrido": "0s",
+                        "status_etapas": [{"descricao": f"Substituir {destino.name}", "status": "pendente"}],
+                    })
+                    return (f"O arquivo {destino.name} já existe ou a política exige confirmação. "
+                            "Ainda não fiz alterações. Responda exatamente 'sim, confirmo' para gravar, "
+                            "ou 'cancelar'.")
+            except Exception as exc:
+                return f"Não criei o arquivo: validação falhou ({type(exc).__name__})."
+            return self._gravar_arquivo_verificado(caminho, conteudo, usuario, confirmado=False)
+
         pedido = normalizar(texto)
         if any(termo in pedido for termo in (
             "status do sistema", "estado do sistema", "uso do sistema",
@@ -316,6 +364,75 @@ class AgenteExecucao:
         linhas = [f"[{item['tipo']}] {item['nome']}" for item in itens]
         conteudo = "\n".join(linhas) if linhas else "A pasta está vazia."
         return f"Diretório consultado: {destino}; {len(itens)} item(ns).\n{conteudo}"
+
+    def _tratar_confirmacao_operacao(self, texto: str, usuario: str) -> str:
+        operacao = self.operacao_pendente
+        if operacao is None:
+            return "Não há operação aguardando confirmação."
+        if self.relogio() - operacao["criado_em"] > 120:
+            self.operacao_pendente = None
+            return "A confirmação expirou. Nenhuma alteração foi aplicada."
+        decisao = normalizar(texto)
+        if decisao not in {"sim confirmo", "confirmo"}:
+            if decisao in {"nao confirmo", "nao", "cancela", "cancelar"}:
+                self.operacao_pendente = None
+                from core.eventos import barramento
+                barramento.publicar("tarefa", None)
+                return "Operação cancelada. O arquivo não foi alterado."
+            return "Confirmação pendente. Diga exatamente 'sim, confirmo' ou 'cancelar'."
+        try:
+            destino_atual = self.ferramentas_linux.permissoes.resolver_caminho(operacao["caminho"])
+            if (str(destino_atual) != operacao["destino_resolvido"]
+                    or not self.ferramentas_linux.permissoes.caminho_permitido(destino_atual)
+                    or self.ferramentas_linux._caminho_sensivel(destino_atual)):
+                self.operacao_pendente = None
+                return "Não gravei o arquivo: o destino mudou ou deixou de ser autorizado."
+            if destino_atual.exists() and not destino_atual.is_file():
+                self.operacao_pendente = None
+                return "Não gravei o arquivo: o destino não é um arquivo regular."
+        except Exception as exc:
+            self.operacao_pendente = None
+            return f"Não gravei o arquivo: revalidação falhou ({type(exc).__name__})."
+        self.operacao_pendente = None
+        return self._gravar_arquivo_verificado(
+            operacao["caminho"], operacao["conteudo"], usuario or operacao["usuario"], confirmado=True
+        )
+
+    def _gravar_arquivo_verificado(
+        self, caminho: str, conteudo: str, usuario: str, *, confirmado: bool
+    ) -> str:
+        from core.eventos import barramento
+        barramento.publicar("tarefa", {
+            "nome": f"Gravar arquivo {Path(caminho).name}", "status": "em_execucao",
+            "etapa_atual": 1, "total_etapas": 1, "progresso": 50,
+            "tempo_estimado": "verificação local", "tempo_decorrido": "0s",
+            "status_etapas": [{"descricao": "Gravar e verificar conteúdo", "status": "em_andamento"}],
+        })
+        sucesso, mensagem, precisa_confirmacao = self.ferramentas_linux.escrever_arquivo(
+            caminho, conteudo, usuario=usuario, confirmar_substituicao=confirmado
+        )
+        verificado = False
+        if sucesso and not precisa_confirmacao:
+            try:
+                destino = self.ferramentas_linux.permissoes.resolver_caminho(caminho)
+                verificado = destino.read_bytes() == conteudo.encode("utf-8")
+            except OSError:
+                verificado = False
+        estado = "concluida" if verificado else "falhou"
+        barramento.publicar("tarefa", {
+            "nome": f"Gravar arquivo {Path(caminho).name}", "status": estado,
+            "etapa_atual": 1 if verificado else 0, "total_etapas": 1,
+            "progresso": 100 if verificado else 0,
+            "tempo_estimado": "verificação local", "tempo_decorrido": "concluído" if verificado else "falhou",
+            "status_etapas": [{"descricao": "Gravar e verificar conteúdo", "status": estado}],
+        })
+        auditoria.registrar("agente_gravacao_verificada" if verificado else "agente_gravacao_falhou",
+                           {"caminho": caminho}, usuario=usuario, sucesso=verificado)
+        if verificado:
+            return f"Arquivo gravado e verificado: {caminho}. {mensagem}"
+        if precisa_confirmacao:
+            return f"Não gravei o arquivo: {mensagem}"
+        return f"Não consegui confirmar a gravação: {mensagem}"
 
     def _pesquisar_e_resumir(
         self,

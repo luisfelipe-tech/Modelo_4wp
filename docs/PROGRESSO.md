@@ -1,5 +1,11 @@
 # Progresso J.A.R.V.I.S.
 
+## Fase 1 — Escrita segura de arquivos pelo chat
+- Fluxo de criação/sobrescrita finalizado com verificação de caminho autorizado, bloqueio de destinos com credenciais/chaves, limite de 1 MB e confirmação explícita para sobrescrita ou política configurada como `confirmacao`.
+- Confirmações expiram em 120 segundos, podem ser canceladas e revalidam o caminho canônico, as permissões e o tipo do destino antes de gravar. A escrita é atômica; backups usam nomes exclusivos e nunca substituem cópias anteriores. O agente relê os bytes gravados antes de informar sucesso; auditoria não registra o conteúdo.
+- Validação: `tests/test_agente_correcoes.py` (44 aprovados, 1 caso de encerramento de executor excluído por travamento ambiental já documentado); `tests/test_sistema_linux_e_permissoes.py` (9 aprovados). Cobertos criação, confirmação/cancelamento/expiração, alteração de caminho, política negada, credenciais, limite, backup anterior e falha de `os.replace` sem perda do original. `node --check` nos dois scripts HUD, `compileall` dos módulos alterados e `git diff --check` aprovados.
+- Publicação e estado HTTP/WebSocket não foram verificados nesta fase: DNS para GitHub falhou e a inspeção da porta foi bloqueada pelo ambiente (`ss`: `Operation not permitted`). Não foi iniciada outra instância.
+
 ## Fechamento desta entrega — validação consolidada
 - Suítes sem sobreposição: 215 testes aprovados; 5 casos foram deliberadamente excluídos/deselecionados por bloqueios ASGI/asyncio observados neste ambiente. Não houve falhas nos casos executados.
 - Interface: 15 testes aprovados; quatro casos TestClient/ASGI não concluíram. Correções do agente: 31 aprovados; um caso com `asyncio.to_thread` não concluiu durante o encerramento do executor.

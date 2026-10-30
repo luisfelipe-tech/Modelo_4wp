@@ -380,6 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const statusTarefa = {
       planejada: 'AGUARDANDO CONFIRMAÇÃO',
+      aguardando_confirmacao: 'AGUARDANDO CONFIRMAÇÃO',
       em_execucao: 'EM EXECUÇÃO',
       concluida: 'CONCLUÍDA',
       nao_executada: 'NÃO EXECUTADA',

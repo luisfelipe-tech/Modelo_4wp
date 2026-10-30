@@ -8,7 +8,9 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 import subprocess
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -163,29 +165,94 @@ class FerramentasLinux:
             return False, f"Erro ao ler arquivo: {e}"
 
     def escrever_arquivo(
-        self, caminho_str: str, conteudo: str, usuario: str = "Felipe"
+        self, caminho_str: str, conteudo: str, usuario: str = "Felipe",
+        *, confirmar_substituicao: bool = False,
     ) -> Tuple[bool, str, bool]:
-        """Cria ou atualiza arquivo em pasta autorizada com backup preventivo."""
+        """Grava atomicamente em diretório autorizado e preserva backup sem sobrescrevê-lo."""
         p = self.permissoes.resolver_caminho(caminho_str)
         if not self.permissoes.caminho_permitido(p):
             return False, f"Acesso negado: pasta de destino não autorizada para '{caminho_str}'.", False
+        if self._caminho_sensivel(p):
+            return False, "A gravação de arquivos de credenciais ou chaves está bloqueada.", False
+        if not isinstance(conteudo, str):
+            return False, "O conteúdo precisa ser texto.", False
+        if len(conteudo.encode("utf-8")) > 1_000_000:
+            return False, "O arquivo excede o limite de 1 MB.", False
+        if p.exists() and not p.is_file():
+            return False, "O destino existe e não é um arquivo regular.", False
 
         nivel = self.permissoes.nivel_operacao("escrita")
         if nivel == "bloqueado":
             return False, "Operação de escrita de arquivos bloqueada nas configurações.", False
-        if nivel == "confirmacao" and p.exists():
-            return False, f"Gravação sobrescreverá '{p.name}'. Confirmação requerida.", True
+        if not confirmar_substituicao and (p.exists() or nivel == "confirmacao"):
+            return False, f"Gravação em '{p.name}' requer sua confirmação.", True
+        if not p.parent.is_dir():
+            return False, "A pasta de destino não existe; crie e autorize a pasta antes de gravar.", False
 
+        temporario = None
         try:
-            p.parent.mkdir(parents=True, exist_ok=True)
             if p.exists():
-                backup = p.with_suffix(p.suffix + ".bak")
-                shutil.copy2(p, backup)
-            p.write_text(conteudo, encoding="utf-8")
+                indice = 0
+                while True:
+                    sufixo = ".bak" if indice == 0 else f".bak.{indice}"
+                    backup = p.with_suffix(p.suffix + sufixo)
+                    try:
+                        fd_backup = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                        break
+                    except FileExistsError:
+                        indice += 1
+                try:
+                    with os.fdopen(fd_backup, "wb") as destino_backup, p.open("rb") as origem:
+                        shutil.copyfileobj(origem, destino_backup)
+                        destino_backup.flush()
+                        os.fsync(destino_backup.fileno())
+                    shutil.copystat(p, backup)
+                except Exception:
+                    try:
+                        backup.unlink()
+                    except OSError:
+                        pass
+                    raise
+                modo = stat.S_IMODE(p.stat().st_mode)
+            else:
+                modo = 0o600
+            fd, temporario = tempfile.mkstemp(prefix=f".{p.name}.", suffix=".tmp", dir=str(p.parent))
+            with os.fdopen(fd, "w", encoding="utf-8") as arquivo:
+                arquivo.write(conteudo)
+                arquivo.flush()
+                os.fsync(arquivo.fileno())
+            os.chmod(temporario, modo)
+            os.replace(temporario, p)
+            temporario = None
+            try:
+                fd_diretorio = os.open(p.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(fd_diretorio)
+                finally:
+                    os.close(fd_diretorio)
+            except OSError:
+                pass
             auditoria.registrar("escrever_arquivo", {"caminho": str(p)}, usuario=usuario, sucesso=True)
             return True, f"Arquivo '{p.name}' salvo com sucesso.", False
         except Exception as e:
-            return False, f"Erro ao escrever arquivo: {e}", False
+            if temporario:
+                try:
+                    os.unlink(temporario)
+                except OSError:
+                    pass
+            auditoria.registrar("escrever_arquivo", {"caminho": str(p), "erro": type(e).__name__}, usuario=usuario, sucesso=False)
+            return False, f"Erro ao escrever arquivo ({type(e).__name__}).", False
+
+    @staticmethod
+    def _caminho_sensivel(caminho: Path) -> bool:
+        componentes = [parte.lower() for parte in caminho.parts]
+        nome = caminho.name.lower()
+        return (
+            any(parte in {".ssh", ".aws"} for parte in componentes)
+            or nome == ".env" or nome.startswith(".env.")
+            or any(termo in nome for termo in ("credential", "secret", "token"))
+            or caminho.suffix.lower() in {".pem", ".key", ".p12", ".pfx"}
+        )
 
     def obter_status_hardware(self) -> Dict[str, Any]:
         """Consulta métricas reais de hardware do sistema Linux."""

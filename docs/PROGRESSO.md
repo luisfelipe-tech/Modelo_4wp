@@ -9,7 +9,7 @@
 - `instalar.sh` agora instala o lock `requirements-linux-py312.lock`, exportado do ambiente Linux x86_64/Python 3.12 validado, com 93 distribuições em versões exatas; PyTorch recebe o índice oficial CPU. `pip check` passou no ambiente atual e teste estrutural confirma que o lock está integrado ao instalador. O instalador não foi executado e nenhum pacote foi instalado nesta sessão.
 - `Starlette TestClient` foi isolado contra ASGI puro e FastAPI mínimo. Em ambos, a chamada trava em `TestClient.handle_request` esperando `response_available`, enquanto o loop do portal permanece ocioso em `selectors.select`; por isso os quatro testes foram migrados para HTTPX `ASGITransport` assíncrono e harness WebSocket ASGI direto. `tests/test_interface_hud.py`: 20 aprovados.
 - O caso de concorrência que travava foi ajustado para fechar explicitamente o loop de teste sem `asyncio.run()` aguardar o encerramento do executor padrão; passou sem exclusão.
-- Revalidação integral após as mudanças: 246 aprovados, 0 falhas, 0 testes bloqueados/não executados (`.venv/bin/python -m pytest -q`). Separadamente, agente 47 aprovados; permissões + execuções + HUD + dependências 36 aprovados. `bash -n instalar.sh`, `node --check` nos dois scripts, `compileall` em core/ferramentas/interface/tests, `pip check` e `git diff --check` aprovados. Saídas ALSA/Jack de áudio apareceram nos testes, mas não causaram falha; hardware real continua não validado.
+- Revalidação integral após as mudanças: 248 aprovados, 0 falhas, 0 testes bloqueados/não executados (`.venv/bin/python -m pytest -q`). Separadamente, agente 47 aprovados; permissões + execuções + HUD + dependências 36 aprovados antes dos dois testes finais de hardening. `bash -n instalar.sh`, `node --check` nos dois scripts, `compileall` em core/ferramentas/interface/tests, `pip check` e `git diff --check` aprovados. Saídas ALSA/Jack de áudio apareceram em execução anterior, mas não causaram falha; hardware real continua não validado.
 - Ainda não foi feito `pip install` a partir do novo lock; isso exigiria baixar pacotes e não faz parte da validação local. O lock representa as 93 distribuições instaladas e testadas neste checkout, não dependências do sistema GTK/WebKit/ALSA.
 
 ## Fase 4 — Limites de segurança das extensões
@@ -25,6 +25,10 @@
 ## Fase 1/2 — Proteção adicional de arquivos de credenciais
 - O bloqueio inclui também `.gnupg`, `.kube`, arquivos de senha/keystore/wallet e formatos usuais de chaves. Leitores de texto removem padrões comuns de chaves, bearer tokens e atributos de senha/token antes de devolver conteúdo.
 - Validação: `tests/test_sistema_linux_e_permissoes.py` e `tests/test_agente_correcoes.py` (58 aprovados), incluindo diretório `.gnupg` e redaction de strings de teste.
+
+## Fase 6 — Disponibilidade de GUI e áudio neste ambiente
+- `DISPLAY` está definido e o pacote Python `pywebview` está instalado, mas não há `gi`/GTK, PySide6 nem Firefox/Chromium/Chrome/WebKit driver. A janela desktop não foi iniciada nem validada porque não há backend gráfico utilizável.
+- `sounddevice.query_devices()` retornou 0 dispositivos de entrada e 0 de saída. Captura e reprodução em hardware físico permanecem não validadas; não foram simuladas.
 
 ## Fase 1 — Escrita segura de arquivos pelo chat
 - Fluxo de criação/sobrescrita finalizado com verificação de caminho autorizado, bloqueio de destinos com credenciais/chaves, limite de 1 MB e confirmação explícita para sobrescrita ou política configurada como `confirmacao`.

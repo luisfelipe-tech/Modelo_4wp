@@ -189,6 +189,10 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'nivel_voz_usuario':
         const nMic = parseFloat(dados) || 0.0;
         if (micLevelBar) micLevelBar.style.width = `${Math.min(100, Math.round(nMic * 100))}%`;
+        const audioLevel = document.getElementById('audioLevel');
+        if (audioLevel) audioLevel.textContent = `${Math.min(100, Math.round(nMic * 100))}%`;
+        const holoBarSens1 = document.getElementById('holoBarSens1');
+        if (holoBarSens1) holoBarSens1.style.width = `${Math.min(100, Math.round(Math.max(15, nMic * 100)))}%`;
         orbe.atualizarNiveisAudio(nMic, orbe.nivelTTS);
         break;
 
@@ -197,6 +201,14 @@ document.addEventListener('DOMContentLoaded', () => {
           micLabel.textContent = dados.status === 'erro' ? 'MIC IN: ERRO' :
             dados.status === 'conectado' ? 'MIC IN: ATIVO' : 'MIC IN: AGUARDANDO';
           micLabel.title = dados.mensagem || '';
+        }
+        const micStatus = document.getElementById('micStatus');
+        if (micStatus && dados) {
+          micStatus.textContent = dados.status === 'erro' ? 'ERRO' : dados.status === 'conectado' ? 'ATIVO' : 'DESLIGADO';
+        }
+        const holoSensorVal = document.getElementById('holoSensorVal');
+        if (holoSensorVal && dados) {
+          holoSensorVal.textContent = dados.status === 'conectado' ? 'ACTIVE' : 'STANDBY';
         }
         break;
 
@@ -218,6 +230,12 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'nivel_voz_jarvis':
         const nTTS = parseFloat(dados) || 0.0;
         if (ttsLevelBar) ttsLevelBar.style.width = `${Math.min(100, Math.round(nTTS * 100))}%`;
+        const ttsStatus = document.getElementById('ttsStatus');
+        if (ttsStatus) ttsStatus.textContent = nTTS > 0.05 ? 'TRANSMITINDO' : '—';
+        const holoNeuralVal = document.getElementById('holoNeuralVal');
+        if (holoNeuralVal) holoNeuralVal.textContent = nTTS > 0.05 ? 'SPEAKING' : 'READY';
+        const holoBarNeur1 = document.getElementById('holoBarNeur1');
+        if (holoBarNeur1) holoBarNeur1.style.width = `${Math.min(100, Math.round(Math.max(25, nTTS * 100)))}%`;
         orbe.atualizarNiveisAudio(orbe.nivelMic, nTTS);
         break;
 
@@ -294,6 +312,10 @@ document.addEventListener('DOMContentLoaded', () => {
           if (cpuFill) cpuFill.style.width = `${cpu}%`;
           if (ramText) ramText.textContent = `${ram}%`;
           if (ramFill) ramFill.style.width = `${ram}%`;
+          const holoBarCore1 = document.getElementById('holoBarCore1');
+          if (holoBarCore1) holoBarCore1.style.width = `${cpu}%`;
+          const holoBarCore2 = document.getElementById('holoBarCore2');
+          if (holoBarCore2) holoBarCore2.style.width = `${ram}%`;
           orbe.definirCPU(cpu);
         }
         break;
@@ -364,25 +386,33 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const estadosPreview = [
-    ['espera', 'ESPERA'], ['ativacao', 'ATIVAÇÃO'], ['ouvindo', 'OUVINDO'],
-    ['autenticando', 'AUTENTICANDO'], ['processamento', 'PROCESSANDO'],
-    ['execucao', 'EXECUTANDO'], ['falando', 'FALANDO'], ['alerta', 'ALERTA'],
+    ['espera', 'STANDBY'], ['ouvindo', 'ESCUTANDO'], ['pensando', 'PENSANDO'],
+    ['processamento', 'PROCESSANDO'], ['pesquisa', 'PESQUISANDO'],
+    ['execucao', 'EXECUTANDO'], ['falando', 'FALANDO'], ['ativacao', 'CONCLUÍDO'],
+    ['erro', 'ERRO'],
   ];
   const chipsEstados = document.getElementById('markViiStateChips');
-  estadosPreview.forEach(([estado, rotulo]) => {
-    const botao = document.createElement('button');
-    botao.type = 'button';
-    botao.textContent = rotulo;
-    botao.title = 'Prévia visual local; o próximo evento do Jarvis restaura o estado real';
-    botao.setAttribute('aria-pressed', 'false');
-    botao.addEventListener('click', () => {
-      estadoVisualPreview = estado;
-      chipsEstados.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === botao)));
-      orbe.definirEstado(estado);
-      atualizarRotuloEstado(estado);
+  if (chipsEstados) {
+    chipsEstados.replaceChildren();
+    const lbl = document.createElement('span');
+    lbl.className = 'chips-label';
+    lbl.textContent = 'TESTE VISUAL';
+    chipsEstados.append(lbl);
+    estadosPreview.forEach(([estado, rotulo]) => {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.textContent = rotulo;
+      botao.title = 'Prévia visual local; o próximo evento do Jarvis restaura o estado real';
+      botao.setAttribute('aria-pressed', 'false');
+      botao.addEventListener('click', () => {
+        estadoVisualPreview = estado;
+        chipsEstados.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === botao)));
+        orbe.definirEstado(estado);
+        atualizarRotuloEstado(estado);
+      });
+      chipsEstados.append(botao);
     });
-    chipsEstados.append(botao);
-  });
+  }
 
   const btnInicializarMarkVII = document.getElementById('btnInicializarMarkVII');
   if (btnInicializarMarkVII) btnInicializarMarkVII.addEventListener('click', () => {
@@ -2285,6 +2315,27 @@ document.addEventListener('DOMContentLoaded', () => {
     btnModoTelaCheia.title = modoJanelaAtual === 'tela_cheia' ? 'Restaurar janela' : 'Ativar tela cheia';
     setTimeout(() => orbe.redimensionar(), 100);
   }
+
+  // Atalho para busca holográfica rápida
+  const btnQuickSearch = document.getElementById('quickSearchBtn');
+  if (btnQuickSearch) {
+    btnQuickSearch.addEventListener('click', () => {
+      ativarAba('pesquisa');
+      const inp = document.getElementById('pesquisaInput');
+      if (inp) inp.focus();
+    });
+  }
+
+  // Medição contínua do FPS real da interface
+  const fpsText = document.getElementById('fpsText');
+  const fpsFill = document.getElementById('fpsFill');
+  setInterval(() => {
+    if (typeof orbe !== 'undefined' && orbe.fpsMedido) {
+      const fps = Math.round(orbe.fpsMedido);
+      if (fpsText) fpsText.textContent = `${fps} FPS`;
+      if (fpsFill) fpsFill.style.width = `${Math.min(100, Math.round((fps / 60) * 100))}%`;
+    }
+  }, 500);
 
   // Inicializar WebSocket e HUD
   fetch('/api/configuracoes').then(resp => resp.ok ? resp.json() : null).then(cfg => {

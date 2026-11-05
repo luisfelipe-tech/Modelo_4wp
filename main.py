@@ -29,7 +29,7 @@ def _estado_hud_existente(porta: int) -> str:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{porta}/", timeout=1.0) as resposta:
             pagina = resposta.read(65536)
-        if b"J.A.R.V.I.S. - HUD Interface" in pagina:
+        if b"J.A.R.V.I.S." in pagina:
             return "jarvis"
     except Exception:
         pass

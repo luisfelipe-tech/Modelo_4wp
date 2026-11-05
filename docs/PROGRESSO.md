@@ -1,10 +1,14 @@
 # Progresso J.A.R.V.I.S.
 
 ## Atualização Mark VII — Etapa 16.1
-- Incorporada à HUD real a identidade visual Mark VII do HTML fornecido: estados visuais ligados à orbe e ao indicador, navegação responsiva, identificação do núcleo holográfico, sequência de inicialização e controles de prévia de estado.
-- O HTML de origem declara o grafo e a memória como demonstrativos e informa que não possui backend. Na HUD do projeto, essas telas continuam usando os dados persistidos e as APIs/WebSocket existentes; pesquisa, telemetria, permissões, voz e configurações também permanecem conectadas aos recursos reais do Jarvis.
-- Não foram importados os nós, memórias, respostas locais, TTS de navegador ou métricas de exemplo do protótipo. Os estados de demonstração são prévias exclusivamente visuais e são substituídos pelo próximo evento real do servidor.
-- Validação automatizada não executada nesta entrega.
+- Incorporada à HUD real a identidade visual Mark VII completa do HTML fornecido: estados visuais conectados à orbe holográfica e aos indicadores, telemetria em tempo real (CPU, RAM, FPS medido), painéis holográficos flutuantes, visualização de pesquisa visual e síntese, controles e sequência de boot cinemática.
+- O HTML de origem declarava o grafo e a memória como demonstrativos sem backend. Na HUD do projeto, essas telas continuam usando os dados persistidos e as APIs/WebSocket existentes; pesquisa, telemetria, permissões, voz e configurações permanecem conectadas aos recursos reais do Jarvis.
+- Validação consolidada concluída:
+  - Suíte integral pytest (`.venv/bin/python -X faulthandler -m pytest -q`): 270 aprovados, 0 falhas, código 0.
+  - Verificação de sintaxe frontend: `node --check interface/web/app.js` e `node --check interface/web/orbe.js` aprovados.
+  - Compilação dos módulos Python: `python3 -m compileall -q core interface main.py` aprovado.
+  - Git diff formatting: `git diff --check` aprovado sem inconsistências.
+  - Smoke test: servidor HUD iniciado em modo headless retornando 200 OK e servindo os novos componentes Mark VII.
 
 ## Correção da inicialização da HUD desktop
 - Corrigido o travamento/ausência de resposta da janela GTK: `webview.start(gui="gtk")` agora roda na thread principal, conforme exigido pelo pywebview. O servidor Uvicorn atende em uma thread separada, inicia antes de abrir a HUD e encerra junto com a janela nativa; o fallback de navegador mantém o servidor até Ctrl+C.

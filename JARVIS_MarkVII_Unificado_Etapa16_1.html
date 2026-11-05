@@ -1,0 +1,1684 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S. — Mark VII | Holograma Etapa 15</title>
+<style>
+:root{--bg:#070809;--panel:#0d0c0b;--line:#3b2713;--line2:#241709;--accent:#ff8a1f;--gold:#ffc766;--ink:#f1e7d8;--dim:#9a8a76}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:13px/1.35 "Segoe UI",system-ui,sans-serif}
+body{display:grid;grid-template-rows:auto auto 1fr auto;gap:10px;padding:12px;min-height:100vh}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px}
+.logo{font-weight:800;letter-spacing:.18em;font-size:20px;color:var(--gold)}
+.logo small{font-weight:400;font-size:11px;letter-spacing:.12em;color:#6d7f99;margin-left:12px;border-left:1px solid var(--line);padding-left:12px}
+.pill{border:1px solid var(--line);border-radius:20px;padding:4px 14px;font-weight:700;letter-spacing:.2em;color:var(--accent);font-size:12px}
+.pill i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px;box-shadow:0 0 8px var(--accent)}
+button{font:inherit;cursor:pointer;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:4px;padding:5px 12px;letter-spacing:.08em;font-weight:700;font-size:11px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hb{display:flex;gap:8px}
+nav{display:flex;gap:6px;padding:6px}
+nav button{border-color:transparent;padding:9px 16px;color:var(--dim)}
+nav button.on{color:var(--gold);border-color:var(--accent);background:rgba(255,138,31,.1)}
+main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,.9fr);gap:12px;min-height:0;align-items:stretch}
+@media(max-width:850px){main{grid-template-columns:1fr}}
+.stage{position:relative;overflow:hidden;min-height:390px;background:radial-gradient(ellipse at 50% 50%,#17100a 0,#0a0908 55%,#070809 100%)}
+#orb{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;outline:none}
+#orb:active{cursor:grabbing}
+#orb canvas{display:block;width:100%;height:100%}
+.stage .tag{z-index:3}
+.boot-sequence{position:absolute;z-index:4;left:50%;top:50%;width:min(360px,72%);transform:translate(-50%,-50%);padding:17px 20px;background:rgba(5,6,7,.94);border:1px solid rgba(255,145,43,.65);box-shadow:0 0 34px rgba(255,125,25,.14),inset 0 0 22px rgba(255,125,25,.06);text-align:left;pointer-events:none;transition:opacity .9s ease,transform .9s ease}
+.boot-sequence.done{opacity:0;transform:translate(-50%,-46%)}
+.boot-kicker{font:9px/1.4 monospace;letter-spacing:.22em;color:#b77b3e}
+.boot-title{margin:9px 0 12px;color:#ffd18a;font-size:13px;font-weight:800;letter-spacing:.17em;text-shadow:0 0 12px rgba(255,145,43,.45)}
+.boot-track{height:3px;background:#2b1b0d;overflow:hidden}.boot-track i{display:block;width:0;height:100%;background:#ff8a1f;box-shadow:0 0 12px #ff8a1f;transition:width .12s linear}
+.boot-status{margin-top:9px;color:#c18a50;font:9px/1.4 monospace;letter-spacing:.12em}
+@media(max-width:700px){.stage{min-height:390px}.stage:after{font-size:8px}.tag{font-size:9px;padding:4px 7px}}
+.stage:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(rgba(255,150,35,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,150,35,.025) 1px,transparent 1px);background-size:42px 42px;mask-image:radial-gradient(ellipse at center,#000 5%,transparent 78%)}
+.stage:after{content:"J.A.R.V.I.S. // HOLOGRAPHIC CORE";position:absolute;top:16px;left:20px;z-index:2;color:rgba(255,190,105,.55);font-size:9px;letter-spacing:.22em;pointer-events:none}
+.tag{position:absolute;bottom:14px;border:1px solid var(--line);padding:5px 10px;font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--accent);background:rgba(7,8,9,.7);border-radius:3px}
+.tag b{color:var(--gold)}
+.side{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
+.card{padding:10px 12px}
+.card h3{margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.2em;color:var(--accent);border-bottom:1px solid var(--line2);padding-bottom:6px}
+.card h3 span{color:var(--ink);letter-spacing:.05em;border:1px solid var(--line);padding:1px 8px;border-radius:3px;font-size:10px}
+.bar{display:flex;justify-content:space-between;color:var(--dim);font-size:10px;letter-spacing:.06em;margin-top:5px}
+.track{height:4px;background:#2a1b0d;border-radius:2px;margin-top:2px}.track i{display:block;height:100%;background:var(--accent);border-radius:2px;box-shadow:0 0 6px var(--accent)}
+.kv{display:flex;justify-content:space-between;color:var(--dim);font-size:11px;padding:2px 0}.kv b{color:var(--gold);font-weight:600}
+.step{border-left:2px solid var(--accent);background:#100e0c;padding:3px 10px;margin:4px 0;font-size:11px}.step:before{content:"✓ ";color:var(--accent)}
+.chat{padding:8px 12px}
+.row1{display:flex;gap:8px;margin-bottom:8px}
+.row1 select,.row1 input{background:#f3f3f3;border:0;border-radius:3px;padding:6px 8px;font:inherit;color:#222}
+.row1 select{flex:1}.row1 input{width:200px}
+.log{height:92px;overflow:auto;display:flex;flex-direction:column;gap:3px}
+.msg{padding:5px 10px;border-left:2px solid var(--accent);background:#100e0c;font-size:12px}.msg b{color:var(--gold);margin-right:8px}
+.send{display:flex;gap:8px;margin-top:8px;align-items:center}
+.send input{flex:1;background:#0b0a09;border:1px solid var(--line);border-radius:4px;padding:11px 12px;color:var(--ink);font:inherit}
+.send .go{background:#b8631a;border-color:#d27a28;color:#fff;padding:11px 22px}
+
+/* ETAPA 12 — interface de inteligência visual cinematográfica */
+body{display:flex;flex-direction:column;gap:10px;padding:10px;min-height:100vh}
+header,nav,.chat,.research-console{flex-shrink:0}
+main{flex:1;min-height:390px}
+.visual-pulse{display:flex;align-items:center;gap:8px;color:var(--gold);font:9px monospace;letter-spacing:.14em}
+.visual-pulse i,.live-dot{width:7px;height:7px;border-radius:50%;background:#ff9b35;box-shadow:0 0 10px #ff8a1f;animation:pulseDot 1.4s infinite}
+@keyframes pulseDot{50%{opacity:.25;box-shadow:0 0 2px #ff8a1f}}
+.wide-search{width:100%;margin-top:10px;color:var(--gold);border-color:#71451f;background:linear-gradient(90deg,rgba(255,138,31,.12),transparent);text-align:left;padding:9px}
+.research-console{position:relative;overflow:hidden;padding:12px 14px;background:radial-gradient(ellipse at 12% 0%,rgba(255,133,30,.09),transparent 48%),#0a0b0c;box-shadow:inset 0 0 35px rgba(255,135,30,.025)}
+.research-console:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 49%,rgba(255,148,55,.035) 50%,transparent 51%);background-size:100% 5px;opacity:.45}
+.research-head,.research-controls,.research-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.research-kicker{font:9px monospace;letter-spacing:.2em;color:#a36b35}
+.research-head h2{margin:3px 0 9px;font-size:12px;letter-spacing:.2em;color:var(--accent)}
+.research-head h2 span{font:9px monospace;color:var(--dim);margin-left:8px;letter-spacing:.08em}
+.research-controls{font:9px monospace;color:var(--gold);letter-spacing:.12em}
+.research-controls .live-dot{display:inline-block}
+.research-search{display:flex;align-items:center;gap:9px;border:1px solid #56351a;background:rgba(5,6,7,.88);padding:5px 7px;margin-bottom:10px;box-shadow:0 0 18px rgba(255,138,31,.06)}
+.research-search>span{font-size:22px;color:var(--accent);padding:0 5px}
+.research-search input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--ink);font:13px "Segoe UI",sans-serif;padding:8px}
+.research-search button{background:#a94f16;color:#fff;border-color:#d17a2a;padding:9px 18px}
+.research-body{min-height:116px;max-height:370px;overflow:auto;scrollbar-color:#74451f #100d0a}
+.research-empty{min-height:112px;display:flex;align-items:center;justify-content:center;gap:20px;color:var(--dim);padding:12px}
+.research-empty b{font:10px monospace;letter-spacing:.15em;color:var(--gold)}
+.research-empty p{margin:6px 0 0;max-width:580px;font-size:12px}
+.scan-orb{width:64px;height:64px;border:1px solid #9c5a25;border-radius:50%;position:relative;box-shadow:0 0 24px rgba(255,137,31,.15),inset 0 0 18px rgba(255,137,31,.12);flex-shrink:0}
+.scan-orb:before,.scan-orb:after{content:"";position:absolute;inset:9px;border:1px dashed #d17c34;border-radius:50%;animation:spinScan 9s linear infinite}
+.scan-orb:after{inset:20px;border-style:solid;animation-direction:reverse}
+.scan-orb i{position:absolute;left:50%;top:50%;width:7px;height:7px;transform:translate(-50%,-50%);background:#ffe0a4;border-radius:50%;box-shadow:0 0 14px #ff9a32}
+@keyframes spinScan{to{transform:rotate(360deg)}}
+.research-grid{display:grid;grid-template-columns:minmax(220px,1.1fr) minmax(0,2fr);gap:12px;animation:materialize .45s ease both}
+@keyframes materialize{from{opacity:0;transform:translateY(9px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+.research-summary{border-left:2px solid var(--accent);padding:8px 12px;background:linear-gradient(100deg,rgba(255,138,31,.08),transparent)}
+.research-summary h3{margin:0 0 6px;color:var(--gold);font-size:14px}
+.research-summary p{margin:0;color:#c8b9a6;font-size:12px;line-height:1.5}
+.research-summary a,.research-source a{color:#ffc16b;text-decoration:none}
+.research-summary a:hover,.research-source a:hover{text-decoration:underline}
+.research-images{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.research-image{position:relative;min-height:95px;height:116px;overflow:hidden;border:1px solid #533318;background:#100d0a}
+.research-image img{width:100%;height:100%;object-fit:cover;display:block;opacity:.85;transition:transform .5s,opacity .3s}
+.research-image:hover img{transform:scale(1.07);opacity:1}
+.research-image span{position:absolute;left:0;right:0;bottom:0;padding:13px 6px 5px;background:linear-gradient(transparent,rgba(0,0,0,.9));font-size:9px;color:#ffe0b4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.research-meta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:7px;margin-top:2px}
+.research-chip{border:1px solid #4d321d;padding:4px 7px;color:#bda17e;font:9px monospace;letter-spacing:.06em}
+.research-source{grid-column:1/-1;border-top:1px solid #382615;padding-top:7px;color:var(--dim);font-size:10px}
+.research-error{padding:14px;color:#e9b77c;border-left:2px solid var(--accent);background:#120e0a}
+.research-foot{border-top:1px solid #2c1d10;padding-top:7px;margin-top:8px;color:#826b52;font:8px monospace;letter-spacing:.12em}
+.research-console.collapsed .research-search,.research-console.collapsed .research-body,.research-console.collapsed .research-foot{display:none}
+.research-console.collapsed{padding-bottom:5px}
+@media(max-width:850px){.research-grid{grid-template-columns:1fr}.research-images{grid-template-columns:repeat(2,minmax(0,1fr))}.research-body{max-height:440px}main{flex:none}}
+@media(max-width:600px){header{flex-wrap:wrap;gap:8px}.logo{font-size:15px}.logo small{display:none}.hb{flex-wrap:wrap}.research-search button{padding:8px}.research-controls>span:not(.live-dot){display:none}.research-foot span:last-child{display:none}.send{flex-wrap:wrap}}
+/* ETAPA 14 — integração da matriz de conhecimento na HUD principal */
+nav{overflow-x:auto;scrollbar-width:thin}
+nav button{white-space:nowrap}
+.graph-view{flex:1;min-height:390px;display:flex;flex-direction:column;overflow:hidden;background:#060403;border-color:#6b3e1c}
+.graph-view[hidden]{display:none!important}
+.graph-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:linear-gradient(90deg,rgba(255,138,31,.10),transparent);border-bottom:1px solid #3b2713}
+.graph-toolbar strong{display:block;color:var(--gold);letter-spacing:.15em;font-size:11px}
+.graph-toolbar small{display:block;color:#8a5a2a;font:9px monospace;letter-spacing:.1em;margin-top:4px}
+#graphFrame{display:block;width:100%;height:clamp(420px,65vh,780px);border:0;background:#060403;flex:1;min-height:420px}
+.graph-note{padding:6px 12px;color:#8a5a2a;font:9px monospace;letter-spacing:.05em;border-top:1px solid #2b1b0d}
+body.graph-mode #graphView{display:flex!important}
+body.graph-mode{min-height:100vh}
+@media(max-width:600px){.graph-toolbar{align-items:flex-start;flex-direction:column}#graphFrame{height:65vh;min-height:380px}}
+
+/* ETAPA 15 — estados visuais, HUD integrada ao grafo, painéis e layouts */
+body{--st:#ff8a1f}
+body[data-jarvis-state=listening]{--st:#ffc766}body[data-jarvis-state=thinking]{--st:#ffd9a0}body[data-jarvis-state=processing]{--st:#ffb347}body[data-jarvis-state=searching]{--st:#ffe9b8}body[data-jarvis-state=executing]{--st:#ff6a1a}body[data-jarvis-state=speaking]{--st:#ffa52e}body[data-jarvis-state=done]{--st:#fff3cf}body[data-jarvis-state=error]{--st:#ff3b2a}
+.pill{border-color:var(--st);color:var(--st);transition:color .4s,border-color .4s}.pill i{background:var(--st);box-shadow:0 0 8px var(--st);transition:background .4s}
+.stage{box-shadow:inset 0 0 70px color-mix(in srgb,var(--st) 10%,transparent);transition:box-shadow .6s}
+.state-chips{position:absolute;z-index:3;top:12px;right:14px;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:62%}
+.state-chips button{padding:3px 7px;font-size:9px;letter-spacing:.1em;background:rgba(7,8,9,.65);color:var(--dim)}
+.state-chips button.on,.test-grid button.on{color:var(--st);border-color:var(--st)}
+.panel-view{flex:1;min-height:390px;display:flex;flex-direction:column;overflow:hidden;background:#060403;border-color:#6b3e1c}
+.panel-view[hidden]{display:none!important}
+.panel-body{padding:12px;overflow:auto;flex:1}
+.panel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.panel-grid .wide{grid-column:1/-1}
+.panel-note{color:var(--dim);font-size:12px;margin:6px 0}
+.set{display:flex;align-items:center;gap:10px;margin:8px 0;color:var(--dim);font-size:11px;letter-spacing:.06em}.set input[type=range]{flex:1;accent-color:var(--accent)}.set output{color:var(--gold);min-width:42px;text-align:right}
+.test-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin:8px 0}
+.graph-body{display:flex;flex:none;height:clamp(420px,62vh,760px)}.graph-body #graphFrame{flex:1;min-width:0;height:100%;min-height:0}
+body.graph-mode .graph-view{flex:none}
+.memory-panel{width:250px;flex-shrink:0;overflow:auto;border-right:1px solid #3b2713;padding:8px;display:flex;flex-direction:column;gap:6px;background:#080605}
+.memory-panel[hidden]{display:none}
+.memory-panel button{text-align:left;display:flex;flex-direction:column;gap:2px;font-weight:600}.memory-panel small{color:#8a5a2a;font-weight:400;letter-spacing:.06em}
+.mem-head{font:9px monospace;letter-spacing:.16em;color:#a36b35}.mem-detail{margin-top:6px;border-left:2px solid var(--accent);padding:6px 8px;font-size:11px;color:#c8b9a6}
+@media(max-width:800px){.graph-body{flex-direction:column}.memory-panel{width:auto;max-height:170px;border-right:0;border-bottom:1px solid #3b2713}}
+body.graph-mode .research-console,body.panel-mode .research-console{display:none!important}
+body.graph-mode main,body.panel-mode main{flex:none;min-height:0;grid-template-columns:1fr}
+body.graph-mode .side,body.panel-mode .side{display:none}
+body.graph-mode .stage,body.panel-mode .stage{min-height:0;height:260px}
+body.panel-mode #panelView{display:flex!important}
+body.compact nav,body.compact .side,body.compact .research-console,body.compact .graph-view,body.compact .panel-view,body.widget nav,body.widget .side,body.widget .research-console,body.widget .graph-view,body.widget .panel-view,body.widget .chat{display:none!important}
+body.compact main,body.widget main{grid-template-columns:1fr}
+body.widget .stage{min-height:min(70vh,640px)}
+@media(prefers-reduced-motion:reduce){.scan-orb:before,.scan-orb:after,.live-dot,.visual-pulse i{animation:none}}
+</style>
+</head>
+<body>
+<header class="box">
+  <div class="logo">⚡ J.A.R.V.I.S.<small>MARK VII // LINUX MINT · VISUAL INTELLIGENCE + KNOWLEDGE GRAPH</small></div>
+  <div class="pill"><i></i><span id="stateTxt">OUVINDO</span></div>
+  <div class="hb"><button id="layoutWidget" title="Mostra apenas o holograma">WIDGET</button><button id="layoutCompact" title="Holograma e conversa">COMPACTO</button><button id="layoutRestore" title="Layout completo">RESTAURAR</button><button id="bootBtn" title="Reproduzir sequência cinematográfica">INICIALIZAR</button></div>
+</header>
+<nav class="box" id="mainNav">
+  <button class="on" data-view="overview">VISÃO GERAL</button><button data-view="graph">GRAFO DE CONHECIMENTO</button><button data-view="memory">MEMÓRIA PERSISTENTE</button>
+  <button id="researchTab" data-view="research">PESQUISA &amp; IMAGENS</button><button data-view="system">SISTEMA &amp; PERMISSÕES</button><button data-view="settings">CONFIGURAÇÕES &amp; TESTES</button>
+</nav>
+<main>
+  <section class="box stage">
+    <div id="orb" role="img" aria-label="Núcleo holográfico tridimensional do J.A.R.V.I.S."></div>
+    <div class="state-chips" id="stateChips" role="group" aria-label="Estados visuais (controle de teste do frontend)"></div>
+    <div class="boot-sequence" id="bootSequence" aria-live="polite">
+      <div class="boot-kicker">STARK INDUSTRIES // SYSTEM STARTUP</div>
+      <div class="boot-title" id="bootTitle">INICIALIZANDO NÚCLEO</div>
+      <div class="boot-track"><i id="bootProgress"></i></div>
+      <div class="boot-status" id="bootStatus">AGUARDANDO ENERGIA PRIMÁRIA...</div>
+    </div>
+    <div class="tag" style="left:20px">MIC IN: <b id="micStatus">DESLIGADO</b> &nbsp; ÁUDIO: <b id="audioLevel">0%</b></div>
+    <div class="tag" style="right:20px">TTS OUT: <b id="tts">—</b></div>
+  </section>
+  <aside class="side">
+    <div class="box card"><h3>DIAGNÓSTICO DO SISTEMA<span id="metricsBadge">SEM BACKEND</span></h3>
+      <div class="bar"><span>CPU USAGE</span><span id="mCpuTxt">AGUARDA BACKEND</span></div><div class="track"><i id="mCpu" style="width:0"></i></div>
+      <div class="bar"><span>RAM ALLOC</span><span id="mRamTxt">AGUARDA BACKEND</span></div><div class="track"><i id="mRam" style="width:0"></i></div>
+      <div class="bar"><span>FPS DA INTERFACE (MEDIDO)</span><span id="mFpsTxt">—</span></div><div class="track"><i id="mFps" style="width:0"></i></div></div>
+    <div class="box card"><h3>FLUXO OPERACIONAL<span>DEMONSTRAÇÃO</span></h3>
+      <div style="font-size:14px;margin-bottom:6px">Validação do projeto</div>
+      <div class="track" style="height:5px"><i style="width:100%"></i></div>
+      <div class="step">Etapa 1: Executar suíte completa de testes</div><div class="step">Etapa 2: Compilar módulos Python</div>
+      <div class="step">Etapa 3: Validar sintaxe da HUD principal</div><div class="step">Etapa 4: Validar sintaxe da orbe</div>
+      <div class="step">Etapa 5: Verificar diff sem alterações locais inesperadas</div></div>
+    <div class="box card"><h3>MOTOR DE INTELIGÊNCIA</h3>
+      <div class="kv">MODELO:<b>aguardando primeira requisição</b></div><div class="kv">CONSUMO HOJE:<b>0 req / 0 tok</b></div>
+      <div class="kv">ESTADO DA REQUISIÇÃO:<b id="req">SEM REQUISIÇÃO</b></div></div>
+    <div class="box card visual-launch"><h3>INTELIGÊNCIA VISUAL<button id="openResearch">ABRIR BUSCA</button></h3>
+      <div class="visual-pulse"><i></i><span id="visualState">CANAL VISUAL PRONTO</span></div>
+      <div style="font-size:12px;margin-top:7px;color:var(--dim)">Pesquisas serão convertidas em sínteses, imagens e fontes.</div>
+      <button class="wide-search" id="quickSearch">⌕ INICIAR PESQUISA HOLOGRÁFICA</button></div>
+  </aside>
+</main>
+
+<section class="box graph-view" id="graphView" aria-label="Grafo de conhecimento JARVIS" hidden>
+  <div class="graph-toolbar"><div><strong id="graphViewTitle">GRAFO DE CONHECIMENTO</strong><small>ETAPA 16.1 · MATRIZ HOLOGRÁFICA INTEGRADA À HUD · DADOS DEMONSTRATIVOS</small></div><button id="graphBack">VOLTAR À VISÃO GERAL</button></div>
+  <div class="graph-body"><aside class="memory-panel" id="memoryPanel" hidden aria-label="Memórias"></aside>
+  <iframe id="graphFrame" title="Grafo holográfico de conhecimento do JARVIS" loading="lazy"></iframe></div>
+  <div class="graph-note">NOTA: a matriz visual atual contém nós demonstrativos e relações estruturais geradas pelo algoritmo. Ainda não representa uma base de memória real persistida.</div>
+</section>
+
+<section class="box panel-view" id="panelView" hidden aria-label="Painel de sistema e configurações">
+  <div class="graph-toolbar"><div><strong id="panelTitle">SISTEMA</strong><small id="panelSub"></small></div><button id="panelBack">VOLTAR À VISÃO GERAL</button></div>
+  <div class="panel-body" id="panelBody"></div>
+</section>
+
+<section class="box research-console" id="researchConsole">
+  <div class="research-head">
+    <div><div class="research-kicker">STARK INDUSTRIES // INTELLIGENCE FEED</div><h2>INTELIGÊNCIA VISUAL <span id="researchStatus">AGUARDANDO CONSULTA</span></h2></div>
+    <div class="research-controls"><span class="live-dot"></span><span>LIVE DATA</span><button id="collapseResearch" aria-label="Recolher painel">−</button></div>
+  </div>
+  <form class="research-search" id="researchForm">
+    <span>⌕</span><input id="researchInput" type="search" placeholder="Pesquise qualquer assunto: tecnologia, ciência, lugares, pessoas..." autocomplete="off">
+    <button type="submit">PESQUISAR</button>
+  </form>
+  <div class="research-body" id="researchBody">
+    <div class="research-empty"><div class="scan-orb"><i></i></div><div><b>CANAL DE INTELIGÊNCIA VISUAL ONLINE</b><p>Digite uma pesquisa ou faça uma pergunta ao J.A.R.V.I.S. para projetar informações, imagens e fontes nesta área.</p></div></div>
+  </div>
+  <div class="research-foot"><span id="researchSource">FONTES: WIKIPEDIA + WIKIMEDIA COMMONS</span><span>VISUAL ENGINE // MARK VII</span></div>
+</section>
+<section class="box chat">
+  <div class="row1"><select id="convSelect" aria-label="Conversas"></select><input id="convSearch" type="search" placeholder="Buscar conversas"><button id="convNew">NOVA</button><button id="convRename">RENOMEAR</button><button id="convDelete">EXCLUIR</button></div>
+  <div class="log" id="log" aria-live="polite"></div>
+  <div class="speech-hint" id="speechHint">VOZ: aguardando ativação · Reconhecimento em português disponível em navegadores compatíveis</div><div class="send"><button id="micBtn" type="button" aria-pressed="false">🎙 ATIVAR MICROFONE</button><button id="mode" type="button" aria-pressed="true" title="Alterna a resposta falada">◉ RESPOSTA EM VOZ</button><input id="inp" placeholder="Digite um comando para o Jarvis ou fale ao microfone..."><button class="go" id="go">TRANSMITIR</button></div>
+</section>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+/* J.A.R.V.I.S. — núcleo holográfico 3D — etapa 11: conversação por voz e comandos locais */
+(() => {
+  'use strict';
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const random = (a, b) => a + Math.random() * (b - a);
+  // ETAPA 15 — nove estados visuais independentes. Cada um altera velocidade, brilho, pulsação,
+  // varredura, fluxo de partículas e matiz. Parâmetros são interpolados (transição suave).
+  const STATES = {
+    standby:    { label: 'STANDBY',     speed: .22, glow: .72, pulse: .10, scan: .35, flow: .60, fast: 0, tint: 0xff8a1f, mix: 0 },
+    listening:  { label: 'ESCUTANDO',   speed: .42, glow: 1.00, pulse: .18, scan: .60, flow: 1.0, fast: 0, tint: 0xffc766, mix: .35 },
+    thinking:   { label: 'PENSANDO',    speed: 1.05, glow: 1.22, pulse: .34, scan: 1.1, flow: 1.4, fast: 1, tint: 0xffd9a0, mix: .30 },
+    processing: { label: 'PROCESSANDO', speed: 1.35, glow: 1.30, pulse: .42, scan: 1.8, flow: 2.2, fast: 1, tint: 0xffb347, mix: .40 },
+    searching:  { label: 'PESQUISANDO', speed: .80, glow: 1.15, pulse: .22, scan: 2.4, flow: 1.8, fast: 0, tint: 0xfff0c8, mix: .55 },
+    executing:  { label: 'EXECUTANDO',  speed: 1.10, glow: 1.25, pulse: .50, scan: 1.4, flow: 2.6, fast: 1, tint: 0xff6a1a, mix: .55 },
+    speaking:   { label: 'FALANDO',     speed: .58, glow: 1.12, pulse: .26, scan: .70, flow: 1.1, fast: 0, tint: 0xffa52e, mix: .25 },
+    done:       { label: 'CONCLUÍDO',   speed: .30, glow: 1.35, pulse: .12, scan: .40, flow: .80, fast: 0, tint: 0xffffe0, mix: .70 },
+    error:      { label: 'ERRO',        speed: .15, glow: .90, pulse: .60, scan: .20, flow: .40, fast: 0, tint: 0xff2a1a, mix: .85 }
+  };
+  const ALIAS = { idle: 'standby', ocioso: 'standby' };
+
+  function createOrb(container, options = {}) {
+    const quality = clamp(options.quality ?? .8, .25, 1);
+    const maxDpr = options.maxDpr ?? 1.5;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
+    camera.position.set(0, 0, 7.4);
+
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: quality >= .7, powerPreference: 'low-power' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.replaceChildren(renderer.domElement);
+
+    const world = new THREE.Group();
+    scene.add(world);
+    const coreGroup = new THREE.Group();
+    world.add(coreGroup);
+
+    const gold = new THREE.MeshBasicMaterial({ color: 0xffa52e, transparent: true, opacity: .58, blending: THREE.AdditiveBlending, depthWrite: false });
+    const bright = new THREE.MeshBasicMaterial({ color: 0xffd58a, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false });
+    const dim = new THREE.MeshBasicMaterial({ color: 0xff7818, transparent: true, opacity: .34, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true });
+
+    // Camadas esféricas: wireframe técnico, pontos e núcleo luminoso.
+    const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.48, 2), dim.clone());
+    shell.material.opacity = .105; // A malha triangular deixa de dominar a composição.
+    coreGroup.add(shell);
+    const innerShell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.13, 1), new THREE.MeshBasicMaterial({ color: 0xffa12b, wireframe: true, transparent: true, opacity: .075, blending: THREE.AdditiveBlending, depthWrite: false }));
+    coreGroup.add(innerShell);
+
+    function makeParticles(count, radiusMin, radiusMax, size, color, opacity) {
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const z = random(-1, 1), a = random(0, TAU), r = Math.sqrt(1 - z * z) * random(radiusMin, radiusMax);
+        positions[i * 3] = Math.cos(a) * r;
+        positions[i * 3 + 1] = z * r;
+        positions[i * 3 + 2] = Math.sin(a) * r;
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const material = new THREE.PointsMaterial({ color, size, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+      const points = new THREE.Points(geometry, material);
+      coreGroup.add(points);
+      return points;
+    }
+    const particleCount = Math.round(quality * 2700);
+    const stars = makeParticles(particleCount, 1.05, 1.57, .018, 0xffb347, .86);
+    const innerPoints = makeParticles(Math.round(particleCount * .42), .42, 1.02, .012, 0xffe0a0, .72);
+
+    // Anéis independentes em planos inclinados, como as varreduras do holograma.
+    const rings = [];
+    const ringSpecs = [
+      [1.70, 1.02, .07, .32], [1.52, .72, -.28, -.24],
+      [1.28, .42, .52, .48], [1.83, .30, -.62, .18],
+      [.92, .22, .88, -.42], [1.40, .13, -.95, .32]
+    ];
+    ringSpecs.forEach((spec, i) => {
+      const [radius, tube, rx, rz] = spec;
+      const geometry = new THREE.TorusGeometry(radius, i < 2 ? .008 : .005, 5, 180);
+      const material = new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffc36b : 0xff8b20, transparent: true, opacity: i % 2 ? .62 : .4, blending: THREE.AdditiveBlending, depthWrite: false });
+      const ring = new THREE.Mesh(geometry, material);
+      ring.rotation.set(rx, random(-.4, .4), rz);
+      ring.userData.spin = (i % 2 ? -1 : 1) * random(.08, .22);
+      rings.push(ring); coreGroup.add(ring);
+    });
+
+    // Arcos quebrados e linhas de circuito na superfície da esfera.
+    const arcGroup = new THREE.Group();
+    coreGroup.add(arcGroup);
+    const arcMaterial = new THREE.LineBasicMaterial({ color: 0xffa43b, transparent: true, opacity: .48, blending: THREE.AdditiveBlending, depthWrite: false });
+    const arcCount = Math.round(quality * 118);
+    for (let i = 0; i < arcCount; i++) {
+      const points = [];
+      const theta = random(0, TAU), phi = random(.15, Math.PI - .15);
+      const length = random(.08, .58), steps = Math.max(3, Math.round(length * 34));
+      const radius = random(1.22, 1.51);
+      for (let j = 0; j <= steps; j++) {
+        const t = j / steps, p = phi + (t - .5) * length;
+        const a = theta + (t - .5) * length * random(.2, .55);
+        points.push(new THREE.Vector3(radius * Math.sin(p) * Math.cos(a), radius * Math.cos(p), radius * Math.sin(p) * Math.sin(a)));
+      }
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), arcMaterial);
+      arcGroup.add(line);
+    }
+
+    // NÚCLEO RECONSTRUÍDO — sem esfera sólida pulsante.
+    // O centro passa a ser um mecanismo de anéis, íris, segmentos e filamentos luminosos.
+    const coreMechanism = new THREE.Group();
+    coreGroup.add(coreMechanism);
+    const coreRings = [];
+    const coreRingSpecs = [
+      [.16, .0045, 0xfff0c5], [.235, .005, 0xffc36b], [.315, .004, 0xffe0a0],
+      [.405, .0045, 0xffa43b], [.515, .0035, 0xffd18a], [.625, .003, 0xff9b2e]
+    ];
+    coreRingSpecs.forEach((spec, i) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(spec[0], spec[1], 5, 128),
+        new THREE.MeshBasicMaterial({ color: spec[2], transparent: true, opacity: i % 2 ? .78 : .58, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      ring.rotation.set(random(-1.1, 1.1), random(-1.1, 1.1), random(0, TAU));
+      ring.userData.spinX = random(.12, .42) * (Math.random() < .5 ? -1 : 1);
+      ring.userData.spinY = random(.12, .38) * (Math.random() < .5 ? -1 : 1);
+      coreMechanism.add(ring); coreRings.push(ring);
+    });
+
+    // ETAPA 8 — íris sem raios: substitui os segmentos radiais por módulos tangenciais.
+    // A região central fica mais limpa e mecânica, sem o efeito de estrela/raios luminosos.
+    const irisGroup = new THREE.Group();
+    coreMechanism.add(irisGroup);
+    const irisModules = [];
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * TAU;
+      const radius = .315 + (i % 4) * .012;
+      const module = new THREE.Group();
+      module.position.set(Math.cos(a) * radius, Math.sin(a) * radius, random(-.035, .035));
+      module.rotation.z = a + Math.PI / 2;
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(i % 4 === 0 ? .105 : .072, .018, .012),
+        new THREE.MeshBasicMaterial({
+          color: i % 4 === 0 ? 0xffe2a0 : 0xffa43b,
+          transparent: true, opacity: i % 4 === 0 ? .72 : .48,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        })
+      );
+      module.add(body);
+      const contact = new THREE.Mesh(
+        new THREE.CircleGeometry(.012, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffffd2, transparent: true, opacity: .78, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      contact.position.set(.038, 0, .012);
+      module.add(contact);
+      irisGroup.add(module);
+      irisModules.push(module);
+    }
+
+    // Arcos incompletos concêntricos no miolo: evitam a aparência de uma bola lisa.
+    const innerArcGroup = new THREE.Group();
+    coreMechanism.add(innerArcGroup);
+    for (let i = 0; i < 34; i++) {
+      const radius = random(.34, .72);
+      const start = random(0, TAU);
+      const span = random(.12, .72);
+      const pts = [];
+      const steps = 9;
+      for (let j = 0; j <= steps; j++) {
+        const a = start + span * j / steps;
+        pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, random(-.055, .055)));
+      }
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: i % 5 === 0 ? 0xffedbd : 0xff9d32, transparent: true, opacity: random(.28, .78), blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      innerArcGroup.add(line);
+    }
+
+    // Microcomponentes e pontos de energia distribuídos em órbitas internas.
+    const coreNodePositions = [];
+    const coreBlockGroup = new THREE.Group();
+    coreMechanism.add(coreBlockGroup);
+    for (let i = 0; i < 54; i++) {
+      const a = i / 54 * TAU + random(-.035, .035);
+      const r = random(.34, .78);
+      const z = random(-.12, .12);
+      const node = new THREE.Mesh(
+        new THREE.BoxGeometry(random(.012, .026), random(.012, .055), .012),
+        i % 6 === 0 ? bright : gold
+      );
+      node.position.set(Math.cos(a) * r, Math.sin(a) * r, z);
+      node.rotation.z = a + Math.PI / 2;
+      coreBlockGroup.add(node);
+      if (i % 2 === 0) coreNodePositions.push(node.position.x, node.position.y, node.position.z);
+    }
+    const coreNodeGeometry = new THREE.BufferGeometry();
+    coreNodeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(coreNodePositions, 3));
+    const coreNodes = new THREE.Points(coreNodeGeometry, new THREE.PointsMaterial({ color: 0xffedc1, size: .022, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false }));
+    coreMechanism.add(coreNodes);
+
+    // O ponto central é apenas um emissor minúsculo de luz, não uma esfera volumosa.
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(.035, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff3d4, transparent: true, opacity: .92, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    coreMechanism.add(core);
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(.105, 20, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffa12b, transparent: true, opacity: .075, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false })
+    );
+    coreMechanism.add(halo);
+
+    // Pequenos marcadores orbitais ajudam a dar escala e leitura de profundidade.
+    const markerGroup = new THREE.Group();
+    coreGroup.add(markerGroup);
+    for (let i = 0; i < 28; i++) {
+      const a = i / 28 * TAU;
+      const marker = new THREE.Mesh(new THREE.BoxGeometry(.025, .025, .025), i % 4 === 0 ? bright : gold);
+      marker.position.set(Math.cos(a) * 1.68, Math.sin(a) * 1.68, random(-.12, .12));
+      marker.rotation.z = a;
+      markerGroup.add(marker);
+    }
+
+    // ETAPA 2 — arquitetura holográfica: arcos segmentados, trilhas e marcas radiais.
+    // As geometrias são estáticas; somente os grupos giram, reduzindo o custo por frame.
+    const architectureGroup = new THREE.Group();
+    coreGroup.add(architectureGroup);
+
+    function addSegmentedRing(radius, segments, gap, tubeColor, tiltX, tiltY) {
+      const positions = [];
+      for (let i = 0; i < segments; i++) {
+        const start = (i / segments) * TAU + gap * .5;
+        const end = ((i + 1) / segments) * TAU - gap * .5;
+        const steps = Math.max(5, Math.ceil((end - start) * 18));
+        for (let j = 0; j < steps; j++) {
+          const a = start + (end - start) * j / steps;
+          const b = start + (end - start) * (j + 1) / steps;
+          positions.push(radius * Math.cos(a), radius * Math.sin(a), 0,
+                         radius * Math.cos(b), radius * Math.sin(b), 0);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      const material = new THREE.LineBasicMaterial({ color: tubeColor, transparent: true, opacity: .68, blending: THREE.AdditiveBlending, depthWrite: false });
+      const group = new THREE.Group();
+      group.add(new THREE.LineSegments(geometry, material));
+      group.rotation.set(tiltX, tiltY, random(0, TAU));
+      group.userData.spin = random(.035, .12) * (Math.random() < .5 ? -1 : 1);
+      architectureGroup.add(group);
+      return group;
+    }
+
+    const segmentedRings = [
+      addSegmentedRing(1.94, 42, .055, 0xff9b2e, 1.12, .18),
+      addSegmentedRing(1.78, 30, .09, 0xffd18a, .38, 1.02),
+      addSegmentedRing(1.34, 26, .12, 0xff8b20, 1.42, -.48),
+      addSegmentedRing(.72, 18, .16, 0xffdca0, .82, .35)
+    ];
+
+    // Marcas técnicas distribuídas ao redor do equador externo.
+    const tickPositions = [];
+    for (let i = 0; i < 144; i++) {
+      const a = i / 144 * TAU;
+      const major = i % 6 === 0;
+      const r1 = major ? 1.84 : 1.89;
+      const r2 = 1.99;
+      tickPositions.push(Math.cos(a) * r1, Math.sin(a) * r1, 0,
+                         Math.cos(a) * r2, Math.sin(a) * r2, 0);
+    }
+    const tickGeometry = new THREE.BufferGeometry();
+    tickGeometry.setAttribute('position', new THREE.Float32BufferAttribute(tickPositions, 3));
+    const tickMarks = new THREE.LineSegments(tickGeometry, new THREE.LineBasicMaterial({ color: 0xffc16b, transparent: true, opacity: .58, blending: THREE.AdditiveBlending, depthWrite: false }));
+    tickMarks.rotation.set(1.18, .26, .12);
+    architectureGroup.add(tickMarks);
+
+    // Trilhas de circuito curtas sobre a superfície: segmentos angulares e nós luminosos.
+    const circuitPositions = [];
+    const nodePositions = [];
+    for (let i = 0; i < Math.round(quality * 165); i++) {
+      const theta = random(0, TAU);
+      const phi = random(.22, Math.PI - .22);
+      const radius = random(1.18, 1.48);
+      const direction = Math.random() < .5 ? -1 : 1;
+      const length = random(.045, .16);
+      const bend = random(-.045, .045);
+      const path = [];
+      for (let j = 0; j < 4; j++) {
+        const t = j / 3;
+        const a = theta + direction * length * t;
+        const p = phi + bend * Math.sin(t * Math.PI) + length * .22 * t;
+        path.push(new THREE.Vector3(
+          radius * Math.sin(p) * Math.cos(a),
+          radius * Math.cos(p),
+          radius * Math.sin(p) * Math.sin(a)
+        ));
+      }
+      for (let j = 0; j < path.length - 1; j++) circuitPositions.push(...path[j].toArray(), ...path[j + 1].toArray());
+      if (i % 2 === 0) nodePositions.push(...path[0].toArray(), ...path[3].toArray());
+    }
+    const circuitGeometry = new THREE.BufferGeometry();
+    circuitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(circuitPositions, 3));
+    const circuitLines = new THREE.LineSegments(circuitGeometry, new THREE.LineBasicMaterial({ color: 0xffa33b, transparent: true, opacity: .62, blending: THREE.AdditiveBlending, depthWrite: false }));
+    architectureGroup.add(circuitLines);
+
+    const nodeGeometry = new THREE.BufferGeometry();
+    nodeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(nodePositions, 3));
+    const nodePoints = new THREE.Points(nodeGeometry, new THREE.PointsMaterial({ color: 0xffe0a0, size: .026, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    architectureGroup.add(nodePoints);
+
+    // ETAPA 5 — arquitetura mecânica assimétrica.
+    // Trilhas angulares, placas, conectores e arcos incompletos substituem a leitura de "bola de arame".
+    const surfaceMechanics = new THREE.Group();
+    coreGroup.add(surfaceMechanics);
+    const tracePositions = [];
+    const traceNodes = [];
+    const componentGroup = new THREE.Group();
+    surfaceMechanics.add(componentGroup);
+    const traceCount = Math.round(quality * 138);
+    for (let i = 0; i < traceCount; i++) {
+      const theta = random(0, TAU);
+      const phi = random(.28, Math.PI - .28);
+      const radius = random(1.28, 1.53);
+      const direction = Math.random() < .5 ? -1 : 1;
+      const step = random(.035, .105);
+      const bendAt = random(.25, .72);
+      const coords = [];
+      // Caminho em pequenos trechos quase ortogonais, projetado na superfície esférica.
+      const samples = [0, bendAt, bendAt + random(.08, .2), 1];
+      let offsetPhi = 0;
+      for (let j = 0; j < samples.length; j++) {
+        if (j === 2) offsetPhi += (Math.random() < .5 ? -1 : 1) * step * .9;
+        const t = samples[j];
+        const a = theta + direction * step * 2.8 * t;
+        const ph = clamp(phi + offsetPhi + step * .65 * t, .12, Math.PI - .12);
+        coords.push(new THREE.Vector3(
+          radius * Math.sin(ph) * Math.cos(a),
+          radius * Math.cos(ph),
+          radius * Math.sin(ph) * Math.sin(a)
+        ));
+      }
+      for (let j = 0; j < coords.length - 1; j++) tracePositions.push(...coords[j].toArray(), ...coords[j + 1].toArray());
+      if (i % 3 === 0) traceNodes.push(...coords[1].toArray(), ...coords[3].toArray());
+
+      // Pequenos módulos retangulares nos terminais das trilhas.
+      if (i % 2 === 0) {
+        const point = coords[1];
+        const module = new THREE.Mesh(
+          new THREE.BoxGeometry(random(.018, .045), random(.035, .095), .014),
+          i % 8 === 0 ? bright : gold
+        );
+        module.position.copy(point);
+        module.lookAt(point.clone().multiplyScalar(2));
+        module.rotateZ(random(-.8, .8));
+        componentGroup.add(module);
+      }
+    }
+    const traceGeometry = new THREE.BufferGeometry();
+    traceGeometry.setAttribute('position', new THREE.Float32BufferAttribute(tracePositions, 3));
+    const traceLines = new THREE.LineSegments(traceGeometry, new THREE.LineBasicMaterial({
+      color: 0xffb34e, transparent: true, opacity: .64,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    surfaceMechanics.add(traceLines);
+    const traceNodeGeometry = new THREE.BufferGeometry();
+    traceNodeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(traceNodes, 3));
+    const traceNodePoints = new THREE.Points(traceNodeGeometry, new THREE.PointsMaterial({
+      color: 0xffedc5, size: .021, transparent: true, opacity: .9,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    surfaceMechanics.add(traceNodePoints);
+
+    // Arcos quebrados em planos oblíquos: não formam uma única grade regular.
+    const brokenArcGroup = new THREE.Group();
+    surfaceMechanics.add(brokenArcGroup);
+    for (let i = 0; i < 40; i++) {
+      const radius = random(1.38, 1.91);
+      const start = random(0, TAU);
+      const span = random(.16, 1.35);
+      const points = [];
+      const count = Math.max(5, Math.ceil(span * 22));
+      for (let j = 0; j <= count; j++) {
+        const a = start + span * j / count;
+        const wobble = Math.sin(a * random(1.1, 2.2) + i) * random(.006, .025);
+        points.push(new THREE.Vector3((radius + wobble) * Math.cos(a), (radius + wobble) * Math.sin(a), random(-.012, .012)));
+      }
+      const arc = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({
+          color: i % 7 === 0 ? 0xffedbd : 0xff9a2d,
+          transparent: true, opacity: random(.22, .66),
+          blending: THREE.AdditiveBlending, depthWrite: false
+        })
+      );
+      arc.rotation.set(random(-1.4, 1.4), random(-1.4, 1.4), random(0, TAU));
+      brokenArcGroup.add(arc);
+    }
+
+    // Placas e pequenas barras em setores selecionados, criando assimetria mecânica.
+    for (let i = 0; i < 42; i++) {
+      const theta = random(0, TAU), phi = random(.35, Math.PI - .35), radius = random(1.32, 1.55);
+      const normal = new THREE.Vector3(Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta)).normalize();
+      const plate = new THREE.Mesh(
+        new THREE.BoxGeometry(random(.035, .105), random(.018, .052), .012),
+        i % 6 === 0 ? bright : gold
+      );
+      plate.position.copy(normal).multiplyScalar(radius);
+      plate.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+      plate.rotateZ(random(0, TAU));
+      componentGroup.add(plate);
+    }
+
+    // ETAPA 7 — fragmentos de energia e profundidade de projeção.
+    // Distribuição em focos irregulares (não uma nuvem uniforme) para lembrar o holograma cinematográfico.
+    const energyField = new THREE.Group();
+    coreGroup.add(energyField);
+    const energyLayers = [];
+    const energyColors = [0xff7d1b, 0xffa638, 0xffd28a, 0xffefc4];
+    const energyCenters = [
+      { theta: .35, phi: .82 }, { theta: 2.05, phi: 1.42 },
+      { theta: 3.62, phi: 1.05 }, { theta: 5.12, phi: 1.92 },
+      { theta: 4.45, phi: .48 }, { theta: 1.25, phi: 2.48 }
+    ];
+    function wrappedAngleDelta(a, b) { return Math.atan2(Math.sin(a - b), Math.cos(a - b)); }
+    function addEnergyLayer(count, radiusMin, radiusMax, size, opacity, zBias, spin) {
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const center = energyCenters[i % energyCenters.length];
+        // Mistura de pontos agrupados e pontos soltos para quebrar a simetria.
+        const clustered = Math.random() < .76;
+        const theta = clustered ? center.theta + random(-.34, .34) : random(0, TAU);
+        const phi = clamp((clustered ? center.phi + random(-.30, .30) : random(.12, Math.PI - .12)), .08, Math.PI - .08);
+        const radius = random(radiusMin, radiusMax);
+        const sinPhi = Math.sin(phi);
+        positions[i * 3] = Math.cos(theta) * sinPhi * radius;
+        positions[i * 3 + 1] = Math.cos(phi) * radius;
+        positions[i * 3 + 2] = Math.sin(theta) * sinPhi * radius + zBias;
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const material = new THREE.PointsMaterial({
+        color: energyColors[Math.floor(random(0, energyColors.length))], size,
+        transparent: true, opacity, blending: THREE.AdditiveBlending,
+        depthWrite: false, sizeAttenuation: true
+      });
+      const points = new THREE.Points(geometry, material);
+      const group = new THREE.Group(); group.add(points);
+      group.userData.spin = spin;
+      energyField.add(group); energyLayers.push(group);
+      return group;
+    }
+    addEnergyLayer(Math.round(quality * 620), 1.36, 1.88, .014, .68, -.10, .026);
+    addEnergyLayer(Math.round(quality * 360), 1.48, 2.02, .022, .82, .13, -.041);
+    addEnergyLayer(Math.round(quality * 190), .72, 1.34, .012, .62, .20, .058);
+
+    // Rastros curtos e quebrados: brilham em setores específicos, como descargas de energia.
+    const sparkPositions = [];
+    const sparkHotspots = [
+      { a: .55, p: .95 }, { a: 2.35, p: 1.72 },
+      { a: 3.75, p: 1.18 }, { a: 5.55, p: 2.10 }
+    ];
+    for (let i = 0; i < Math.round(quality * 230); i++) {
+      const hot = sparkHotspots[i % sparkHotspots.length];
+      const a = hot.a + random(-.42, .42);
+      const phi = clamp(hot.p + random(-.38, .38), .12, Math.PI - .12);
+      const r = random(1.34, 1.94);
+      const len = random(.018, .095);
+      const x = Math.cos(a) * Math.sin(phi) * r;
+      const y = Math.cos(phi) * r;
+      const z = Math.sin(a) * Math.sin(phi) * r;
+      const tangent = new THREE.Vector3(-Math.sin(a), random(-.22, .22), Math.cos(a)).normalize();
+      const start = new THREE.Vector3(x, y, z);
+      const end = start.clone().add(tangent.multiplyScalar(len));
+      sparkPositions.push(...start.toArray(), ...end.toArray());
+    }
+    const sparkGeometry = new THREE.BufferGeometry();
+    sparkGeometry.setAttribute('position', new THREE.Float32BufferAttribute(sparkPositions, 3));
+    const sparkMaterial = new THREE.LineBasicMaterial({ color: 0xffc16b, transparent: true, opacity: .72, blending: THREE.AdditiveBlending, depthWrite: false });
+    const sparks = new THREE.LineSegments(sparkGeometry, sparkMaterial);
+    energyField.add(sparks);
+
+    // Fragmentos planos em três planos de profundidade; alguns ficam à frente e outros atrás do núcleo.
+    const shardGroup = new THREE.Group();
+    energyField.add(shardGroup);
+    for (let i = 0; i < Math.round(quality * 92); i++) {
+      const a = random(0, TAU), phi = random(.18, Math.PI - .18), r = random(1.42, 1.92);
+      const normal = new THREE.Vector3(Math.sin(phi) * Math.cos(a), Math.cos(phi), Math.sin(phi) * Math.sin(a)).normalize();
+      const shard = new THREE.Mesh(
+        new THREE.BoxGeometry(random(.009, .022), random(.025, .095), random(.004, .012)),
+        new THREE.MeshBasicMaterial({ color: i % 9 === 0 ? 0xffedc4 : 0xff9a2d, transparent: true, opacity: random(.24, .72), blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      shard.position.copy(normal).multiplyScalar(r);
+      shard.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+      shard.rotateZ(random(0, TAU));
+      shardGroup.add(shard);
+    }
+    shardGroup.userData.spin = -.019;
+
+    // Uma pequena coroa técnica no centro reforça a leitura de mecanismo, sem virar uma esfera sólida.
+    const focalCrown = new THREE.Group();
+    coreMechanism.add(focalCrown);
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * TAU;
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(.018, i % 4 === 0 ? .16 : .09, .012),
+        i % 4 === 0 ? bright : gold
+      );
+      bar.position.set(Math.cos(a) * .78, Math.sin(a) * .78, random(-.035, .035));
+      bar.rotation.z = a + Math.PI / 2;
+      focalCrown.add(bar);
+    }
+
+    // ETAPA 6 — íris mecânica e arquitetura radial legível.
+    // As lâminas são peças independentes; o conjunto gira lentamente sem alterar o tamanho do núcleo.
+    const shutterGroup = new THREE.Group();
+    coreMechanism.add(shutterGroup);
+    const shutterBlades = [];
+    const bladeShape = new THREE.Shape();
+    // Lâmina estreita e tangencial: evita o desenho de pétalas/estrela no centro.
+    bladeShape.moveTo(.115, -.012);
+    bladeShape.lineTo(.455, -.034);
+    bladeShape.lineTo(.515, -.006);
+    bladeShape.lineTo(.205, .022);
+    bladeShape.lineTo(.125, .014);
+    bladeShape.closePath();
+    const bladeGeometry = new THREE.ShapeGeometry(bladeShape, 2);
+    for (let i = 0; i < 12; i++) {
+      const pivot = new THREE.Group();
+      pivot.rotation.z = i / 12 * TAU;
+      const bladeMaterial = new THREE.MeshBasicMaterial({
+        color: i % 4 === 0 ? 0xffe6ae : 0xffa43b,
+        transparent: true, opacity: i % 4 === 0 ? .24 : .13,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const blade = new THREE.Mesh(bladeGeometry, bladeMaterial);
+      blade.position.z = .018 + (i % 3) * .006;
+      pivot.add(blade);
+      const edge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(bladeGeometry),
+        new THREE.LineBasicMaterial({ color: 0xffd18a, transparent: true, opacity: .72, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      edge.position.copy(blade.position);
+      pivot.add(edge);
+      const hinge = new THREE.Mesh(
+        new THREE.CircleGeometry(.026, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffdc, transparent: true, opacity: .78, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      hinge.position.set(.132, 0, .032);
+      pivot.add(hinge);
+      shutterGroup.add(pivot);
+      shutterBlades.push(pivot);
+    }
+
+    // Coroas técnicas com setores bem definidos, dentes e intervalos escuros.
+    const gearGroup = new THREE.Group();
+    coreMechanism.add(gearGroup);
+    const gearRings = [];
+    const gearSpecs = [
+      { radius: .86, count: 24, span: .16, color: 0xffd18a },
+      { radius: 1.02, count: 32, span: .105, color: 0xff9b2e },
+      { radius: 1.19, count: 28, span: .13, color: 0xffc36b }
+    ];
+    gearSpecs.forEach((spec, ringIndex) => {
+      const group = new THREE.Group();
+      for (let i = 0; i < spec.count; i++) {
+        const start = i / spec.count * TAU + spec.span * .5;
+        const end = (i + 1) / spec.count * TAU - spec.span * .5;
+        const pts = [];
+        const steps = 5;
+        for (let j = 0; j <= steps; j++) {
+          const a = start + (end - start) * j / steps;
+          pts.push(new THREE.Vector3(Math.cos(a) * spec.radius, Math.sin(a) * spec.radius, .012 * (ringIndex - 1)));
+        }
+        const arc = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({ color: spec.color, transparent: true, opacity: .72, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        group.add(arc);
+        // Dentes curtos tangenciais em intervalos alternados.
+        if (i % (ringIndex === 1 ? 2 : 1) === 0) {
+          const tooth = new THREE.Mesh(
+            new THREE.BoxGeometry(ringIndex === 1 ? .055 : .042, .012, .009),
+            new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: .68, blending: THREE.AdditiveBlending, depthWrite: false })
+          );
+          tooth.position.set(Math.cos((start + end) * .5) * spec.radius, Math.sin((start + end) * .5) * spec.radius, .02 * (ringIndex - 1));
+          tooth.rotation.z = (start + end) * .5 + Math.PI / 2;
+          group.add(tooth);
+        }
+      }
+      group.rotation.z = ringIndex * .19;
+      group.userData.spin = (ringIndex % 2 ? -1 : 1) * (.035 + ringIndex * .012);
+      gearGroup.add(group);
+      gearRings.push(group);
+    });
+
+    // Raios técnicos curtos ligam as coroas sem preencher o holograma com uma malha contínua.
+    const radialPositions = [];
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * TAU + .08;
+      const r0 = .72, r1 = .82 + (i % 3) * .035;
+      radialPositions.push(Math.cos(a) * r0, Math.sin(a) * r0, .025,
+                            Math.cos(a) * r1, Math.sin(a) * r1, .025);
+    }
+    const radialGeometry = new THREE.BufferGeometry();
+    radialGeometry.setAttribute('position', new THREE.Float32BufferAttribute(radialPositions, 3));
+    const radialLinks = new THREE.LineSegments(radialGeometry, new THREE.LineBasicMaterial({
+      color: 0xffffd0, transparent: true, opacity: .72,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    gearGroup.add(radialLinks);
+
+    // Faixa de varredura inclinada, com brilho discreto para reforçar a leitura 3D.
+    const scanGroup = new THREE.Group();
+    const scan = new THREE.Mesh(
+      new THREE.TorusGeometry(1.58, .018, 5, 220, Math.PI * 1.28),
+      new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: .42, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    scanGroup.add(scan);
+    scanGroup.rotation.set(.72, -.38, .4);
+    scanGroup.userData.spin = -.16;
+    architectureGroup.add(scanGroup);
+
+    // ETAPA 8 — marcadores de varredura percorrem órbitas curvas; não são raios nem feixes.
+    const scanPulseGroup = new THREE.Group();
+    architectureGroup.add(scanPulseGroup);
+    const scanPulses = [];
+    for (let i = 0; i < 9; i++) {
+      const radius = .88 + (i % 3) * .19;
+      const pulse = new THREE.Mesh(
+        new THREE.SphereGeometry(i % 3 === 0 ? .018 : .012, 8, 6),
+        new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xffffd0 : 0xffa43b, transparent: true, opacity: .82, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      pulse.userData = { radius, phase: i / 9 * TAU, speed: (i % 2 ? -1 : 1) * (.22 + (i % 4) * .035), tilt: (i % 3 - 1) * .22 };
+      scanPulseGroup.add(pulse);
+      scanPulses.push(pulse);
+    }
+
+    // ETAPA 3 — painéis holográficos flutuantes ao redor do núcleo.
+    // Os cartões são texturas Canvas aplicadas em planos 3D: leves e sem dependências extras.
+    const panelGroup = new THREE.Group();
+    scene.add(panelGroup);
+    const panelSpecs = [
+      { x: -2.22, y: 1.18, z: .12, w: 1.18, h: .72, title: 'CORE ANALYSIS', code: 'NÚCLEO // 3D', value: 'ONLINE', bars: [.82, .56, .91] },
+      { x:  2.18, y: 1.08, z: -.18, w: 1.16, h: .70, title: 'SENSOR ARRAY', code: 'SENSORES', value: 'ACTIVE', bars: [.68, .88, .48] },
+      { x: -2.18, y:-1.18, z: -.12, w: 1.16, h: .70, title: 'DATA STREAM', code: 'FLUXO DE DADOS', value: 'LIVE', bars: [.92, .72, .62] },
+      { x:  2.20, y:-1.16, z: .16, w: 1.20, h: .72, title: 'NEURAL LINK', code: 'INTERFACE', value: 'READY', bars: [.76, .94, .58] }
+    ];
+    const hologramPanels = [];
+    function panelTexture(spec) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 300;
+      const c = canvas.getContext('2d');
+      c.clearRect(0, 0, 512, 300);
+      c.fillStyle = 'rgba(8,13,18,.72)'; c.fillRect(5, 5, 502, 290);
+      c.strokeStyle = 'rgba(255,166,66,.88)'; c.lineWidth = 3; c.strokeRect(6, 6, 500, 288);
+      c.strokeStyle = 'rgba(255,194,112,.28)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(22, 66); c.lineTo(490, 66); c.stroke();
+      c.fillStyle = '#ffd18a'; c.font = 'bold 25px Segoe UI, sans-serif'; c.fillText(spec.title, 24, 44);
+      c.fillStyle = 'rgba(255,190,110,.72)'; c.font = '18px Segoe UI, sans-serif'; c.fillText(spec.code, 24, 102);
+      c.fillStyle = '#fff0ce'; c.font = 'bold 31px Segoe UI, sans-serif'; c.fillText(spec.value, 24, 151);
+      spec.bars.forEach((v, i) => {
+        const y = 190 + i * 27;
+        c.fillStyle = 'rgba(255,167,69,.18)'; c.fillRect(24, y, 360, 9);
+        c.fillStyle = i === 1 ? 'rgba(255,218,153,.9)' : 'rgba(255,145,43,.86)'; c.fillRect(24, y, 360 * v, 9);
+      });
+      c.fillStyle = 'rgba(255,202,133,.65)'; c.font = '14px monospace'; c.fillText('J.A.R.V.I.S.  /  HOLOGRAPHIC UI', 24, 278);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return texture;
+    }
+    panelSpecs.forEach((spec, index) => {
+      const group = new THREE.Group();
+      const material = new THREE.MeshBasicMaterial({ map: panelTexture(spec), transparent: true, opacity: .78, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(spec.w, spec.h), material);
+      group.add(card);
+      group.position.set(spec.x, spec.y, spec.z);
+      group.userData.baseY = spec.y;
+      group.userData.phase = index * 1.7;
+      group.userData.side = spec.x < 0 ? -1 : 1;
+      panelGroup.add(group);
+      hologramPanels.push(group);
+
+      // Linha fina de ligação entre o painel e o campo do núcleo.
+      const anchor = new THREE.Vector3(spec.x * .72, spec.y * .72, spec.z * .55);
+      const edge = new THREE.Vector3(spec.x + (spec.x < 0 ? spec.w * .48 : -spec.w * .48), spec.y, spec.z);
+      const connectorGeometry = new THREE.BufferGeometry().setFromPoints([anchor, edge]);
+      const connector = new THREE.Line(connectorGeometry, new THREE.LineBasicMaterial({ color: 0xffad50, transparent: true, opacity: .34, blending: THREE.AdditiveBlending, depthWrite: false }));
+      panelGroup.add(connector);
+      const node = new THREE.Mesh(new THREE.SphereGeometry(.025, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffdfaa, transparent: true, opacity: .9, blending: THREE.AdditiveBlending }));
+      node.position.copy(anchor); panelGroup.add(node);
+    });
+
+    // ═════ ETAPA 15 — evolução do holograma ═════
+    // 1) Casca holográfica: Fresnel (borda luminosa), grade lat/long, faixa de varredura volumétrica.
+    const holoUniforms = { uTime: { value: 0 }, uColor: { value: new THREE.Color(0xff8a1f) }, uScan: { value: 0 }, uPulse: { value: 0 }, uGlow: { value: 1 } };
+    const holoShell = new THREE.Mesh(new THREE.SphereGeometry(1.62, 64, 48), new THREE.ShaderMaterial({
+      uniforms: holoUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec3 vP; varying vec3 vN; varying vec3 vV;
+        void main(){ vP = normalize(position); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform float uTime; uniform float uScan; uniform float uPulse; uniform float uGlow; uniform vec3 uColor;
+        varying vec3 vP; varying vec3 vN; varying vec3 vV;
+        float ln(float v, float n, float w){ float f = abs(fract(v * n) - .5); return 1.0 - smoothstep(0.0, w, f); }
+        void main(){
+          float fres = pow(1.0 - max(dot(normalize(vN), normalize(vV)), 0.0), 2.6);
+          float lat = asin(clamp(vP.y, -1.0, 1.0)) / 3.14159, lon = atan(vP.z, vP.x) / 6.28318;
+          float grid = max(ln(lat, 12.0, .035), ln(lon + uTime * .012, 24.0, .02)) * .22;
+          float d1 = (vP.y - uScan) / .07, d2 = (vP.y + uScan * .6 - .3) / .025;
+          float band = exp(-d1 * d1), band2 = exp(-d2 * d2) * .4;
+          float a = (fres * .75 + grid * (.35 + fres) + band * .55 + band2) * uGlow * (1.0 + uPulse);
+          gl_FragColor = vec4(mix(uColor, vec3(1.0, .93, .72), band * .7 + fres * .25) * a, a);
+        }`
+    }));
+    coreGroup.add(holoShell);
+
+    // 2) Circuitos 3D: vias radiais ligam a camada interna (r≈1.3–1.5) a uma camada externa de trilhas ortogonais.
+    const circuitLayer = new THREE.Group(); coreGroup.add(circuitLayer);
+    const viaPos = [], trailPos = [], padPos = [];
+    const sph = (a, p, r) => new THREE.Vector3(r * Math.sin(p) * Math.cos(a), r * Math.cos(p), r * Math.sin(p) * Math.sin(a));
+    for (let i = 0; i < Math.round(quality * 96); i++) {
+      const th = random(0, TAU), ph = random(.3, Math.PI - .3), rIn = random(1.30, 1.50), rOut = 1.66 + random(0, .12);
+      const a0 = sph(th, ph, rIn), a1 = sph(th, ph, rOut);
+      const d1 = random(.05, .16) * (Math.random() < .5 ? -1 : 1), d2 = random(.03, .09) * (Math.random() < .5 ? -1 : 1);
+      const b1 = sph(th + d1, ph, rOut), b2 = sph(th + d1, ph + d2, rOut);
+      viaPos.push(...a0.toArray(), ...a1.toArray());
+      trailPos.push(...a1.toArray(), ...b1.toArray(), ...b1.toArray(), ...b2.toArray());
+      padPos.push(...a1.toArray(), ...b2.toArray());
+    }
+    const mkSeg = (arr, color, op) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); };
+    const viaLines = mkSeg(viaPos, 0xff8b20, .34), trailLines = mkSeg(trailPos, 0xffc36b, .55);
+    const padGeo = new THREE.BufferGeometry(); padGeo.setAttribute('position', new THREE.Float32BufferAttribute(padPos, 3));
+    const padPoints = new THREE.Points(padGeo, new THREE.PointsMaterial({ color: 0xffedc1, size: .024, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    circuitLayer.add(viaLines, trailLines, padPoints);
+
+    // 3) Anéis orbitais giroscópicos com graduação e satélites.
+    const gyro = new THREE.Group(); coreGroup.add(gyro);
+    const gyroRings = [], satellites = [];
+    [[2.26, .9, .2, .11], [2.40, -.6, .9, -.08], [2.54, .25, -.7, .06]].forEach(([r, rx, rz, sp], i) => {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(r, .004, 4, 200), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffc36b : 0xff9b2e, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false })));
+      const t = [];
+      for (let k = 0; k < 72; k++) { const a = k / 72 * TAU, r1 = r - (k % 6 ? .03 : .07); t.push(Math.cos(a) * r1, Math.sin(a) * r1, 0, Math.cos(a) * (r + .02), Math.sin(a) * (r + .02), 0); }
+      g.add(mkSeg(t, 0xffd18a, .42));
+      for (let k = 0; k < 2; k++) {
+        const sat = new THREE.Mesh(new THREE.OctahedronGeometry(.045, 0), bright);
+        sat.userData = { r, ph: i * 2.1 + k * Math.PI, sp: (i % 2 ? -1 : 1) * (.35 + i * .12) };
+        g.add(sat); satellites.push(sat);
+      }
+      g.rotation.set(rx, 0, rz); g.userData.spin = sp; gyro.add(g); gyroRings.push(g);
+    });
+
+    // 4) Camadas geométricas (poliedros em arestas) com vértices luminosos.
+    const geoLayer = new THREE.Group(); coreGroup.add(geoLayer);
+    // Poliedros angulares removidos: as pontas externas destoavam da referência orgânica.
+    const frames = [].map(([geo, color, op, spin]) => {
+      const f = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
+      f.userData.spin = spin; geoLayer.add(f);
+      if (op > .25) { const v = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffedc1, size: .03, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false })); f.add(v); }
+      return f;
+    });
+
+    // 5) Correntes de partículas energéticas em órbitas inclinadas (velocidade segue o estado).
+    const streams = [];
+    [[1.98, .5, .1, .30], [2.12, -.8, .5, -.22], [1.84, 1.2, -.4, .18]].forEach(([r, rx, rz, sp]) => {
+      const n = Math.round(quality * 240), pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { const a = random(0, TAU), rr = r + random(-.04, .04); pos[i * 3] = Math.cos(a) * rr; pos[i * 3 + 1] = Math.sin(a) * rr; pos[i * 3 + 2] = random(-.03, .03); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffd28a, size: .016, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const grp = new THREE.Group(); grp.add(pts); grp.rotation.set(rx, 0, rz); grp.userData.spin = sp; coreGroup.add(grp); streams.push(grp);
+    });
+
+    // Materiais que acompanham o matiz do estado visual (cor base guardada para interpolar).
+    const tintables = [];
+    [gold, bright, arcMaterial, circuitLines.material, traceLines.material, traceNodePoints.material, nodePoints.material, scan.material, sparks.material,
+     stars.material, innerPoints.material, shell.material, tickMarks.material, viaLines.material, trailLines.material, padPoints.material,
+     ...rings.map(r => r.material), ...segmentedRings.map(g => g.children[0].material), ...energyLayers.map(g => g.children[0].material),
+     ...gyroRings.map(g => g.children[0].material), ...frames.map(f => f.material), ...streams.map(g => g.children[0].material)
+    ].forEach(m => tintables.push({ m, base: m.color.clone() }));
+
+    // Sequência de boot: cada subsistema ganha escala em uma janela própria.
+    const bootUI = {
+      root: document.getElementById('bootSequence'),
+      title: document.getElementById('bootTitle'),
+      status: document.getElementById('bootStatus'),
+      progress: document.getElementById('bootProgress')
+    };
+    const bootDuration = 7.6;
+    let bootTime = 0;
+    const easeBoot = (time, start, end) => {
+      const x = clamp((time - start) / (end - start), 0, 1);
+      return x * x * (3 - 2 * x);
+    };
+    const bootStages = [
+      { at: 0, title: 'INICIALIZANDO NÚCLEO', status: 'AGUARDANDO ENERGIA PRIMÁRIA...' },
+      { at: 1.0, title: 'REATIVANDO REATOR CENTRAL', status: 'EMISSOR CENTRAL // ENERGIA ESTÁVEL' },
+      { at: 2.0, title: 'SINCRONIZANDO ARQUITETURA', status: 'ANÉIS E MATRIZES MECÂNICAS ONLINE' },
+      { at: 3.1, title: 'MAPEANDO CAMPO HOLOGRÁFICO', status: 'CIRCUITOS // SENSORES // PARTÍCULAS' },
+      { at: 4.5, title: 'CARREGANDO CAMADAS DE ENERGIA', status: 'FLUXO DE DADOS E NÓS DE ENERGIA ATIVOS' },
+      { at: 5.8, title: 'ESTABELECENDO INTERFACES', status: 'PAINÉIS E CONEXÕES SINCRONIZADOS' },
+      { at: 7.0, title: 'J.A.R.V.I.S. ONLINE', status: 'TODOS OS SISTEMAS OPERACIONAIS' }
+    ];
+    // Começa realmente apagado; os grupos são revelados no cronograma do boot.
+    coreGroup.scale.setScalar(.001);
+    coreMechanism.scale.setScalar(.001);
+    architectureGroup.scale.setScalar(.001);
+    surfaceMechanics.scale.setScalar(.001);
+    energyField.scale.setScalar(.001);
+    panelGroup.scale.setScalar(.001);
+
+    let state = 'standby', target = STATES.standby, level = 0, targetLevel = 0, speedScale = 1;
+    const cur = { speed: .22, glow: .72, pulse: .10, scan: .35, flow: .6, mix: 0 };
+    const tintColor = new THREE.Color(STATES.standby.tint), tintTarget = new THREE.Color();
+    let yaw = 0, pitch = 0, dragging = false, lastX = 0, lastY = 0;
+    let frameId = 0, running = true, lastTime = 0, elapsed = 0;
+    const pointerDown = e => { dragging = true; lastX = e.clientX; lastY = e.clientY; container.setPointerCapture?.(e.pointerId); };
+    const pointerMove = e => {
+      if (!dragging) return;
+      yaw += (e.clientX - lastX) * .006;
+      pitch = clamp(pitch + (e.clientY - lastY) * .005, -.85, .85);
+      lastX = e.clientX; lastY = e.clientY;
+    };
+    const pointerUp = () => { dragging = false; };
+    container.addEventListener('pointerdown', pointerDown);
+    container.addEventListener('pointermove', pointerMove);
+    container.addEventListener('pointerup', pointerUp);
+    container.addEventListener('pointercancel', pointerUp);
+
+    const resizeObserver = new ResizeObserver(() => {
+      const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.position.z = w < 560 ? 8.5 : 7.4;
+      camera.updateProjectionMatrix();
+    });
+    resizeObserver.observe(container);
+
+    function animate(now) {
+      if (!running) return;
+      frameId = requestAnimationFrame(animate);
+      const dt = lastTime ? Math.min(.05, (now - lastTime) / 1000) : .016;
+      lastTime = now; elapsed += dt;
+      bootTime = Math.min(bootDuration, bootTime + dt);
+      const bootProgress = bootTime / bootDuration;
+      coreGroup.scale.setScalar(1.035 * Math.max(.001, easeBoot(bootTime, 0, 1.35)));
+      coreMechanism.scale.setScalar(Math.max(.001, easeBoot(bootTime, 1.0, 2.65)));
+      architectureGroup.scale.setScalar(Math.max(.001, easeBoot(bootTime, 1.85, 3.45)));
+      surfaceMechanics.scale.setScalar(Math.max(.001, easeBoot(bootTime, 2.7, 4.45)));
+      energyField.scale.setScalar(Math.max(.001, easeBoot(bootTime, 3.8, 5.55)));
+      panelGroup.scale.setScalar(Math.max(.001, easeBoot(bootTime, 5.25, 7.15)));
+      if (bootUI.root) {
+        bootUI.progress.style.width = `${Math.round(bootProgress * 100)}%`;
+        let active = bootStages[0];
+        for (const stage of bootStages) if (bootTime >= stage.at) active = stage;
+        bootUI.title.textContent = active.title;
+        bootUI.status.textContent = active.status;
+        if (bootTime >= bootDuration) bootUI.root.classList.add('done');
+      }
+      const blend = 1 - Math.exp(-dt * 3.2);
+      level += (targetLevel - level) * Math.min(1, dt * 10);
+      const kS = 1 - Math.exp(-dt * 2.4);
+      for (const key of ['speed', 'glow', 'pulse', 'scan', 'flow', 'mix']) cur[key] += (target[key] - cur[key]) * kS;
+      tintColor.lerp(tintTarget.set(target.tint), kS);
+      const speed = cur.speed * speedScale;
+      if (!dragging) { yaw += dt * .045 * speed; pitch *= Math.pow(.45, dt); }
+      coreGroup.rotation.set(pitch, yaw, Math.sin(elapsed * .13) * .035);
+      // A escala do grupo é controlada pela sequência de inicialização.
+      hologramPanels.forEach(panel => {
+        panel.position.y = panel.userData.baseY + Math.sin(elapsed * .65 + panel.userData.phase) * .045;
+        panel.rotation.y = Math.sin(elapsed * .32 + panel.userData.phase) * .035;
+        panel.rotation.x = Math.cos(elapsed * .27 + panel.userData.phase) * .018;
+        panel.children[0].material.opacity = .68 + .10 * (0.5 + 0.5 * Math.sin(elapsed * 1.6 + panel.userData.phase));
+      });
+      shell.rotation.y += dt * .10 * speed;
+      shell.rotation.x = Math.sin(elapsed * .19) * .10;
+      innerShell.rotation.y -= dt * .16 * speed;
+      innerShell.rotation.z += dt * .08 * speed;
+      stars.rotation.y += dt * .035 * speed;
+      innerPoints.rotation.x -= dt * .05 * speed;
+      arcGroup.rotation.y -= dt * .025 * speed;
+      surfaceMechanics.rotation.y += dt * .032 * speed;
+      surfaceMechanics.rotation.x = Math.sin(elapsed * .16) * .045;
+      brokenArcGroup.rotation.z -= dt * .065 * speed;
+      componentGroup.rotation.y += dt * .018 * speed;
+      energyLayers.forEach(layer => { layer.rotation.y += dt * layer.userData.spin * speed; layer.rotation.x = Math.sin(elapsed * .22 + layer.userData.spin * 30) * .035; });
+      shardGroup.rotation.z += dt * shardGroup.userData.spin * speed;
+      sparks.rotation.y -= dt * .012 * speed;
+      rings.forEach(r => { r.rotation.z += dt * r.userData.spin * speed; });
+      segmentedRings.forEach(r => { r.rotation.z += dt * r.userData.spin * speed; });
+      scanGroup.rotation.y += dt * scanGroup.userData.spin * speed;
+      tickMarks.rotation.z += dt * .018 * speed;
+      coreRings.forEach(r => { r.rotation.x += dt * r.userData.spinX * speed; r.rotation.y += dt * r.userData.spinY * speed; });
+      irisGroup.rotation.z += dt * (target.fast ? .34 : .12) * speed;
+      scanPulses.forEach(pulse => {
+        const a = elapsed * pulse.userData.speed + pulse.userData.phase;
+        const r = pulse.userData.radius;
+        pulse.position.set(Math.cos(a) * r, Math.sin(a) * r * Math.cos(pulse.userData.tilt), Math.sin(a) * r * Math.sin(pulse.userData.tilt));
+      });
+      innerArcGroup.rotation.z -= dt * .11 * speed;
+      coreBlockGroup.rotation.z += dt * .07 * speed;
+      shutterGroup.rotation.z -= dt * (target.fast ? .19 : .065) * speed;
+      gearRings.forEach(r => { r.rotation.z += dt * r.userData.spin * speed; });
+      // A energia altera a intensidade luminosa, nunca o tamanho do núcleo.
+      const energyFlicker = .88 + .12 * Math.sin(elapsed * (target.fast ? 8.5 : 3.2));
+      core.material.opacity = clamp(.72 + level * .24 + energyFlicker * .08, .68, 1);
+      halo.material.opacity = clamp(.045 + level * .045 + energyFlicker * .012, .035, .11);
+      const glow = cur.glow + level * .22;
+      bright.opacity = clamp(.72 * glow, .2, 1);
+      gold.opacity = clamp(.48 * glow, .15, .8);
+      arcMaterial.opacity = clamp(.36 * glow, .12, .72);
+      circuitLines.material.opacity = clamp(.40 * glow, .14, .66);
+      traceLines.material.opacity = clamp(.48 * glow, .18, .72);
+      traceNodePoints.material.opacity = clamp(.70 * glow, .3, 1);
+      nodePoints.material.opacity = clamp(.72 * glow, .25, 1);
+      scan.material.opacity = clamp(.30 * glow + level * .16, .12, .58);
+      scanPulses.forEach((pulse, i) => { pulse.material.opacity = clamp((.54 + .24 * Math.sin(elapsed * 2.4 + i)) * glow, .24, .95); });
+      sparks.material.opacity = clamp(.46 * glow + .12 * Math.sin(elapsed * 4.7), .18, .78);
+      energyLayers.forEach((layer, i) => { const pts = layer.children[0]; pts.material.opacity = clamp((.46 + .12 * Math.sin(elapsed * (2.1 + i * .8) + i)) * glow, .16, .88); });
+      // ETAPA 15 — animação das novas camadas e aplicação do matiz do estado.
+      const pulseWave = Math.sin(elapsed * (2.2 + cur.pulse * 5));
+      holoShell.scale.setScalar(1 + cur.pulse * .018 * pulseWave);
+      holoUniforms.uTime.value = elapsed;
+      holoUniforms.uScan.value = Math.sin(elapsed * cur.scan * .9) * .95;
+      holoUniforms.uPulse.value = cur.pulse * (.5 + .5 * pulseWave) * .5;
+      holoUniforms.uGlow.value = cur.glow * (.85 + level * .4) * (state === 'error' ? (.7 + .3 * (Math.sin(elapsed * 14) > 0 ? 1 : 0)) : 1);
+      holoUniforms.uColor.value.set(0xff8a1f).lerp(tintColor, Math.max(.2, cur.mix));
+      gyroRings.forEach(g => { g.rotation.z += dt * g.userData.spin * speed; });
+      satellites.forEach(sat => { const a = elapsed * sat.userData.sp * cur.flow + sat.userData.ph; sat.position.set(Math.cos(a) * sat.userData.r, Math.sin(a) * sat.userData.r, 0); sat.rotation.y += dt * 2; });
+      frames.forEach(f => { f.rotation.y += dt * f.userData.spin * speed * 4; f.rotation.x += dt * f.userData.spin * speed * 2; });
+      streams.forEach(g => { g.rotation.z += dt * g.userData.spin * cur.flow; });
+      circuitLayer.rotation.y += dt * .02 * speed;
+      viaLines.material.opacity = clamp(.26 * glow + .08 * Math.sin(elapsed * 3 * cur.flow), .1, .6);
+      trailLines.material.opacity = clamp(.42 * glow, .15, .8);
+      padPoints.material.opacity = clamp(.7 * glow, .3, 1);
+      for (const t of tintables) t.m.color.copy(t.base).lerp(tintColor, cur.mix);
+      renderer.render(scene, camera);
+    }
+    frameId = requestAnimationFrame(animate);
+
+    const api = {
+      setState(next) { const k = ALIAS[next] || next; if (STATES[k]) { state = k; target = STATES[k]; } return api; },
+      setSpeedScale(v) { speedScale = clamp(Number(v) || 1, .1, 3); return api; },
+      replayStartup() {
+        bootTime = 0;
+        bootUI.root?.classList.remove('done');
+        if (bootUI.root) bootUI.root.style.opacity = '1';
+        coreGroup.scale.setScalar(.001);
+        coreMechanism.scale.setScalar(.001);
+        architectureGroup.scale.setScalar(.001);
+        surfaceMechanics.scale.setScalar(.001);
+        energyField.scale.setScalar(.001);
+        panelGroup.scale.setScalar(.001);
+        return api;
+      },
+      getState() { return state; },
+      setLevel(value) { targetLevel = clamp(Number(value) || 0, 0, 1); return api; },
+      setQuality(value) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * clamp(value, .25, 1)); return api; },
+      start() { if (!running) { running = true; lastTime = 0; frameId = requestAnimationFrame(animate); } return api; },
+      stop() { running = false; cancelAnimationFrame(frameId); return api; },
+      destroy() {
+        api.stop(); resizeObserver.disconnect();
+        container.removeEventListener('pointerdown', pointerDown);
+        container.removeEventListener('pointermove', pointerMove);
+        container.removeEventListener('pointerup', pointerUp);
+        container.removeEventListener('pointercancel', pointerUp);
+        renderer.dispose(); container.replaceChildren();
+      }
+    };
+    return api;
+  }
+
+  window.JarvisOrb = { mount(target, options) {
+    const container = typeof target === 'string' ? document.querySelector(target) : target;
+    if (!container) throw new Error('JarvisOrb: elemento do holograma não encontrado');
+    return createOrb(container, options);
+  }};
+
+  const orb = window.JarvisOrb.mount('#orb', { quality: .72, maxDpr: 1.25 });
+  orb.setState('standby');
+  // ═════ ETAPA 15 — MÓDULO DE EVENTOS: barramento mínimo para a futura ponte com o backend ═════
+  const listeners = {};
+  const bus = {
+    on(evt, fn) { (listeners[evt] ||= []).push(fn); return () => { listeners[evt] = (listeners[evt] || []).filter(f => f !== fn); }; },
+    emit(evt, data) { (listeners[evt] || []).forEach(fn => { try { fn(data); } catch (e) { console.error('JARVIS bus:', e); } }); }
+  };
+
+  // ═════ MÓDULO DE ESTADOS: função central setJarvisState(estado, {returnTo, hold}) ═════
+  let currentState = 'standby', stateTimer = 0;
+  const requestLabels = { thinking: 'PENSANDO', processing: 'PROCESSANDO', searching: 'PESQUISANDO', executing: 'EXECUTANDO', done: 'CONCLUÍDA', error: 'ERRO' };
+  function setJarvisState(next, opts = {}) {
+    const key = ALIAS[next] || next;
+    if (!STATES[key]) { console.warn('setJarvisState: estado desconhecido:', next); return currentState; }
+    clearTimeout(stateTimer);
+    currentState = key; orb.setState(key);
+    document.body.dataset.jarvisState = key;
+    document.getElementById('stateTxt').textContent = STATES[key].label;
+    document.getElementById('tts').textContent = key === 'speaking' ? 'FALANDO' : '—';
+    document.getElementById('req').textContent = requestLabels[key] || 'SEM REQUISIÇÃO';
+    document.querySelectorAll('#stateChips button, #testGrid button').forEach(b => { const on = b.dataset.state === key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    if (opts.returnTo || key === 'done' || key === 'error') {
+      const back = opts.returnTo || (() => micEnabled ? 'listening' : 'standby');
+      stateTimer = setTimeout(() => setJarvisState(typeof back === 'function' ? back() : back), opts.hold ?? (key === 'error' ? 3200 : 1800));
+    }
+    bus.emit('state', key);
+    return key;
+  }
+  const setS = setJarvisState;
+  const chipBox = document.getElementById('stateChips');
+  Object.entries(STATES).forEach(([k, v]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.state = k; b.textContent = v.label; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => setJarvisState(k)); chipBox.append(b);
+  });
+  setJarvisState('standby');
+
+  // ═════ MÓDULO DE CHAT: conversas em memória do navegador (sem persistência, sem backend) ═════
+  const chat = (() => {
+    const log = document.getElementById('log'), select = document.getElementById('convSelect'), find = document.getElementById('convSearch');
+    let convs = [], current = null, seq = 0;
+    const lc = v => String(v).toLocaleLowerCase('pt-BR');
+    const draw = (who, text) => { const item = document.createElement('div'); item.className = 'msg'; const label = document.createElement('b'); label.textContent = who + ':'; item.append(label, document.createTextNode(text)); log.append(item); log.scrollTop = log.scrollHeight; };
+    const render = () => { log.replaceChildren(); current.items.forEach(([w, t]) => draw(w, t)); };
+    function fillSelect() {
+      const q = lc(find.value.trim()); select.replaceChildren();
+      convs.filter(c => c === current || !q || lc(c.name).includes(q) || c.items.some(i => lc(i[1]).includes(q))).forEach(c => {
+        const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; o.selected = c === current; select.append(o);
+      });
+    }
+    const make = name => ({ id: ++seq, name: name || `Conversa ${seq}`, items: [] });
+    const api = {
+      add(who, text) { current.items.push([who, text]); draw(who, text); bus.emit('chat', { who, text }); },
+      create(name) { current = make(name); convs.push(current); render(); fillSelect(); },
+      open(id) { const c = convs.find(x => x.id === Number(id)); if (c) { current = c; render(); fillSelect(); } },
+      rename() { const n = prompt('Novo nome da conversa:', current.name); if (n && n.trim()) { current.name = n.trim().slice(0, 60); fillSelect(); } },
+      remove() { if (!confirm(`Excluir "${current.name}" apenas desta interface?`)) return; convs = convs.filter(c => c !== current); if (!convs.length) convs.push(make('Nova conversa')); current = convs[convs.length - 1]; render(); fillSelect(); },
+      clear() { current.items = []; render(); },
+      list() { return convs.map(c => ({ id: c.id, name: c.name, messages: c.items.length })); },
+      fillSelect
+    };
+    select.addEventListener('change', () => api.open(select.value));
+    find.addEventListener('input', fillSelect);
+    document.getElementById('convNew').addEventListener('click', () => api.create());
+    document.getElementById('convRename').addEventListener('click', api.rename);
+    document.getElementById('convDelete').addEventListener('click', api.remove);
+    return api;
+  })();
+  function add(who, value) { chat.add(who, value); }
+  chat.create('Nova conversa');
+  add('SISTEMA', 'Interface Etapa 15 carregada. Grafo, memória e fluxo operacional são demonstrativos; nenhum backend está conectado.');
+
+  // Entrada de áudio local: mede intensidade, sem enviar o som para nenhum servidor.
+  const micButton = document.getElementById('micBtn');
+  const micStatus = document.getElementById('micStatus');
+  const audioLevel = document.getElementById('audioLevel');
+  let audioContext = null, analyser = null, micStream = null, micSource = null;
+  let micFrame = 0, micEnabled = false, lastVoiceAt = 0;
+  let speechPulseTimer = 0;
+  function stopMicrophone() {
+    micEnabled = false;
+    stopRecognition();
+    cancelAnimationFrame(micFrame);
+    if (micSource) { try { micSource.disconnect(); } catch (_) {} micSource = null; }
+    if (micStream) { micStream.getTracks().forEach(track => track.stop()); micStream = null; }
+    if (audioContext) { audioContext.close().catch(() => {}); audioContext = null; }
+    analyser = null;
+    orb.setLevel(0);
+    micStatus.textContent = 'DESLIGADO'; audioLevel.textContent = '0%';
+    micButton.textContent = '🎙 ATIVAR MICROFONE'; micButton.setAttribute('aria-pressed', 'false');
+    if (orb.getState() === 'listening') setS('idle');
+  }
+  async function startMicrophone() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      add('SISTEMA', 'Microfone indisponível. Use HTTPS ou localhost e verifique as permissões do navegador.');
+      return;
+    }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error('Web Audio não é suportado neste navegador.');
+      audioContext = new AudioContextClass();
+      await audioContext.resume();
+      analyser = audioContext.createAnalyser(); analyser.fftSize = 1024; analyser.smoothingTimeConstant = .72;
+      micSource = audioContext.createMediaStreamSource(micStream); micSource.connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      micEnabled = true; micStatus.textContent = 'ATIVO';
+      startRecognition();
+      micButton.textContent = '■ DESATIVAR MICROFONE'; micButton.setAttribute('aria-pressed', 'true');
+      add('SISTEMA', 'Microfone ativado. A análise de intensidade acontece localmente no navegador.');
+      const measure = () => {
+        if (!micEnabled || !analyser) return;
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) { const v = (samples[i] - 128) / 128; sum += v * v; }
+        const rms = Math.sqrt(sum / samples.length);
+        const normalized = clamp((rms - .012) * 8.5, 0, 1);
+        orb.setLevel(normalized);
+        audioLevel.textContent = `${Math.round(normalized * 100)}%`;
+        if (normalized > .075) {
+          lastVoiceAt = performance.now();
+          if (orb.getState() === 'speaking') { window.speechSynthesis?.cancel(); }
+          if (orb.getState() !== 'thinking' && orb.getState() !== 'speaking') setS('listening');
+        } else if (performance.now() - lastVoiceAt > 1100 && orb.getState() === 'listening') {
+          setS('idle');
+        }
+        micFrame = requestAnimationFrame(measure);
+      };
+      measure();
+    } catch (error) {
+      stopMicrophone();
+      add('SISTEMA', `Não foi possível ativar o microfone: ${error.message || error}`);
+    }
+  }
+  // Reconhecimento de fala nativo do navegador (pt-BR). O áudio não é enviado
+  // por este HTML a uma API própria; o serviço de reconhecimento é do navegador.
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const speechHint = document.getElementById('speechHint');
+  let recognition = null, recognitionActive = false, intentionalStop = false;
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.lang = 'pt-BR';
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = event => {
+      const result = event.results[event.results.length - 1];
+      if (!result.isFinal) return;
+      const transcript = (result[0]?.transcript || '').trim();
+      if (!transcript) return;
+      document.getElementById('inp').value = transcript;
+      add('VOZ RECONHECIDA', transcript);
+      send();
+    };
+    recognition.onerror = event => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        speechHint.textContent = 'VOZ: permissão de reconhecimento negada; verifique as permissões do navegador.';
+        intentionalStop = true;
+        recognitionActive = false;
+      } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        speechHint.textContent = `VOZ: ${event.error}`;
+      }
+    };
+    recognition.onend = () => {
+      recognitionActive = false;
+      if (micEnabled && !intentionalStop) {
+        try { recognition.start(); recognitionActive = true; } catch (_) {}
+      }
+    };
+  } else {
+    speechHint.textContent = 'VOZ: reconhecimento automático não suportado neste navegador. Digite os comandos normalmente.';
+  }
+
+  function startRecognition() {
+    if (!recognition || recognitionActive) return;
+    intentionalStop = false;
+    try {
+      recognition.start();
+      recognitionActive = true;
+      speechHint.textContent = 'VOZ: ouvindo em português (Brasil) · diga um comando';
+    } catch (_) {
+      speechHint.textContent = 'VOZ: não foi possível iniciar; tente novamente.';
+    }
+  }
+  function stopRecognition() {
+    intentionalStop = true;
+    recognitionActive = false;
+    if (recognition) { try { recognition.stop(); } catch (_) {} }
+  }
+  micButton.addEventListener('click', () => {
+    if (micEnabled) stopMicrophone();
+    else { window.speechSynthesis?.cancel(); startMicrophone(); }
+  });
+
+  let voiceReplies = true;
+  function speakLocal(text) {
+    if (!voiceReplies || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) { setJarvisState('done'); return; }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'pt-BR'; utterance.rate = 1.02; utterance.pitch = .88;
+    utterance.onstart = () => setJarvisState('speaking');
+    utterance.onend = () => setJarvisState('done');
+    utterance.onerror = () => setJarvisState('done');
+    window.speechSynthesis.speak(utterance);
+  }
+
+  // ETAPA 12 — pesquisa visual: síntese enciclopédica + imagens livres do Wikimedia.
+  const researchConsole = document.getElementById('researchConsole');
+  const researchInput = document.getElementById('researchInput');
+  const researchBody = document.getElementById('researchBody');
+  const researchStatus = document.getElementById('researchStatus');
+  let researchController = null;
+  function escapeHTML(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+  function setResearchStatus(value) {
+    researchStatus.textContent = value;
+    document.getElementById('visualState').textContent = value;
+  }
+  async function runVisualResearch(rawQuery) {
+    const query = rawQuery.trim();
+    if (!query) return;
+    researchConsole.classList.remove('collapsed');
+    researchInput.value = query;
+    setResearchStatus('ANALISANDO CONSULTA...');
+    setJarvisState('searching');
+    researchBody.innerHTML = '<div class="research-empty"><div class="scan-orb"><i></i></div><div><b>ANALISANDO: ' + escapeHTML(query) + '</b><p>Consultando base de conhecimento e procurando imagens relacionadas...</p></div></div>';
+    if (researchController) researchController.abort();
+    researchController = new AbortController();
+    const signal = researchController.signal;
+    const timeout = setTimeout(() => researchController?.abort(), 12000);
+    try {
+      const enc = encodeURIComponent(query);
+      const wikiURL = `https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc}&gsrlimit=4&prop=pageimages%7Cextracts&piprop=thumbnail&pithumbsize=600&exintro=1&explaintext=1&exsentences=5&format=json&origin=*`;
+      const commonsURL = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc}&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=700&format=json&origin=*`;
+      const [wikiResponse, commonsResponse] = await Promise.all([
+        fetch(wikiURL,{signal}), fetch(commonsURL,{signal})
+      ]);
+      if (!wikiResponse.ok || !commonsResponse.ok) throw new Error('Serviço de pesquisa indisponível');
+      const [wikiData, commonsData] = await Promise.all([wikiResponse.json(),commonsResponse.json()]);
+      const pages = Object.values(wikiData.query?.pages || {}).sort((a,b)=>(a.index||99)-(b.index||99));
+      const first = pages[0];
+      const imagePages = Object.values(commonsData.query?.pages || {});
+      const images = imagePages.map(p=>({title:p.title,url:p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url,source:p.imageinfo?.[0]?.descriptionurl})).filter(x=>x.url && /\\.(jpg|jpeg|png|webp|gif)(\\?|$)/i.test(x.url)).slice(0,8);
+      const summary = first?.extract || 'Não encontrei uma síntese enciclopédica em português para esta consulta. Veja as imagens e fontes disponíveis ou tente termos mais específicos.';
+      const title = first?.title || query;
+      const wikiLink = first ? `https://pt.wikipedia.org/?curid=${first.pageid}` : `https://pt.wikipedia.org/w/index.php?search=${enc}`;
+      const imagesHTML = images.length ? images.map(img=>`<a class="research-image" href="${escapeHTML(img.source || img.url)}" target="_blank" rel="noopener"><img loading="lazy" src="${escapeHTML(img.url)}" alt="${escapeHTML(img.title)}"><span>${escapeHTML(img.title.replace(/^File:/,''))}</span></a>`).join('') : '<div class="research-error">Nenhuma imagem compatível foi encontrada. Experimente outra expressão.</div>';
+      const related = pages.slice(1).map(p=>`<span class="research-chip">${escapeHTML(p.title)}</span>`).join('');
+      researchBody.innerHTML = `<div class="research-grid">
+        <article class="research-summary"><h3>${escapeHTML(title)}</h3><p>${escapeHTML(summary)}</p></article>
+        <div class="research-images">${imagesHTML}</div>
+        <div class="research-meta"><span class="research-chip">CONSULTA: ${escapeHTML(query)}</span><span class="research-chip">${images.length} IMAGENS ENCONTRADAS</span><span class="research-chip">FONTE: WIKIPEDIA</span>${related}</div>
+        <div class="research-source">FONTE TEXTUAL: <a href="${wikiLink}" target="_blank" rel="noopener">Wikipedia — ${escapeHTML(title)}</a> · IMAGENS: Wikimedia Commons (cada imagem abre sua página de origem).</div>
+      </div>`;
+      setResearchStatus('RESULTADOS PROJETADOS');
+      if (currentState === 'searching') setJarvisState('done');
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        setResearchStatus('CONSULTA INTERROMPIDA');
+        if (currentState === 'searching') setJarvisState('error');
+        researchBody.innerHTML = '<div class="research-error">A consulta demorou demais ou foi interrompida. Verifique sua conexão e tente novamente.</div>';
+      } else {
+        setResearchStatus('FONTE INDISPONÍVEL');
+        if (currentState === 'searching') setJarvisState('error');
+        researchBody.innerHTML = '<div class="research-error">Não foi possível carregar os resultados agora. Verifique a conexão com a internet e tente novamente. A pesquisa visual usa Wikipedia e Wikimedia Commons; não é uma resposta gerada por IA.</div>';
+      }
+    } finally { clearTimeout(timeout); }
+  }
+  document.getElementById('researchForm').addEventListener('submit', e => { e.preventDefault(); runVisualResearch(researchInput.value); });
+  document.getElementById('openResearch').addEventListener('click',()=>{researchConsole.scrollIntoView({behavior:'smooth',block:'center'});researchInput.focus();});
+  document.getElementById('quickSearch').addEventListener('click',()=>{researchConsole.scrollIntoView({behavior:'smooth',block:'center'});researchInput.focus();});
+  document.getElementById('researchTab').addEventListener('click',()=>{researchConsole.classList.remove('collapsed');researchConsole.scrollIntoView({behavior:'smooth',block:'center'});researchInput.focus();});
+  document.getElementById('collapseResearch').addEventListener('click',()=>researchConsole.classList.toggle('collapsed'));
+
+  function routeLocalCommand(value) {
+    const command = value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/\b(ajuda|comandos|o que voce faz)\b/.test(command)) {
+      return 'Posso informar meu estado, reiniciar o holograma, limpar a conversa ou interromper minha fala. Para perguntas gerais, conecte um provedor de inteligência artificial nas configurações.';
+    }
+    if (/\b(status|situacao|diagnostico|sistemas)\b/.test(command)) {
+      return `Sistemas visuais online. Microfone ${micEnabled ? 'ativo' : 'desligado'}. Núcleo holográfico operacional. Inteligência externa ainda não conectada.`;
+    }
+    if (/\b(inicializar|reiniciar holograma|reativar nucleo)\b/.test(command)) {
+      orb.replayStartup();
+      return 'Sequência de inicialização do núcleo iniciada.';
+    }
+    if (/\b(limpar conversa|limpar historico)\b/.test(command)) {
+      chat.clear();
+      return 'Registro visual da conversa limpo.';
+    }
+    if (/\b(parar|silencio|cale-se|interromper fala)\b/.test(command)) {
+      window.speechSynthesis?.cancel();
+      setS(micEnabled ? 'listening' : 'idle');
+      return 'Entendido. Interrompi a saída de voz.';
+    }
+    return 'Recebi seu comando. Para compreender perguntas abertas e executar tarefas avançadas, falta conectar um serviço de inteligência artificial com chave protegida em um backend local.';
+  }
+  function send() {
+    const input = document.getElementById('inp'), value = input.value.trim();
+    if (!value) return;
+    window.speechSynthesis?.cancel();
+    input.value = ''; add('VOCÊ', value); setS('thinking');
+    if (!/\b(ajuda|comandos|status|situacao|diagnostico|sistemas|inicializar|reiniciar holograma|reativar nucleo|limpar conversa|limpar historico|parar|silencio|cale-se|interromper fala)\b/i.test(value)) runVisualResearch(value);
+    window.setTimeout(() => { if (currentState === 'thinking') setJarvisState('processing'); }, 420);
+    window.setTimeout(() => {
+      const reply = routeLocalCommand(value);
+      add('J.A.R.V.I.S.', reply); speakLocal(reply);
+    }, 800);
+  }
+  document.getElementById('go').addEventListener('click', send);
+  document.getElementById('bootBtn').addEventListener('click', () => { orb.replayStartup(); setJarvisState('executing', { returnTo: 'standby', hold: 7600 }); });
+  document.getElementById('inp').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+  window.addEventListener('pagehide', stopMicrophone, { once: true });
+  window.jarvisOrb = orb;
+
+  // Integração da Etapa 13: grafo holográfico embutido no painel da HUD.
+  const graphFrame = document.getElementById('graphFrame');
+  const graphDocument = new TextDecoder().decode(Uint8Array.from(atob("PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9InB0LUJSIj48aGVhZD48bWV0YSBjaGFyc2V0PSJ1dGYtOCI+CjxtZXRhIG5hbWU9InZpZXdwb3J0IiBjb250ZW50PSJ3aWR0aD1kZXZpY2Utd2lkdGgsIGluaXRpYWwtc2NhbGU9MSwgdmlld3BvcnQtZml0PWNvdmVyIj4KPHRpdGxlPkouQS5SLlYuSS5TLiDigJQgR3JhZm8gaG9sb2dyw6FmaWNvIGludGVyYXRpdm88L3RpdGxlPgo8c3R5bGU+Cjpyb290e2NvbG9yLXNjaGVtZTpkYXJrO2JveC1zaXppbmc6Ym9yZGVyLWJveDtwYWRkaW5nLXRvcDplbnYoc2FmZS1hcmVhLWluc2V0LXRvcCwwcHgpO3BhZGRpbmctYm90dG9tOmVudihzYWZlLWFyZWEtaW5zZXQtYm90dG9tLDBweCl9Cmh0bWwsYm9keXtoZWlnaHQ6MTAwJTttYXJnaW46MDtiYWNrZ3JvdW5kOiMwNjA0MDM7b3ZlcmZsb3c6aGlkZGVuO2ZvbnQtZmFtaWx5OnVpLW1vbm9zcGFjZSxNZW5sbyxDb25zb2xhcyxtb25vc3BhY2U7Y29sb3I6I2ZmYjE0YTtmb250LXNpemU6MTJweH0KY2FudmFze3Bvc2l0aW9uOmZpeGVkO2luc2V0OjA7d2lkdGg6MTAwJTtoZWlnaHQ6MTAwJTt0b3VjaC1hY3Rpb246bm9uZTtjdXJzb3I6Z3JhYn0KLm97cG9zaXRpb246Zml4ZWQ7ei1pbmRleDoyO2xpbmUtaGVpZ2h0OjEuNztwb2ludGVyLWV2ZW50czpub25lfQpidXR0b257cG9pbnRlci1ldmVudHM6YXV0bztiYWNrZ3JvdW5kOnJnYmEoMjU1LDE2MCw1MCwuMDYpO2JvcmRlcjoxcHggc29saWQgcmdiYSgyNTUsMTcwLDcwLC4zNSk7Y29sb3I6I2ZmYjE0YTtmb250OmluaGVyaXQ7Zm9udC1zaXplOjExcHg7bGV0dGVyLXNwYWNpbmc6LjFlbTtwYWRkaW5nOjZweCAxMHB4O2N1cnNvcjpwb2ludGVyO3RleHQtdHJhbnNmb3JtOnVwcGVyY2FzZTttYXJnaW4tcmlnaHQ6NnB4fQpiLm57Zm9udC1zaXplOjIwcHg7Zm9udC13ZWlnaHQ6NTAwO2NvbG9yOiNmZmUzYjh9CiNpbmZve2Rpc3BsYXk6bm9uZTtib3JkZXI6MXB4IHNvbGlkIHJnYmEoMjU1LDE3MCw3MCwuNDgpO2JhY2tncm91bmQ6bGluZWFyLWdyYWRpZW50KDEzNWRlZyxyZ2JhKDI0LDEzLDUsLjk0KSxyZ2JhKDUsNSw2LC44OCkpO2JhY2tkcm9wLWZpbHRlcjpibHVyKDEycHgpOy13ZWJraXQtYmFja2Ryb3AtZmlsdGVyOmJsdXIoMTJweCk7cGFkZGluZzoxMnB4O3dpZHRoOm1pbigzMTBweCxjYWxjKDEwMHZ3IC0gNDBweCkpO21heC1oZWlnaHQ6NDJ2aDtvdmVyZmxvdzphdXRvO2JveC1zaGFkb3c6MCAwIDI4cHggcmdiYSgyNTUsMTMwLDMwLC4xMiksaW5zZXQgMCAwIDIycHggcmdiYSgyNTUsMTMwLDMwLC4wNDUpO2NvbG9yOiNkOGI5OGV9CiNpbmZvIC5pdGl0bGV7Zm9udC1zaXplOjE0cHg7Y29sb3I6I2ZmZTNiODtsZXR0ZXItc3BhY2luZzouMDhlbTttYXJnaW4tYm90dG9tOjVweH0KI2luZm8gLmlzdWJ7Zm9udC1zaXplOjEwcHg7Y29sb3I6I2IyN2I0MztsZXR0ZXItc3BhY2luZzouMWVtO21hcmdpbi1ib3R0b206OHB4fQojaW5mbyAuaWRlc2N7Zm9udDoxMXB4LzEuNTUgdWktbW9ub3NwYWNlLG1vbm9zcGFjZTtjb2xvcjojZDRiNThkfQojaW5mbyAuaXJlbHN7bWFyZ2luLXRvcDo5cHg7cGFkZGluZy10b3A6OHB4O2JvcmRlci10b3A6MXB4IHNvbGlkIHJnYmEoMjU1LDE3MCw3MCwuMik7Zm9udC1zaXplOjEwcHg7Y29sb3I6I2ZmYmY3Mn0KI2luZm8gYnV0dG9ue21hcmdpbjo4cHggNHB4IDAgMDtwYWRkaW5nOjVweCA3cHg7Zm9udC1zaXplOjlweH0KI3F7bWF4LXdpZHRoOm1pbig0MjBweCw5MHZ3KTt0ZXh0LXNoYWRvdzowIDAgMTJweCAjMDAwfQouaHVkdGFne2Rpc3BsYXk6aW5saW5lLWJsb2NrO2JvcmRlcjoxcHggc29saWQgcmdiYSgyNTUsMTcwLDcwLC4zKTtwYWRkaW5nOjNweCA2cHg7bWFyZ2luOjNweCAzcHggMCAwO2NvbG9yOiNmZmM0Nzc7Zm9udC1zaXplOjlweDtsZXR0ZXItc3BhY2luZzouMDhlbTtiYWNrZ3JvdW5kOnJnYmEoMjU1LDE0MCwzMCwuMDYpfQojaGludHtwb3NpdGlvbjpmaXhlZDtsZWZ0OjUwJTt0b3A6NTAlO3RyYW5zZm9ybTp0cmFuc2xhdGUoLTUwJSwtNTAlKTtwb2ludGVyLWV2ZW50czpub25lO2NvbG9yOnJnYmEoMjU1LDE5MCwxMTAsLjIyKTtmb250LXNpemU6MTBweDtsZXR0ZXItc3BhY2luZzouMmVtO3doaXRlLXNwYWNlOm5vd3JhcH0KQG1lZGlhKG1heC13aWR0aDo2NTBweCl7I2luZm97d2lkdGg6bWluKDI3MHB4LGNhbGMoMTAwdncgLSAzMnB4KSk7bWF4LWhlaWdodDozNHZofS5ve2ZvbnQtc2l6ZToxMHB4fWJ1dHRvbntmb250LXNpemU6OXB4O3BhZGRpbmc6NnB4IDdweH19CiN0b29sc3twb3NpdGlvbjpmaXhlZDt6LWluZGV4OjM7bGVmdDoxNnB4O3RvcDpjYWxjKDYwcHggKyBlbnYoc2FmZS1hcmVhLWluc2V0LXRvcCwwcHgpKTtkaXNwbGF5OmZsZXg7ZmxleC13cmFwOndyYXA7Z2FwOjZweDthbGlnbi1pdGVtczpjZW50ZXI7bWF4LXdpZHRoOm1pbig2NDBweCxjYWxjKDEwMHZ3IC0gMTcwcHgpKX0KI3Nxe3BvaW50ZXItZXZlbnRzOmF1dG87YmFja2dyb3VuZDpyZ2JhKDUsNSw2LC44Mik7Ym9yZGVyOjFweCBzb2xpZCByZ2JhKDI1NSwxNzAsNzAsLjQpO2NvbG9yOiNmZmUzYjg7Zm9udDoxMXB4IHVpLW1vbm9zcGFjZSxtb25vc3BhY2U7cGFkZGluZzo2cHggOXB4O3dpZHRoOjIxMHB4O291dGxpbmU6bm9uZX0jc3E6Zm9jdXN7Ym9yZGVyLWNvbG9yOiNmZmIxNGF9CiNjaGlwc3tkaXNwbGF5OmNvbnRlbnRzfS5jaGlwe21hcmdpbjowO3BhZGRpbmc6M3B4IDZweDtmb250LXNpemU6OXB4O2N1cnNvcjpwb2ludGVyO3BvaW50ZXItZXZlbnRzOmF1dG87Y29sb3I6I2ZmYzQ3N30uY2hpcC5vZmZ7b3BhY2l0eTouMzt0ZXh0LWRlY29yYXRpb246bGluZS10aHJvdWdofQouem9vbXRvb2xze3Bvc2l0aW9uOmZpeGVkO3otaW5kZXg6MztyaWdodDoxNnB4O3RvcDozMCU7ZGlzcGxheTpmbGV4O2ZsZXgtZGlyZWN0aW9uOmNvbHVtbjtnYXA6NnB4fS56b29tdG9vbHMgYnV0dG9ue21hcmdpbjowO3dpZHRoOjMycHg7cGFkZGluZzo2cHggMDtmb250LXNpemU6MTRweH0KYnV0dG9uOmRpc2FibGVke29wYWNpdHk6LjI4O2N1cnNvcjpkZWZhdWx0fQojaW5mb3twb3NpdGlvbjpyZWxhdGl2ZTt0cmFuc2l0aW9uOm9wYWNpdHkgLjI1cyx0cmFuc2Zvcm0gLjI1c30jaW5mby5pbnthbmltYXRpb246cGluIC4yOHMgZWFzZS1vdXR9CkBrZXlmcmFtZXMgcGlue2Zyb217b3BhY2l0eTowO3RyYW5zZm9ybTp0cmFuc2xhdGVZKDhweCl9dG97b3BhY2l0eToxO3RyYW5zZm9ybTpub25lfX0KI2luZm86OmJlZm9yZSwjaW5mbzo6YWZ0ZXJ7Y29udGVudDoiIjtwb3NpdGlvbjphYnNvbHV0ZTt3aWR0aDoxMHB4O2hlaWdodDoxMHB4O2JvcmRlcjoxcHggc29saWQgI2ZmYjE0YTtwb2ludGVyLWV2ZW50czpub25lfQojaW5mbzo6YmVmb3Jle2xlZnQ6LTFweDt0b3A6LTFweDtib3JkZXItcmlnaHQ6MDtib3JkZXItYm90dG9tOjB9I2luZm86OmFmdGVye3JpZ2h0Oi0xcHg7Ym90dG9tOi0xcHg7Ym9yZGVyLWxlZnQ6MDtib3JkZXItdG9wOjB9CiNpbmZvIC5rdntkaXNwbGF5OmZsZXg7anVzdGlmeS1jb250ZW50OnNwYWNlLWJldHdlZW47Z2FwOjEwcHg7Zm9udC1zaXplOjEwcHg7cGFkZGluZzoycHggMDtib3JkZXItYm90dG9tOjFweCBzb2xpZCByZ2JhKDI1NSwxNzAsNzAsLjEpfQojaW5mbyAua3Ygc3Bhbntjb2xvcjojOWE2YTM1O2xldHRlci1zcGFjaW5nOi4wOGVtO2ZsZXg6bm9uZX0jaW5mbyAua3YgYntmb250LXdlaWdodDo0MDA7Y29sb3I6I2ZmZDlhMDt0ZXh0LWFsaWduOnJpZ2h0O3dvcmQtYnJlYWs6YnJlYWstd29yZH0KI2luZm8gLnJse2Rpc3BsYXk6ZmxleDtmbGV4LXdyYXA6d3JhcDtnYXA6NHB4O21hcmdpbi10b3A6NXB4fSNpbmZvIC5ybCBidXR0b257bWFyZ2luOjA7cGFkZGluZzozcHggNnB4O3RleHQtdHJhbnNmb3JtOm5vbmU7bGV0dGVyLXNwYWNpbmc6MH0KI2luZm8gLnJsIHNtYWxse2NvbG9yOiM4YTVhMmE7bWFyZ2luLWxlZnQ6NHB4fQojaGl0c3t3aWR0aDoxMDAlO2Rpc3BsYXk6ZmxleDtmbGV4LXdyYXA6d3JhcDtnYXA6NHB4fSNoaXRzIGJ1dHRvbnttYXJnaW46MDtwYWRkaW5nOjNweCA3cHg7Zm9udC1zaXplOjlweH0KLnpvb210b29scyAjcm90Lm9ue2JhY2tncm91bmQ6cmdiYSgyNTUsMTYwLDUwLC4yNSk7Ym9yZGVyLWNvbG9yOiNmZmIxNGF9Cjwvc3R5bGU+PC9oZWFkPjxib2R5Pgo8Y2FudmFzIGlkPSJjIj48L2NhbnZhcz4KPGRpdiBpZD0idG9vbHMiPjxpbnB1dCBpZD0ic3EiIHR5cGU9InNlYXJjaCIgcGxhY2Vob2xkZXI9IkJ1c2NhciBuw7MgKGV4LjogTWVtw7NyaWEsIFZveinigKYiIGF1dG9jb21wbGV0ZT0ib2ZmIiBhcmlhLWxhYmVsPSJCdXNjYXIgbsOzcyI+PHNwYW4gaWQ9ImNoaXBzIj48L3NwYW4+PHNwYW4gaWQ9InNyZXMiIGNsYXNzPSJodWR0YWciPkRFTU9OU1RSQcOHw4NPPC9zcGFuPjxkaXYgaWQ9ImhpdHMiPjwvZGl2PjwvZGl2Pgo8ZGl2IGNsYXNzPSJ6b29tdG9vbHMiPjxidXR0b24gaWQ9InppbiIgdGl0bGU9IkFwcm94aW1hciIgYXJpYS1sYWJlbD0iQXByb3hpbWFyIj4rPC9idXR0b24+PGJ1dHRvbiBpZD0iem91dCIgdGl0bGU9IkFmYXN0YXIiIGFyaWEtbGFiZWw9IkFmYXN0YXIiPuKIkjwvYnV0dG9uPjxidXR0b24gaWQ9InpycyIgdGl0bGU9IkNlbnRyYWxpemFyIiBhcmlhLWxhYmVsPSJDZW50cmFsaXphciI+4oyWPC9idXR0b24+PGJ1dHRvbiBpZD0iaGIiIHRpdGxlPSJFbGVtZW50byBhbnRlcmlvciAoaGlzdMOzcmljbykiIGFyaWEtbGFiZWw9IkVsZW1lbnRvIGFudGVyaW9yIiBkaXNhYmxlZD7il4A8L2J1dHRvbj48YnV0dG9uIGlkPSJoZiIgdGl0bGU9IlByw7N4aW1vIGVsZW1lbnRvIChoaXN0w7NyaWNvKSIgYXJpYS1sYWJlbD0iUHLDs3hpbW8gZWxlbWVudG8iIGRpc2FibGVkPuKWtjwvYnV0dG9uPjxidXR0b24gaWQ9InJvdCIgY2xhc3M9Im9uIiB0aXRsZT0iUm90YcOnw6NvIGF1dG9tw6F0aWNhIiBhcmlhLWxhYmVsPSJSb3Rhw6fDo28gYXV0b23DoXRpY2EiPuKfszwvYnV0dG9uPjwvZGl2Pgo8ZGl2IGNsYXNzPSJvIiBzdHlsZT0ibGVmdDoxNnB4O3RvcDpjYWxjKDE0cHggKyBlbnYoc2FmZS1hcmVhLWluc2V0LXRvcCwwcHgpKSI+PGRpdiBzdHlsZT0iZm9udC1zaXplOjE0cHg7Y29sb3I6I2ZmZTNiODtsZXR0ZXItc3BhY2luZzouMTVlbSI+R1JBRk8gREUgQ09OSEVDSU1FTlRPPC9kaXY+PGRpdiBzdHlsZT0iY29sb3I6IzhhNWEyYSI+Si5BLlIuVi5JLlMuIMK3IEhPTE9HUkFQSElDIE1FTU9SWSBNQVRSSVg8L2Rpdj48L2Rpdj4KPGRpdiBjbGFzcz0ibyIgaWQ9ImxlZyIgc3R5bGU9InJpZ2h0OjE2cHg7dG9wOmNhbGMoMTRweCArIGVudihzYWZlLWFyZWEtaW5zZXQtdG9wLDBweCkpIj48L2Rpdj4KPGRpdiBjbGFzcz0ibyIgaWQ9ImhpbnQiPkhPTE9HUkFQSElDIE1FTU9SWSBNQVRSSVggwrcgU0VMRUNUIEEgTk9ERSBPUiBDT05ORUNUSU9OPC9kaXY+CjxkaXYgY2xhc3M9Im8iIHN0eWxlPSJsZWZ0OjE2cHg7Ym90dG9tOmNhbGMoMTRweCArIGVudihzYWZlLWFyZWEtaW5zZXQtYm90dG9tLDBweCkpIj48ZGl2PjxiIGNsYXNzPSJuIiBpZD0ibm4iPjA8L2I+IG7Ds3M8L2Rpdj48ZGl2PjxiIGNsYXNzPSJuIiBpZD0ibmUiPjA8L2I+IGxpZ2HDp8O1ZXM8L2Rpdj48L2Rpdj4KPGRpdiBjbGFzcz0ibyIgc3R5bGU9InJpZ2h0OjE2cHg7Ym90dG9tOmNhbGMoMTRweCArIGVudihzYWZlLWFyZWEtaW5zZXQtYm90dG9tLDBweCkpO3RleHQtYWxpZ246cmlnaHQiPjxkaXYgaWQ9ImluZm8iPjwvZGl2PjxkaXYgaWQ9InEiIHN0eWxlPSJjb2xvcjojOGE1YTJhIj5hcnJhc3RlOiBnaXJhciDCtyBzaGlmdCthcnJhc3RlOiBtb3ZlciDCtyByb2RhOiB6b29tIMK3IGNsaXF1ZTogZGV0YWxoZXM8L2Rpdj48L2Rpdj4KPGRpdiBjbGFzcz0ibyIgc3R5bGU9ImxlZnQ6NTAlO3RyYW5zZm9ybTp0cmFuc2xhdGVYKC01MCUpO2JvdHRvbTpjYWxjKDE0cHggKyBlbnYoc2FmZS1hcmVhLWluc2V0LWJvdHRvbSwwcHgpKSI+PGJ1dHRvbiBpZD0iYWRkIj4rNjAgbWVtw7NyaWFzPC9idXR0b24+PGJ1dHRvbiBpZD0icXJ5Ij5Db25zdWx0YTwvYnV0dG9uPjxidXR0b24gaWQ9InJzdCI+UmVpbmljaWFyPC9idXR0b24+PC9kaXY+CjxzY3JpcHQ+CmNvbnN0IGN2PWRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdjJyksY3R4PWN2LmdldENvbnRleHQoJzJkJykscWU9ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3EnKSxpbmY9ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2luZm8nKTsKbGV0IFcsSCxSMCxSLHpvb209MTsKZnVuY3Rpb24gZml0KCl7Y29uc3QgZD1kZXZpY2VQaXhlbFJhdGlvfHwxO1c9aW5uZXJXaWR0aDtIPWlubmVySGVpZ2h0O2N2LndpZHRoPVcqZDtjdi5oZWlnaHQ9SCpkO2N0eC5zZXRUcmFuc2Zvcm0oZCwwLDAsZCwwLDApO1IwPU1hdGgubWluKFcqLjM0LEgqLjM2KX0KYWRkRXZlbnRMaXN0ZW5lcigncmVzaXplJyxmaXQpO2ZpdCgpOwpjb25zdCBDTD1bWydNZW3Ds3JpYScsJyNmZjZhMWEnXSxbJ1ZveicsJyNmZjlhMmUnXSxbJ0ZlcnJhbWVudGFzJywnI2ZmYzI0ZCddLFsnVmlzw6NvJywnI2ZmZTA4YSddLFsnUmFjaW9jw61uaW8nLCcjZmY3YTQ1J11dOwovLyBuw7NzIG5vbWVhZG9zICjDrW5kaWNlcyAwLi4xNCkKbGV0IEhVQj1bWydKLkEuUi5WLkkuUy4gQ29yZScsJ27DumNsZW8nLDRdLFsnRmVsaXBlJywndXN1w6FyaW8nLDBdLFsnTWVtw7NyaWEgUGVyc2lzdGVudGUnLCdtw7NkdWxvJywwXSxbJ1Blc3F1aXNhICYgSW1hZ2VucycsJ23Ds2R1bG8nLDNdLFsnQXV0b21hw6fDo28gTGludXgnLCdtw7NkdWxvJywyXSxbJ1PDrW50ZXNlIFZvY2FsIChUVFMpJywnbcOzZHVsbycsMV0sWydUcmFuc2NyacOnw6NvIGRlIFZveiAoU1RUKScsJ23Ds2R1bG8nLDFdLFsnT3JiZSAmIEhVRCcsJ23Ds2R1bG8nLDNdLFsnUm90ZWFkb3IgSW50ZWxpZ2VudGUnLCdtw7NkdWxvJyw0XSxbJ0F1dGVudGljYcOnw6NvIEJpb23DqXRyaWNhJywnbcOzZHVsbycsMl0sWydNZW3Ds3JpYTogY2hhdmVfYScsJ21lbcOzcmlhJywwXSxbJ01lbcOzcmlhOiBjaGF2ZV9iJywnbWVtw7NyaWEnLDBdLFsnTWVtw7NyaWE6IGdvc3RvX2NhZmUnLCdtZW3Ds3JpYScsMF0sWydNZW3Ds3JpYTogdGVzdGVfY2xpJywnbWVtw7NyaWEnLDBdLFsnZ3VpYS5tZCcsJ2FycXVpdm8nLDJdXTsKbGV0IEhFPVtdO2ZvcihsZXQgaT0yO2k8MTA7aSsrKUhFLnB1c2goWzAsaV0pO0hFLnB1c2goWzAsMV0sWzEsMl0sWzEwLDJdLFsxMSwyXSxbMTIsMl0sWzEzLDJdLFsxNCwzXSxbOCw1XSxbOCw2XSxbOCwzXSxbOSwxXSk7CmxldCBOSD1IVUIubGVuZ3RoO2xldCBNRVRBPVtdO2NvbnN0IENBUD0zNjAwLFg9bmV3IEZsb2F0MzJBcnJheShDQVApLFk9bmV3IEZsb2F0MzJBcnJheShDQVApLFo9bmV3IEZsb2F0MzJBcnJheShDQVApLEM9bmV3IFVpbnQ4QXJyYXkoQ0FQKSxCPW5ldyBGbG9hdDMyQXJyYXkoQ0FQKSxQWD1uZXcgRmxvYXQzMkFycmF5KENBUCksUFk9bmV3IEZsb2F0MzJBcnJheShDQVApLFBaPW5ldyBGbG9hdDMyQXJyYXkoQ0FQKTsKbGV0IE49MCxFQT1bXSxFQj1bXSxzZWVuPW5ldyBTZXQoKSxwdWxzZXM9W10saGw9LTEsaGxVbnRpbD0wLHNlbD0tMTsKY29uc3QgcnU9KCk9PntsZXQgeCx5LHosbDtkb3t4PU1hdGgucmFuZG9tKCkqMi0xO3k9TWF0aC5yYW5kb20oKSoyLTE7ej1NYXRoLnJhbmRvbSgpKjItMTtsPXgqeCt5Knkreip6fXdoaWxlKGw+MXx8bDwuMDEpO2w9TWF0aC5zcXJ0KGwpO3JldHVyblt4L2wseS9sLHovbF19Owpjb25zdCBjcj0oYSxiKT0+e2NvbnN0IHY9W2FbMV0qYlsyXS1hWzJdKmJbMV0sYVsyXSpiWzBdLWFbMF0qYlsyXSxhWzBdKmJbMV0tYVsxXSpiWzBdXSxsPU1hdGguaHlwb3QoLi4udil8fDE7cmV0dXJuW3ZbMF0vbCx2WzFdL2wsdlsyXS9sXX07CmNvbnN0IGNsdXN0ZXI9KHgseik9Pk1hdGguZmxvb3IoKE1hdGguYXRhbjIoeix4KStNYXRoLlBJKS8oMipNYXRoLlBJKSo1KSU1OwpmdW5jdGlvbiBsaW5rKGEsYil7aWYoYT09PWIpcmV0dXJuO2NvbnN0IGs9YTxiP2EqMTAwMDArYjpiKjEwMDAwK2E7aWYoc2Vlbi5oYXMoaykpcmV0dXJuO3NlZW4uYWRkKGspO0VBLnB1c2goYSk7RUIucHVzaChiKX0KZnVuY3Rpb24gbmVhcmVzdChpLGspe2NvbnN0IGI9W107Zm9yKGxldCBqPU5IO2o8TjtqKyspe2lmKGo9PT1pKWNvbnRpbnVlO2NvbnN0IGQ9KFhbaV0tWFtqXSkqKjIrKFlbaV0tWVtqXSkqKjIrKFpbaV0tWltqXSkqKjI7aWYoYi5sZW5ndGg8a3x8ZDxiW2IubGVuZ3RoLTFdWzBdKXtiLnB1c2goW2Qsal0pO2Iuc29ydCgocCxxKT0+cFswXS1xWzBdKTtpZihiLmxlbmd0aD5rKWIucG9wKCl9fXJldHVybiBiLm1hcChwPT5wWzFdKX0KY29uc3QgcGljaz0oKT0+e2ZvcihsZXQgaz0wO2s8MzA7aysrKXtjb25zdCBlPShNYXRoLnJhbmRvbSgpKkVBLmxlbmd0aCl8MDtpZihobDwwfHxDW0VBW2VdXT09PWhsKXJldHVybiBlfXJldHVybiAwfTsKY29uc3QgcXVhZHM9W107Zm9yKGxldCBpPTA7aTw3MDtpKyspe2NvbnN0IHA9cnUoKSxyPS41K01hdGgucmFuZG9tKCkqLjU1LHQxPWNyKHAscnUoKSksdDI9Y3IocCx0MSk7cXVhZHMucHVzaCh7cDpwLm1hcCh2PT52KnIpLHQxLHQyLHc6LjAyK01hdGgucmFuZG9tKCkqLjA2LGg6LjAxNStNYXRoLnJhbmRvbSgpKi4wNH0pfQpmdW5jdGlvbiByZXNldCgpewogIE49MDtFQT1bXTtFQj1bXTtzZWVuPW5ldyBTZXQoKTtzZWw9LTE7aW5mLnN0eWxlLmRpc3BsYXk9J25vbmUnO2NvbnN0IGdhPU1hdGguUEkqKDMtTWF0aC5zcXJ0KDUpKTsKICBmb3IobGV0IGk9MDtpPE5IO2krKyl7aWYoIWkpe1hbMF09WVswXT1aWzBdPTB9ZWxzZXtjb25zdCBrPWktMSx5PTEtMiooaysuNSkvTWF0aC5tYXgoMSxOSC0xKSxyPU1hdGguc3FydCgxLXkqeSksdD1nYSprO1hbaV09LjgqTWF0aC5jb3ModCkqcjtZW2ldPS44Knk7WltpXT0uOCpNYXRoLnNpbih0KSpyfUNbaV09SFVCW2ldWzJdO0JbaV09LTk5OTk7TisrfQogIGNvbnN0IG4wPTE3MDA7CiAgZm9yKGxldCBpPTA7aTxuMDtpKyspe2NvbnN0IHk9MS0yKihpKy41KS9uMCxyPU1hdGguc3FydCgxLXkqeSksdD1nYSppLHE9TWF0aC5yYW5kb20oKSxyYWQ9cTwuNjI/MTpxPC44Nz8uNytNYXRoLnJhbmRvbSgpKi4xMjouMytNYXRoLnJhbmRvbSgpKi4zOwogICAgWFtOXT1NYXRoLmNvcyh0KSpyKnJhZDtZW05dPXkqcmFkO1pbTl09TWF0aC5zaW4odCkqcipyYWQ7Q1tOXT1jbHVzdGVyKFhbTl0sWltOXSk7QltOXT0tOTk5OTtOKyt9CiAgZm9yKGxldCBpPU5IO2k8TjtpKyspbmVhcmVzdChpLDMpLmZvckVhY2goaj0+bGluayhpLGopKTsKICBmb3IobGV0IGk9MDtpPDI0MDtpKyspbGluayhOSCsoKE1hdGgucmFuZG9tKCkqKE4tTkgpKXwwKSxOSCsoKE1hdGgucmFuZG9tKCkqKE4tTkgpKXwwKSk7CiAgZm9yKGxldCBpPTA7aTxOSDtpKyspbmVhcmVzdChpLDYpLmZvckVhY2goaj0+bGluayhpLGopKTsKICBIRS5mb3JFYWNoKGU9PmxpbmsoZVswXSxlWzFdKSk7CiAgcHVsc2VzPVtdO2ZvcihsZXQgaT0wO2k8NjA7aSsrKXB1bHNlcy5wdXNoKHtlOnBpY2soKSx0Ok1hdGgucmFuZG9tKCksZDpNYXRoLnJhbmRvbSgpPC41fSk7c3RhdHMoKX0KZnVuY3Rpb24gZ3JvdyhtKXtpZihOK20+Q0FQKXtxZS50ZXh0Q29udGVudD0nbGltaXRlIGRvIGRlbW8gYXRpbmdpZG8nO3JldHVybn1jb25zdCBub3c9cGVyZm9ybWFuY2Uubm93KCk7CiAgZm9yKGxldCBzPTA7czxtO3MrKyl7Y29uc3QgYT1OSCsoKE1hdGgucmFuZG9tKCkqKE4tTkgpKXwwKTtYW05dPVhbYV0rKE1hdGgucmFuZG9tKCktLjUpKi4xMjtZW05dPVlbYV0rKE1hdGgucmFuZG9tKCktLjUpKi4xMjtaW05dPVpbYV0rKE1hdGgucmFuZG9tKCktLjUpKi4xMjtDW05dPUNbYV07QltOXT1ub3c7bmVhcmVzdChOLDQpLmZvckVhY2goaj0+bGluayhOLGopKTtsaW5rKE4sTkgrKChNYXRoLnJhbmRvbSgpKihOLU5IKSl8MCkpO04rK31zdGF0cygpfQpmdW5jdGlvbiBzdGF0cygpe2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdubicpLnRleHRDb250ZW50PU4udG9Mb2NhbGVTdHJpbmcoJ3B0LUJSJyk7ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ25lJykudGV4dENvbnRlbnQ9RUEubGVuZ3RoLnRvTG9jYWxlU3RyaW5nKCdwdC1CUicpOwogIGNvbnN0IGM9WzAsMCwwLDAsMF07Zm9yKGxldCBpPTA7aTxOO2krKyljW0NbaV1dKys7CiAgZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2xlZycpLmlubmVySFRNTD1DTC5tYXAoKGssaSk9Pic8ZGl2PjxzcGFuIHN0eWxlPSJkaXNwbGF5OmlubGluZS1ibG9jazt3aWR0aDo4cHg7aGVpZ2h0OjhweDtiYWNrZ3JvdW5kOicra1sxXSsnO21hcmdpbi1yaWdodDo4cHgiPjwvc3Bhbj4nK2tbMF0rJyA8c3BhbiBzdHlsZT0iY29sb3I6IzhhNWEyYSI+JytjW2ldKyc8L3NwYW4+PC9kaXY+Jykuam9pbignJyl9CmxldCBheT0wLGF4PS4zNSxkcmFnPWZhbHNlLG1vdmVkPTAsbHg9MCxseT0wLGNhLHNhLGN4eCxzeCxjeCxjeTsKbGV0IGNhbVg9MCxjYW1ZPTAsdGFyZ2V0Wm9vbT0xLGZvY3VzTm9kZT0tMSxzZWxlY3RlZEVkZ2U9LTEsZWRnZVB1bHNlPTA7bGV0IHBhblg9MCxwYW5ZPTAscGFubmluZz1mYWxzZTtjb25zdCB2aXM9W3RydWUsdHJ1ZSx0cnVlLHRydWUsdHJ1ZV07CmNvbnN0IG89WzAsMCwwXTsKZnVuY3Rpb24gUCh4LHkseil7Y29uc3QgeDE9eCpjYSt6KnNhLHoxPS14KnNhK3oqY2EseTI9eSpjeHgtejEqc3gsejI9eSpzeCt6MSpjeHgscz0xLygxLS4zKnoyKTtvWzBdPWN4K3gxKlIqcztvWzFdPWN5K3kyKlIqcztvWzJdPXoyO3JldHVybiBvfQpjdi5hZGRFdmVudExpc3RlbmVyKCdwb2ludGVyZG93bicsZT0+e2RyYWc9dHJ1ZTt0QXk9bnVsbDtwYW5uaW5nPWUuc2hpZnRLZXl8fGUuYnV0dG9uPT09MXx8ZS5idXR0b249PT0yO21vdmVkPTA7bHg9ZS5jbGllbnRYO2x5PWUuY2xpZW50WTtjdi5zZXRQb2ludGVyQ2FwdHVyZShlLnBvaW50ZXJJZCk7Y3Yuc3R5bGUuY3Vyc29yPSdncmFiYmluZyd9KTsKY3YuYWRkRXZlbnRMaXN0ZW5lcigncG9pbnRlcm1vdmUnLGU9PntteD1lLmNsaWVudFg7bXk9ZS5jbGllbnRZO2lmKCFkcmFnKXJldHVybjttb3ZlZCs9TWF0aC5hYnMoZS5jbGllbnRYLWx4KStNYXRoLmFicyhlLmNsaWVudFktbHkpO2lmKHBhbm5pbmcpe3BhblgrPWUuY2xpZW50WC1seDtwYW5ZKz1lLmNsaWVudFktbHl9ZWxzZXtheSs9KGUuY2xpZW50WC1seCkqLjAwNjtheD1NYXRoLm1heCgtMS4yLE1hdGgubWluKDEuMixheCsoZS5jbGllbnRZLWx5KSouMDA2KSl9bHg9ZS5jbGllbnRYO2x5PWUuY2xpZW50WX0pOwpjdi5hZGRFdmVudExpc3RlbmVyKCdwb2ludGVydXAnLGU9PntkcmFnPWZhbHNlO2N2LnN0eWxlLmN1cnNvcj0nZ3JhYic7aWYobW92ZWQ8NSlwaWNrQXQoZS5jbGllbnRYLGUuY2xpZW50WSl9KTsKY3YuYWRkRXZlbnRMaXN0ZW5lcignd2hlZWwnLGU9PntlLnByZXZlbnREZWZhdWx0KCk7dGFyZ2V0Wm9vbT1NYXRoLm1heCguNTUsTWF0aC5taW4oMy4xLHRhcmdldFpvb20qKGUuZGVsdGFZPDA/MS4wOTouOTIpKSl9LHtwYXNzaXZlOmZhbHNlfSk7CgpmdW5jdGlvbiBwb2ludFNlZ21lbnREaXN0YW5jZShweCxweSxheCxheSxieCxieSl7CiAgY29uc3QgZHg9YngtYXgsZHk9YnktYXksbD1keCpkeCtkeSpkeXx8MTsKICBjb25zdCB0PU1hdGgubWF4KDAsTWF0aC5taW4oMSwoKHB4LWF4KSpkeCsocHktYXkpKmR5KS9sKSk7CiAgcmV0dXJuIE1hdGguaHlwb3QocHgtKGF4K3QqZHgpLHB5LShheSt0KmR5KSk7Cn0KbGV0IGhpc3Q9W10saHBvcz0tMSxuZWlnaD1uZXcgU2V0KCksYXV0b1JvdD10cnVlLHRBeT1udWxsLHBhdXNlZD1mYWxzZSxteD0tMSxteT0tMSxob3Y9LTE7CmZ1bmN0aW9uIGVzYyhzKXtyZXR1cm4gU3RyaW5nKHMpLnJlcGxhY2UoL1smPD4iJ10vZyxjPT4oeycmJzonJmFtcDsnLCc8JzonJmx0OycsJz4nOicmZ3Q7JywnIic6JyZxdW90OycsIiciOicmIzM5Oyd9W2NdKSk7fQpjb25zdCBtZXRhT2Y9aT0+TUVUQVtpXXx8e307CmNvbnN0IG5vZGVOYW1lPWk9Pmk8Tkg/SFVCW2ldWzBdOidOw7MgJytpOwpjb25zdCBub2RlSWQ9aT0+aTxOSD8obWV0YU9mKGkpLmlkfHwnaHViLScraSk6J27Dsy0nK2k7CmZ1bmN0aW9uIG5laWdoYm9ycyhuKXtjb25zdCByPVtdO2ZvcihsZXQgZT0wO2U8RUEubGVuZ3RoO2UrKyl7aWYoRUFbZV09PT1uKXIucHVzaChbRUJbZV0sZV0pO2Vsc2UgaWYoRUJbZV09PT1uKXIucHVzaChbRUFbZV0sZV0pfXJldHVybiByfQpmdW5jdGlvbiByZWxJbmZvKGUpe2NvbnN0IGE9RUFbZV0sYj1FQltlXTtjb25zdCBoPUhFLmZpbmQoeD0+KHhbMF09PT1hJiZ4WzFdPT09Yil8fCh4WzBdPT09YiYmeFsxXT09PWEpKTsKICBpZihoKXJldHVybnt0eXBlOmhbMl18fCdyZWxhw6fDo28gY29uZmlndXJhZGEnLGRlc2M6aFszXXx8J1JlbGHDp8OjbyBkZWZpbmlkYSBleHBsaWNpdGFtZW50ZSBuYSBlc3RydXR1cmEgZG8gZ3JhZm8uIE5lbmh1bWEgZGVzY3Jpw6fDo28gc2Vtw6JudGljYSBmb2kgZm9ybmVjaWRhLicsY29uZmlndXJlZDp0cnVlfTsKICByZXR1cm57dHlwZToncHJveGltaWRhZGUgdmlzdWFsJyxkZXNjOmE8TkgmJmI8Tkg/J0NvbmV4w6NvIGNyaWFkYSBwZWxvIGFsZ29yaXRtbyBkZSBwcm94aW1pZGFkZSBkYSBtYWxoYS4gTsOjbyByZXByZXNlbnRhIHVtYSByZWxhw6fDo28gc2Vtw6JudGljYSByZWdpc3RyYWRhLic6J0xpZ2HDp8OjbyB2aXN1YWwgcXVlIGNvbXDDtWUgYSBtYWxoYSBob2xvZ3LDoWZpY2EuIE7Do28gZXN0w6EgYXNzb2NpYWRhIGEgdW0gcmVnaXN0cm8gZGUgbWVtw7NyaWEuJyxjb25maWd1cmVkOmZhbHNlfX0KZnVuY3Rpb24gbmF2U3RhdGUoKXtkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnaGInKS5kaXNhYmxlZD1ocG9zPD0wO2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdoZicpLmRpc2FibGVkPWhwb3M+PWhpc3QubGVuZ3RoLTF9CmZ1bmN0aW9uIHB1c2hIKGssaWQpe2NvbnN0IGM9aGlzdFtocG9zXTtpZihjJiZjWzBdPT09ayYmY1sxXT09PWlkKXJldHVybjtoaXN0PWhpc3Quc2xpY2UoMCxocG9zKzEpO2hpc3QucHVzaChbayxpZF0pO2lmKGhpc3QubGVuZ3RoPjQwKWhpc3Quc2hpZnQoKTtocG9zPWhpc3QubGVuZ3RoLTE7bmF2U3RhdGUoKX0KZnVuY3Rpb24gZ28oZCl7Y29uc3QgcD1ocG9zK2Q7aWYocDwwfHxwPj1oaXN0Lmxlbmd0aClyZXR1cm47aHBvcz1wO2NvbnN0W2ssaWRdPWhpc3RbcF07az09PSduJz9mb2N1c09uKGlkLHRydWUpOnNob3dFZGdlKGlkLHRydWUpO25hdlN0YXRlKCl9CmZ1bmN0aW9uIHBhbmVsKGh0bWwpe2luZi5pbm5lckhUTUw9aHRtbDtpbmYuc3R5bGUuZGlzcGxheT0nYmxvY2snO2luZi5jbGFzc0xpc3QucmVtb3ZlKCdpbicpO3ZvaWQgaW5mLm9mZnNldFdpZHRoO2luZi5jbGFzc0xpc3QuYWRkKCdpbicpfQpjb25zdCBrdj0oayx2KT0+JzxkaXYgY2xhc3M9Imt2Ij48c3Bhbj4nK2srJzwvc3Bhbj48Yj4nK2VzYyh2KSsnPC9iPjwvZGl2Pic7CmZ1bmN0aW9uIHNob3dFZGdlKGUsbnApewogIGlmKGU8MHx8ZT49RUEubGVuZ3RoKXJldHVybjtzZWxlY3RlZEVkZ2U9ZTtzZWw9LTE7bmVpZ2g9bmV3IFNldChbRUFbZV0sRUJbZV1dKTtmb2N1c05vZGU9RUFbZV07dGFyZ2V0Wm9vbT0yLjE1O2VkZ2VQdWxzZT1wZXJmb3JtYW5jZS5ub3coKTt0QXk9TWF0aC5hdGFuMigtWFtFQVtlXV0sWltFQVtlXV0pO2lmKCFucClwdXNoSCgnZScsZSk7CiAgY29uc3QgYT1FQVtlXSxiPUVCW2VdLHI9cmVsSW5mbyhlKTsKICBwYW5lbCgnPGRpdiBjbGFzcz0iaXRpdGxlIj4nK2VzYyhub2RlTmFtZShhKSsnIOKGlCAnK25vZGVOYW1lKGIpKSsnPC9kaXY+PGRpdiBjbGFzcz0iaXN1YiI+Q09ORVjDg08gwrcgJysoci5jb25maWd1cmVkPydDT05GSUdVUkFEQSc6J1ZJU1VBTCcpKyc8L2Rpdj48ZGl2IGNsYXNzPSJpZGVzYyI+Jytlc2Moci5kZXNjKSsnPC9kaXY+PGRpdiBzdHlsZT0ibWFyZ2luLXRvcDo4cHgiPicra3YoJ09SSUdFTScsbm9kZU5hbWUoYSkpK2t2KCdERVNUSU5PJyxub2RlTmFtZShiKSkra3YoJ1RJUE8gREUgUkVMQcOHw4NPJyxyLnR5cGUpK2t2KCdJRCcsJ2FyZXN0YS0nK2UpKyc8L2Rpdj48YnV0dG9uIGRhdGEtbj0iJythKyciPklSIMOAIE9SSUdFTTwvYnV0dG9uPjxidXR0b24gZGF0YS1uPSInK2IrJyI+SVIgQU8gREVTVElOTzwvYnV0dG9uPjxidXR0b24gZGF0YS1hY3Q9ImNsb3NlIj5GRUNIQVI8L2J1dHRvbj4nKTsKICBxZS50ZXh0Q29udGVudD0nbGlnYcOnw6NvIHNlbGVjaW9uYWRhIMK3IHVzZSBvcyBib3TDtWVzIG91IOKXgCDilrYgcGFyYSBuYXZlZ2FyJzsKICB0cnl7cGFyZW50LnBvc3RNZXNzYWdlKHt0eXBlOidqYXJ2aXM6Z3JhcGg6c2VsZWN0JyxraW5kOidlZGdlJyx0aXRsZTpub2RlTmFtZShhKSsnIOKGlCAnK25vZGVOYW1lKGIpLGdyb3VwOidjb25leMOjbycsZnJvbTpub2RlSWQoYSksdG86bm9kZUlkKGIpLHJlbGF0aW9uOnIudHlwZX0sJyonKX1jYXRjaChfKXt9fQpmdW5jdGlvbiBmb2N1c09uKG5vZGUsbnApewogIGlmKG5vZGU8MHx8bm9kZT49TilyZXR1cm47cGFuWD1wYW5ZPTA7Zm9jdXNOb2RlPW5vZGU7c2VsPW5vZGU8Tkg/bm9kZTotMTtzZWxlY3RlZEVkZ2U9LTE7dGFyZ2V0Wm9vbT0yLjM1O3RBeT1NYXRoLmF0YW4yKC1YW25vZGVdLFpbbm9kZV0pOwogIGNvbnN0IG5iPW5laWdoYm9ycyhub2RlKTtuZWlnaD1uZXcgU2V0KG5iLm1hcChwPT5wWzBdKSk7aWYoIW5wKXB1c2hIKCduJyxub2RlKTsKICBjb25zdCBjYXQ9Q0xbQ1tub2RlXV0/LlswXXx8J27Do28gY2xhc3NpZmljYWRvJyxrbm93bj1ub2RlPE5ILG09bWV0YU9mKG5vZGUpOwogIGNvbnN0IG5hbWVkPW5iLmZpbHRlcihwPT5wWzBdPE5IKSxwbGFpbj1uYi5sZW5ndGgtbmFtZWQubGVuZ3RoOwogIGNvbnN0IGRlc2M9a25vd24/KG0uZGVzY3x8J0VsZW1lbnRvIG5vbWVhZG8gKHRpcG86ICcrSFVCW25vZGVdWzFdKycpLiBOZW5odW1hIGRlc2NyacOnw6NvIGZvaSBmb3JuZWNpZGEgcGFyYSBlbGUuJyk6J07DsyB2aXN1YWwgZGUgY29tcG9zacOnw6NvIGRhIG1hbGhhLiBOw6NvIHBvc3N1aSBub21lIG5lbSBjb250ZcO6ZG8gaW5kaXZpZHVhbCBuZXN0ZSBhcnF1aXZvLic7CiAgY29uc3QgcmVsPW5hbWVkLnNsaWNlKDAsMTQpLm1hcCgoW28sZV0pPT4nPGJ1dHRvbiBkYXRhLW49IicrbysnIj4nK2VzYyhub2RlTmFtZShvKSkrJzwvYnV0dG9uPicpLmpvaW4oJycpOwogIHBhbmVsKCc8ZGl2IGNsYXNzPSJpdGl0bGUiPicrZXNjKG5vZGVOYW1lKG5vZGUpKSsnPC9kaXY+PGRpdiBjbGFzcz0iaXN1YiI+Jysoa25vd24/J0VMRU1FTlRPIElERU5USUZJQ0FETyc6J07DkyBWSVNVQUwnKSsnIMK3ICcrZXNjKGNhdC50b1VwcGVyQ2FzZSgpKSsnPC9kaXY+PGRpdiBjbGFzcz0iaWRlc2MiPicrZXNjKGRlc2MpKyc8L2Rpdj48ZGl2IHN0eWxlPSJtYXJnaW4tdG9wOjhweCI+JytrdignQ0FURUdPUklBJyxjYXQpK2t2KCdUSVBPJyxrbm93bj9IVUJbbm9kZV1bMV06J3Zpc3VhbCcpK2t2KCdJREVOVElGSUNBRE9SJyxub2RlSWQobm9kZSkpK2t2KCdPUklHRU0nLG0uc291cmNlfHwnRGFkb3MgZGVtb25zdHJhdGl2b3MgZG8gZnJvbnRlbmQgKHNlbSBvcmlnZW0gcmVnaXN0cmFkYSknKStrdignQ1JJQcOHw4NPJyxtLmNyZWF0ZWR8fCduw6NvIGRpc3BvbsOtdmVsJykra3YoJ0NPTkVYw5VFUycsU3RyaW5nKG5iLmxlbmd0aCkpKyc8L2Rpdj48ZGl2IGNsYXNzPSJpcmVscyI+RUxFTUVOVE9TIENPTkVDVEFET1MnKyhwbGFpbj8nIMK3ICsnK3BsYWluKycgbsOzcyB2aXN1YWlzJzonJykrJzxkaXYgY2xhc3M9InJsIj4nKyhyZWx8fCc8c21hbGw+bmVuaHVtIGVsZW1lbnRvIG5vbWVhZG88L3NtYWxsPicpKyc8L2Rpdj48L2Rpdj48YnV0dG9uIGRhdGEtYWN0PSJjbG9zZSI+RkVDSEFSPC9idXR0b24+Jyk7CiAgcWUudGV4dENvbnRlbnQ9J2VsZW1lbnRvIHNlbGVjaW9uYWRvIMK3IOKXgCDilrYgbmF2ZWdhbSBwZWxvIGhpc3TDs3JpY28nOwogIHRyeXtwYXJlbnQucG9zdE1lc3NhZ2Uoe3R5cGU6J2phcnZpczpncmFwaDpzZWxlY3QnLGtpbmQ6J25vZGUnLHRpdGxlOm5vZGVOYW1lKG5vZGUpLGdyb3VwOmNhdCxpZDpub2RlSWQobm9kZSl9LCcqJyl9Y2F0Y2goXyl7fX0KZnVuY3Rpb24gZm9jdXNPbkVkZ2UoZSl7c2hvd0VkZ2UoZSl9CmZ1bmN0aW9uIGNsZWFyU2VsZWN0aW9uKCl7c2VsPS0xO3NlbGVjdGVkRWRnZT0tMTtmb2N1c05vZGU9LTE7bmVpZ2g9bmV3IFNldCgpO3RBeT1udWxsO3RhcmdldFpvb209MTtpbmYuc3R5bGUuZGlzcGxheT0nbm9uZSc7cWUudGV4dENvbnRlbnQ9J2FycmFzdGU6IGdpcmFyIMK3IHNoaWZ0K2FycmFzdGU6IG1vdmVyIMK3IHJvZGE6IHpvb20gwrcgY2xpcXVlOiBkZXRhbGhlcyc7fQppbmYuYWRkRXZlbnRMaXN0ZW5lcignY2xpY2snLGV2PT57Y29uc3QgdD1ldi50YXJnZXQuY2xvc2VzdCgnYnV0dG9uJyk7aWYoIXQpcmV0dXJuO2lmKHQuZGF0YXNldC5hY3Q9PT0nY2xvc2UnKWNsZWFyU2VsZWN0aW9uKCk7ZWxzZSBpZih0LmRhdGFzZXQubiE9PXVuZGVmaW5lZClmb2N1c09uKCt0LmRhdGFzZXQubil9KTsKZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2hiJykub25jbGljaz0oKT0+Z28oLTEpO2RvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdoZicpLm9uY2xpY2s9KCk9PmdvKDEpOwpkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgncm90Jykub25jbGljaz1lPT57YXV0b1JvdD0hYXV0b1JvdDtlLmN1cnJlbnRUYXJnZXQuY2xhc3NMaXN0LnRvZ2dsZSgnb24nLGF1dG9Sb3QpfTsKZnVuY3Rpb24gcGlja0F0KHgseSl7CiAgbGV0IGJlc3ROb2RlPS0xLG5vZGVEaXN0PTE5OwogIGZvcihsZXQgaT0wO2k8Tkg7aSsrKXtpZighdmlzW0NbaV1dKWNvbnRpbnVlO2NvbnN0IGQ9TWF0aC5oeXBvdChQWFtpXS14LFBZW2ldLXkpO2lmKGQ8bm9kZURpc3Qpe25vZGVEaXN0PWQ7YmVzdE5vZGU9aTt9fQogIGlmKGJlc3ROb2RlPj0wKXtmb2N1c09uKGJlc3ROb2RlKTtyZXR1cm47fQogIGxldCBiZXN0RWRnZT0tMSxlZGdlRGlzdD05OwogIGZvcihsZXQgZT0wO2U8RUEubGVuZ3RoO2UrKyl7CiAgICBjb25zdCBhPUVBW2VdLGI9RUJbZV07aWYoIXZpc1tDW2FdXXx8IXZpc1tDW2JdXSljb250aW51ZTtjb25zdCBkPXBvaW50U2VnbWVudERpc3RhbmNlKHgseSxQWFthXSxQWVthXSxQWFtiXSxQWVtiXSk7CiAgICBpZihkPGVkZ2VEaXN0KXtlZGdlRGlzdD1kO2Jlc3RFZGdlPWU7fQogIH0KICBpZihiZXN0RWRnZT49MCl7c2hvd0VkZ2UoYmVzdEVkZ2UpO3JldHVybjt9CiAgY2xlYXJTZWxlY3Rpb24oKTsKfQpkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnYWRkJykub25jbGljaz0oKT0+Z3Jvdyg2MCk7CmRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdxcnknKS5vbmNsaWNrPSgpPT57aGw9KE1hdGgucmFuZG9tKCkqNSl8MDtobFVudGlsPXBlcmZvcm1hbmNlLm5vdygpKzM1MDA7cWUudGV4dENvbnRlbnQ9J2NvbnN1bHRhIMK3ICcrQ0xbaGxdWzBdKycgYXRpdmFkYSd9Owpkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgncnN0Jykub25jbGljaz0oKT0+e2hsPS0xO2NsZWFyU2VsZWN0aW9uKCk7Y2FtWD1jYW1ZPTA7cGFuWD1wYW5ZPTA7dmlzLmZpbGwodHJ1ZSk7c3luY0NoaXBzKCk7dGFyZ2V0Wm9vbT16b29tPTE7cmVzZXQoKTtxZS50ZXh0Q29udGVudD0nYXJyYXN0ZTogZ2lyYXIgwrcgc2hpZnQrYXJyYXN0ZTogbW92ZXIgwrcgcm9kYTogem9vbSDCtyBjbGlxdWU6IGRldGFsaGVzJ307CmNvbnN0IGY9Yz0+aGw8MD8xOmM9PT1obD8xLjc6LjI1LGJkPXo9Pno+LjMzPzA6ej4tLjMzPzE6MjsKZnVuY3Rpb24gZnJhbWUobm93KXsKICBpZihwYXVzZWR8fGRvY3VtZW50LmhpZGRlbil7c2V0VGltZW91dCgoKT0+cmVxdWVzdEFuaW1hdGlvbkZyYW1lKGZyYW1lKSwyNTApO3JldHVybn0KICBjb25zdCBlbD1ub3cvMTAwMDtpZih0QXkhPT1udWxsJiZmb2N1c05vZGU+PTAmJiFkcmFnKXtsZXQgZD10QXktYXk7ZD1NYXRoLmF0YW4yKE1hdGguc2luKGQpLE1hdGguY29zKGQpKTtheSs9ZCouMDc7aWYoTWF0aC5hYnMoZCk8LjAwMyl0QXk9bnVsbH1lbHNlIGlmKGF1dG9Sb3QmJmZvY3VzTm9kZTwwJiYhZHJhZylheSs9LjAwMjg7CiAgaWYoaGw+PTAmJm5vdz5obFVudGlsKXtobD0tMTtxZS50ZXh0Q29udGVudD0nYXJyYXN0ZTogZ2lyYXIgwrcgc2hpZnQrYXJyYXN0ZTogbW92ZXIgwrcgcm9kYTogem9vbSDCtyBjbGlxdWU6IGRldGFsaGVzJ30KICBjdHguZ2xvYmFsQ29tcG9zaXRlT3BlcmF0aW9uPSdzb3VyY2Utb3Zlcic7Y3R4Lmdsb2JhbEFscGhhPTE7Y3R4LmZpbGxTdHlsZT0nIzA2MDQwMyc7Y3R4LmZpbGxSZWN0KDAsMCxXLEgpOwogIHpvb20rPSh0YXJnZXRab29tLXpvb20pKi4wNzU7Y3g9Vy8yO2N5PUgvMjtSPVIwKnpvb207Y29uc3QgYXhyPWF4Ky4wNSpNYXRoLnNpbihlbCouMyk7Y2E9TWF0aC5jb3MoYXkpO3NhPU1hdGguc2luKGF5KTtjeHg9TWF0aC5jb3MoYXhyKTtzeD1NYXRoLnNpbihheHIpOwogIGN0eC5nbG9iYWxDb21wb3NpdGVPcGVyYXRpb249J2xpZ2h0ZXInO2NvbnN0IGRpbUs9Zm9jdXNOb2RlPj0wPy41OjE7CiAgZm9yKGxldCBpPTA7aTxOO2krKyl7Y29uc3QgeDE9WFtpXSpjYStaW2ldKnNhLHoxPS1YW2ldKnNhK1pbaV0qY2EseTI9WVtpXSpjeHgtejEqc3gsejI9WVtpXSpzeCt6MSpjeHgscz0xLygxLS4zKnoyKTtQWFtpXT1jeCt4MSpSKnM7UFlbaV09Y3kreTIqUipzO1BaW2ldPXoyfQogIGlmKGZvY3VzTm9kZT49MCYmZm9jdXNOb2RlPE4pe2NhbVgrPShXLzItUFhbZm9jdXNOb2RlXS1jYW1YKSouMDk7Y2FtWSs9KEgvMi1QWVtmb2N1c05vZGVdLWNhbVkpKi4wOTt9CiAgZWxzZXtjYW1YKj0uOTtjYW1ZKj0uOTt9CiAgZm9yKGxldCBpPTA7aTxOO2krKyl7UFhbaV0rPWNhbVgrcGFuWDtQWVtpXSs9Y2FtWStwYW5ZO30KICBjb25zdCBlcD1bXTtmb3IobGV0IGM9MDtjPDU7YysrKWVwLnB1c2goW25ldyBQYXRoMkQoKSxuZXcgUGF0aDJEKCksbmV3IFBhdGgyRCgpXSk7CiAgZm9yKGxldCBlPTA7ZTxFQS5sZW5ndGg7ZSsrKXtjb25zdCBhPUVBW2VdLGI9RUJbZV07aWYoIXZpc1tDW2FdXXx8IXZpc1tDW2JdXSljb250aW51ZTtjb25zdCBwPWVwW0NbYV1dW2JkKChQWlthXStQWltiXSkvMildLGR4PVBYW2JdLVBYW2FdLGR5PVBZW2JdLVBZW2FdO3AubW92ZVRvKFBYW2FdLFBZW2FdKTsKICAgIGlmKChhK2IpJTI9PT0wKXtjb25zdCBtPU1hdGgubWluKE1hdGguYWJzKGR4KSxNYXRoLmFicyhkeSkpO3AubGluZVRvKFBYW2FdK01hdGguc2lnbihkeCkqbSxQWVthXStNYXRoLnNpZ24oZHkpKm0pfXAubGluZVRvKFBYW2JdLFBZW2JdKX0KICBjdHgubGluZVdpZHRoPS42O2NvbnN0IGVhPVsuMzYsLjE2LC4wNl07CiAgZm9yKGxldCBjPTA7Yzw1O2MrKylmb3IobGV0IGQ9MjtkPj0wO2QtLSl7Y3R4Lmdsb2JhbEFscGhhPU1hdGgubWluKDEsZWFbZF0qZihjKSpkaW1LKTtjdHguc3Ryb2tlU3R5bGU9Q0xbY11bMV07Y3R4LnN0cm9rZShlcFtjXVtkXSl9CiAgY29uc3QgbnA9W107Zm9yKGxldCBjPTA7Yzw1O2MrKylucC5wdXNoKFtuZXcgUGF0aDJEKCksbmV3IFBhdGgyRCgpLG5ldyBQYXRoMkQoKV0pO2NvbnN0IHN6PVsyLjYsMS44LDEuMV0sbmE9WzEsLjcsLjM1XSxmbD1bXTsKICBmb3IobGV0IGk9Tkg7aTxOO2krKyl7aWYoIXZpc1tDW2ldXSljb250aW51ZTtpZihub3ctQltpXTwxODAwKXtmbC5wdXNoKGkpO2NvbnRpbnVlfWNvbnN0IGQ9YmQoUFpbaV0pO25wW0NbaV1dW2RdLnJlY3QoUFhbaV0tc3pbZF0vMixQWVtpXS1zeltkXS8yLHN6W2RdLHN6W2RdKX0KICBmb3IobGV0IGM9MDtjPDU7YysrKWZvcihsZXQgZD0yO2Q+PTA7ZC0tKXtjdHguZ2xvYmFsQWxwaGE9TWF0aC5taW4oMSxuYVtkXSpmKGMpKmRpbUspO2N0eC5maWxsU3R5bGU9Q0xbY11bMV07Y3R4LmZpbGwobnBbY11bZF0pfQogIGN0eC5nbG9iYWxBbHBoYT0xO2N0eC5maWxsU3R5bGU9JyNmZmYxY2YnO2Zvcihjb25zdCBpIG9mIGZsKXtjb25zdCBrPTEtKG5vdy1CW2ldKS8xODAwLHM9Mys2Kms7Y3R4LmZpbGxSZWN0KFBYW2ldLXMvMixQWVtpXS1zLzIscyxzKX0KICAvLyBwYWluw6lpcyBkZSBkYWRvcyAoZGlzY3JldG9zKQogIGNvbnN0IHFmPVtuZXcgUGF0aDJEKCksbmV3IFBhdGgyRCgpXTsKICBmb3IoY29uc3QgcSBvZiBxdWFkcyl7Y29uc3QgYz1bWzEsMV0sWzEsLTFdLFstMSwtMV0sWy0xLDFdXS5tYXAoKFt1LHZdKT0+e2NvbnN0IHA9UChxLnBbMF0rcS50MVswXSpxLncqdStxLnQyWzBdKnEuaCp2LHEucFsxXStxLnQxWzFdKnEudyp1K3EudDJbMV0qcS5oKnYscS5wWzJdK3EudDFbMl0qcS53KnUrcS50MlsyXSpxLmgqdik7cmV0dXJuW3BbMF0scFsxXSxwWzJdXX0pOwogICAgY29uc3QgcD1xZltjWzBdWzJdPjA/MDoxXTtwLm1vdmVUbyhjWzBdWzBdLGNbMF1bMV0pO3AubGluZVRvKGNbMV1bMF0sY1sxXVsxXSk7cC5saW5lVG8oY1syXVswXSxjWzJdWzFdKTtwLmxpbmVUbyhjWzNdWzBdLGNbM11bMV0pO3AuY2xvc2VQYXRoKCl9CiAgY3R4LnN0cm9rZVN0eWxlPScjZmZjMjRkJztjdHgubGluZVdpZHRoPS42O2N0eC5nbG9iYWxBbHBoYT0uNDtjdHguc3Ryb2tlKHFmWzBdKTtjdHguZ2xvYmFsQWxwaGE9LjE1O2N0eC5zdHJva2UocWZbMV0pOwogIC8vIHB1bHNvcyBkZSBkYWRvcwogIGN0eC5maWxsU3R5bGU9JyNmZmYxY2YnO2N0eC5zdHJva2VTdHlsZT0nI2ZmZjFjZic7Y3R4LmxpbmVXaWR0aD0xLjI7CiAgZm9yKGNvbnN0IHAgb2YgcHVsc2VzKXtwLnQrPWhsPj0wPy4wNDouMDI7aWYocC50Pj0xKXtwLmU9cGljaygpO3AudD0wO3AuZD1NYXRoLnJhbmRvbSgpPC41fWNvbnN0IGE9cC5kP0VBW3AuZV06RUJbcC5lXSxiPXAuZD9FQltwLmVdOkVBW3AuZV07aWYoYT09PXVuZGVmaW5lZHx8Yj09PXVuZGVmaW5lZCljb250aW51ZTsKICAgIGNvbnN0IHg9UFhbYV0rKFBYW2JdLVBYW2FdKSpwLnQseT1QWVthXSsoUFlbYl0tUFlbYV0pKnAudCx0Mj1NYXRoLm1heCgwLHAudC0uMTUpLHgyPVBYW2FdKyhQWFtiXS1QWFthXSkqdDIseTI9UFlbYV0rKFBZW2JdLVBZW2FdKSp0MjsKICAgIGN0eC5nbG9iYWxBbHBoYT0oUFpbYV0rMSkvMiouNysuMztjdHguYmVnaW5QYXRoKCk7Y3R4Lm1vdmVUbyh4Mix5Mik7Y3R4LmxpbmVUbyh4LHkpO2N0eC5zdHJva2UoKTtjdHguZmlsbFJlY3QoeC0xLjgseS0xLjgsMy42LDMuNil9CiAgLy8gbsOzcyBub21lYWRvcyArIGNvbmV4w7VlcyBwcmluY2lwYWlzCiAgY3R4LnNldExpbmVEYXNoKFtdKTtjdHgubGluZVdpZHRoPTE7Y3R4LnN0cm9rZVN0eWxlPScjZmZjMjRkJzsKICBmb3IobGV0IGU9MDtlPEVBLmxlbmd0aDtlKyspe2NvbnN0IGE9RUFbZV0sYj1FQltlXTtpZighdmlzW0NbYV1dfHwhdmlzW0NbYl1dKWNvbnRpbnVlO2NvbnN0IGlzU2VsZWN0ZWQ9ZT09PXNlbGVjdGVkRWRnZSxob3Q9KGZvY3VzTm9kZT49MCYmKGE9PT1mb2N1c05vZGV8fGI9PT1mb2N1c05vZGUpKXx8aXNTZWxlY3RlZDtjdHguZ2xvYmFsQWxwaGE9aXNTZWxlY3RlZD8xOmhvdD8uOTU6LjQ7Y3R4LnN0cm9rZVN0eWxlPWlzU2VsZWN0ZWQ/JyNmZmYxY2YnOkNMW0NbYV1dWzFdO2N0eC5saW5lV2lkdGg9aXNTZWxlY3RlZD8yLjY6MTtjdHguYmVnaW5QYXRoKCk7Y3R4Lm1vdmVUbyhQWFthXSxQWVthXSk7Y3R4LmxpbmVUbyhQWFtiXSxQWVtiXSk7Y3R4LnN0cm9rZSgpfQogIGlmKGZvY3VzTm9kZT49MCYmZm9jdXNOb2RlPE4pe2NvbnN0IHB1bHNlPS41Ky41Kk1hdGguc2luKG5vdyouMDA2KTtjdHguZ2xvYmFsQWxwaGE9LjY1O2N0eC5zdHJva2VTdHlsZT0nI2ZmZTNiOCc7Y3R4LmxpbmVXaWR0aD0xLjI7Y3R4LmJlZ2luUGF0aCgpO2N0eC5hcmMoUFhbZm9jdXNOb2RlXSxQWVtmb2N1c05vZGVdLDEzK3B1bHNlKjksMCxNYXRoLlBJKjIpO2N0eC5zdHJva2UoKTtjdHguZ2xvYmFsQWxwaGE9LjE4O2N0eC5iZWdpblBhdGgoKTtjdHguYXJjKFBYW2ZvY3VzTm9kZV0sUFlbZm9jdXNOb2RlXSwyNStwdWxzZSoxMiwwLE1hdGguUEkqMik7Y3R4LnN0cm9rZSgpO30KICBob3Y9LTE7aWYoIWRyYWcmJm14Pj0wKXtsZXQgYmQyPTE5O2ZvcihsZXQgaT0wO2k8Tkg7aSsrKXtpZighdmlzW0NbaV1dKWNvbnRpbnVlO2NvbnN0IGQ9TWF0aC5oeXBvdChQWFtpXS1teCxQWVtpXS1teSk7aWYoZDxiZDIpe2JkMj1kO2hvdj1pfX19CiAgY3Yuc3R5bGUuY3Vyc29yPWRyYWc/J2dyYWJiaW5nJzpob3Y+PTA/J3BvaW50ZXInOidncmFiJzsKICBjdHguc2V0TGluZURhc2goW10pO2N0eC5maWxsU3R5bGU9JyNmZmYxY2YnO2N0eC5nbG9iYWxBbHBoYT0uOTtmb3IoY29uc3QgbiBvZiBuZWlnaCl7aWYobj49TkgmJnZpc1tDW25dXSljdHguZmlsbFJlY3QoUFhbbl0tMi41LFBZW25dLTIuNSw1LDUpfQogIGN0eC50ZXh0QWxpZ249J2NlbnRlcic7Y3R4LmxpbmVKb2luPSdyb3VuZCc7CiAgZm9yKGxldCBpPTA7aTxOSDtpKyspe2lmKCF2aXNbQ1tpXV0pY29udGludWU7Y29uc3QgZHo9KFBaW2ldKzEpLzIsb249aT09PWZvY3VzTm9kZXx8bmVpZ2guaGFzKGkpfHxpPT09aG92LGFsPW9uPzE6LjIrLjY1KmR6KmR6LHI9KGk/NTo4KSooLjgrLjQqZHopKihpPT09Zm9jdXNOb2RlPzEuNTpvbj8xLjI6MSkseD1QWFtpXSx5PVBZW2ldOwogICAgY3R4Lmdsb2JhbEFscGhhPWFsO2N0eC5zdHJva2VTdHlsZT1pPycjZmZjMjRkJzonI2ZmZjFjZic7Y3R4LmxpbmVXaWR0aD0xLjM7Y3R4LmJlZ2luUGF0aCgpO2N0eC5tb3ZlVG8oeCx5LXIpO2N0eC5saW5lVG8oeCtyLHkpO2N0eC5saW5lVG8oeCx5K3IpO2N0eC5saW5lVG8oeC1yLHkpO2N0eC5jbG9zZVBhdGgoKTtjdHguc3Ryb2tlKCk7CiAgICBjdHguZmlsbFN0eWxlPScjZmZmMWNmJztjdHguZmlsbFJlY3QoeC0xLjUseS0xLjUsMywzKTsKICAgIGN0eC5mb250PShvbj8nNjAwIDEycHgnOicxMXB4JykrJyB1aS1tb25vc3BhY2UsTWVubG8sQ29uc29sYXMsbW9ub3NwYWNlJztjdHgubGluZVdpZHRoPTM7Y3R4LnN0cm9rZVN0eWxlPSdyZ2JhKDYsNCwzLC45MiknO2N0eC5zdHJva2VUZXh0KEhVQltpXVswXSx4LHkrcisxMyk7Y3R4LmZpbGxTdHlsZT1vbj8nI2ZmZTNiOCc6JyNmZmIxNGEnO2N0eC5maWxsVGV4dChIVUJbaV1bMF0seCx5K3IrMTMpfQogIGN0eC5nbG9iYWxBbHBoYT0xO3JlcXVlc3RBbmltYXRpb25GcmFtZShmcmFtZSl9CmFkZEV2ZW50TGlzdGVuZXIoJ2tleWRvd24nLGU9PntpZihlLmtleT09PSdFc2NhcGUnKWNsZWFyU2VsZWN0aW9uKCk7fSk7CmFkZEV2ZW50TGlzdGVuZXIoJ2NvbnRleHRtZW51JyxlPT5lLnByZXZlbnREZWZhdWx0KCkpOwpjb25zdCBub3JtPXM9PlN0cmluZyhzKS50b0xvd2VyQ2FzZSgpLm5vcm1hbGl6ZSgnTkZEJykucmVwbGFjZSgvW1x1MDMwMC1cdTAzNmZdL2csJycpOwpjb25zdCBjaGlwQm94PWRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCdjaGlwcycpLHNyZXM9ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3NyZXMnKSxzcT1kb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnc3EnKTsKZnVuY3Rpb24gc3luY0NoaXBzKCl7Wy4uLmNoaXBCb3guY2hpbGRyZW5dLmZvckVhY2goKGIsaSk9PmIuY2xhc3NMaXN0LnRvZ2dsZSgnb2ZmJywhdmlzW2ldKSl9CkNMLmZvckVhY2goKGssaSk9Pntjb25zdCBiPWRvY3VtZW50LmNyZWF0ZUVsZW1lbnQoJ2J1dHRvbicpO2IudHlwZT0nYnV0dG9uJztiLmNsYXNzTmFtZT0nY2hpcCBodWR0YWcnO2IudGV4dENvbnRlbnQ9a1swXTtiLnN0eWxlLmJvcmRlckNvbG9yPWtbMV07Yi5vbmNsaWNrPSgpPT57dmlzW2ldPSF2aXNbaV07c3luY0NoaXBzKCl9O2NoaXBCb3guYXBwZW5kKGIpfSk7CmZ1bmN0aW9uIHNlYXJjaChxKXtxPW5vcm0oU3RyaW5nKHF8fCcnKS50cmltKCkpO2lmKCFxKXtzcmVzLnRleHRDb250ZW50PUVYVD8nREFET1MgRVhURVJOT1MnOidERU1PTlNUUkHDh8ODTyc7ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2hpdHMnKS5yZXBsYWNlQ2hpbGRyZW4oKTtyZXR1cm5bXX0KICBjb25zdCBoaXRzPVtdO2ZvcihsZXQgaT0wO2k8Tkg7aSsrKXtpZihub3JtKEhVQltpXVswXSsnICcrSFVCW2ldWzFdKycgJytDTFtDW2ldXVswXSsnICcrKG1ldGFPZihpKS5pZHx8JycpKycgJysobWV0YU9mKGkpLmRlc2N8fCcnKSkuaW5jbHVkZXMocSkpaGl0cy5wdXNoKGkpfQogIGhpdHMuc29ydCgoYSxiKT0+KG5vcm0oSFVCW2JdWzBdKS5pbmNsdWRlcyhxKT8xOjApLShub3JtKEhVQlthXVswXSkuaW5jbHVkZXMocSk/MTowKSk7CiAgY29uc3QgbT0vXig/Om5vfG5vZGUpXHMqKFxkKykkLy5leGVjKHEpO2lmKG0mJittWzFdPE4paGl0cy5wdXNoKCttWzFdKTsKICBzcmVzLnRleHRDb250ZW50PWhpdHMubGVuZ3RoP2hpdHMubGVuZ3RoKycgUkVTVUxUQURPKFMpJzonU0VNIFJFU1VMVEFET1MnO2NvbnN0IGhiXz1kb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnaGl0cycpO2hiXy5yZXBsYWNlQ2hpbGRyZW4oLi4uaGl0cy5zbGljZSgwLDgpLm1hcChpPT57Y29uc3QgYj1kb2N1bWVudC5jcmVhdGVFbGVtZW50KCdidXR0b24nKTtiLnR5cGU9J2J1dHRvbic7Yi50ZXh0Q29udGVudD1ub2RlTmFtZShpKTtiLm9uY2xpY2s9KCk9Pnt2aXNbQ1tpXV09dHJ1ZTtzeW5jQ2hpcHMoKTtmb2N1c09uKGkpfTtyZXR1cm4gYn0pKTsKICBpZihoaXRzLmxlbmd0aCl7dmlzW0NbaGl0c1swXV1dPXRydWU7c3luY0NoaXBzKCk7Zm9jdXNPbihoaXRzWzBdKX1yZXR1cm4gaGl0c30Kc3EuYWRkRXZlbnRMaXN0ZW5lcigna2V5ZG93bicsZT0+e2lmKGUua2V5PT09J0VudGVyJyl7ZS5wcmV2ZW50RGVmYXVsdCgpO3NlYXJjaChzcS52YWx1ZSl9fSk7CnNxLmFkZEV2ZW50TGlzdGVuZXIoJ2lucHV0JywoKT0+e2lmKCFzcS52YWx1ZS50cmltKCkpe3NyZXMudGV4dENvbnRlbnQ9RVhUPydEQURPUyBFWFRFUk5PUyc6J0RFTU9OU1RSQcOHw4NPJztkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnaGl0cycpLnJlcGxhY2VDaGlsZHJlbigpfX0pOwpkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnemluJykub25jbGljaz0oKT0+e3RhcmdldFpvb209TWF0aC5taW4oMy4xLHRhcmdldFpvb20qMS4yNSl9Owpkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnem91dCcpLm9uY2xpY2s9KCk9Pnt0YXJnZXRab29tPU1hdGgubWF4KC41NSx0YXJnZXRab29tKi44KX07CmRvY3VtZW50LmdldEVsZW1lbnRCeUlkKCd6cnMnKS5vbmNsaWNrPSgpPT57cGFuWD1wYW5ZPTA7dGFyZ2V0Wm9vbT0xO2NsZWFyU2VsZWN0aW9uKCl9OwpsZXQgRVhUPWZhbHNlOwpmdW5jdGlvbiBhcHBseVVwZGF0ZShub2RlcyxlZGdlcyl7aWYoIUFycmF5LmlzQXJyYXkobm9kZXMpfHxub2Rlcy5sZW5ndGg8Mnx8bm9kZXMubGVuZ3RoPjQwKXJldHVybiBmYWxzZTsKICBIVUI9bm9kZXMubWFwKG49PltTdHJpbmcobi5uYW1lfHwnPycpLnNsaWNlKDAsNDApLFN0cmluZyhuLmtpbmR8fCduw7MnKS5zbGljZSgwLDI0KSwoKChuLmNsdXN0ZXJ8MCklNSkrNSklNV0pOwogIE1FVEE9bm9kZXMubWFwKG49Pih7aWQ6bi5pZCE9bnVsbD9TdHJpbmcobi5pZCkuc2xpY2UoMCw2MCk6JycsZGVzYzpuLmRlc2NyaXB0aW9uP1N0cmluZyhuLmRlc2NyaXB0aW9uKS5zbGljZSgwLDQwMCk6Jycsc291cmNlOm4uc291cmNlP1N0cmluZyhuLnNvdXJjZSkuc2xpY2UoMCwxMjApOicnLGNyZWF0ZWQ6bi5jcmVhdGVkP1N0cmluZyhuLmNyZWF0ZWQpLnNsaWNlKDAsNDApOicnfSkpO05IPUhVQi5sZW5ndGg7CiAgSEU9KEFycmF5LmlzQXJyYXkoZWRnZXMpP2VkZ2VzOltdKS5tYXAoZT0+QXJyYXkuaXNBcnJheShlKT9lOihlJiZ0eXBlb2YgZT09PSdvYmplY3QnP1tlLmZyb20sZS50byxlLnR5cGUsZS5kZXNjcmlwdGlvbl06bnVsbCkpLmZpbHRlcihlPT5lJiZlWzBdPj0wJiZlWzFdPj0wJiZlWzBdPE5IJiZlWzFdPE5IKS5tYXAoZT0+W2VbMF0sZVsxXSxlWzJdIT1udWxsP1N0cmluZyhlWzJdKS5zbGljZSgwLDQwKTp1bmRlZmluZWQsZVszXSE9bnVsbD9TdHJpbmcoZVszXSkuc2xpY2UoMCwzMDApOnVuZGVmaW5lZF0pOwogIGhpc3Q9W107aHBvcz0tMTtuYXZTdGF0ZSgpO2hsPS0xO2NsZWFyU2VsZWN0aW9uKCk7cmVzZXQoKTtFWFQ9dHJ1ZTtzcmVzLnRleHRDb250ZW50PSdEQURPUyBFWFRFUk5PUyc7cmV0dXJuIHRydWV9CmFkZEV2ZW50TGlzdGVuZXIoJ21lc3NhZ2UnLGV2PT57Y29uc3QgbT1ldi5kYXRhO2lmKCFtfHxtLnR5cGUhPT0namFydmlzOmdyYXBoJylyZXR1cm47CiAgaWYobS5hY3Rpb249PT0nc2VhcmNoJyl7c3EudmFsdWU9bS5xdWVyeXx8Jyc7c2VhcmNoKG0ucXVlcnl8fCcnKX0KICBlbHNlIGlmKG0uYWN0aW9uPT09J2ZpbHRlcicmJm0uY2x1c3Rlcj49MCYmbS5jbHVzdGVyPDUpe3Zpc1ttLmNsdXN0ZXJdPSEhbS52aXNpYmxlO3N5bmNDaGlwcygpfQogIGVsc2UgaWYobS5hY3Rpb249PT0nem9vbScpe3RhcmdldFpvb209TWF0aC5tYXgoLjU1LE1hdGgubWluKDMuMSwrbS52YWx1ZXx8MSkpfQogIGVsc2UgaWYobS5hY3Rpb249PT0ncmVzZXQnKXtkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgncnN0JykuY2xpY2soKX0KICBlbHNlIGlmKG0uYWN0aW9uPT09J3VwZGF0ZScpe2FwcGx5VXBkYXRlKG0ubm9kZXMsbS5lZGdlcyl9CiAgZWxzZSBpZihtLmFjdGlvbj09PSdmb2N1cycpe2NvbnN0IHE9U3RyaW5nKG0udGFyZ2V0Pz8nJyk7bGV0IGk9SFVCLmZpbmRJbmRleCgoaCxrKT0+aFswXT09PXF8fChtZXRhT2YoaykuaWQmJm1ldGFPZihrKS5pZD09PXEpKTtpZihpPDAmJi9eXGQrJC8udGVzdChxKSYmK3E8TkgpaT0rcTtpZihpPj0wKXt2aXNbQ1tpXV09dHJ1ZTtzeW5jQ2hpcHMoKTtmb2N1c09uKGkpfX0KICBlbHNlIGlmKG0uYWN0aW9uPT09J2hpc3RvcnknKXtnbyhtLmRpcjwwPy0xOjEpfQogIGVsc2UgaWYobS5hY3Rpb249PT0ncm90YXRlJyl7YXV0b1JvdD0hIW0ub247ZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ3JvdCcpLmNsYXNzTGlzdC50b2dnbGUoJ29uJyxhdXRvUm90KX0KICBlbHNlIGlmKG0uYWN0aW9uPT09J3BhdXNlJyl7cGF1c2VkPSEhbS52YWx1ZX19KTsKcmVzZXQoKTtyZXF1ZXN0QW5pbWF0aW9uRnJhbWUoZnJhbWUpOwo8L3NjcmlwdD48L2JvZHk+PC9odG1sPgo="), ch => ch.charCodeAt(0)));
+  graphFrame.srcdoc = graphDocument;
+
+  // ═════ ETAPA 15 — MÓDULOS DE GRAFO, MEMÓRIA, MÉTRICAS, NAVEGAÇÃO E CONFIGURAÇÕES ═════
+  const graphView = document.getElementById('graphView');
+  const graphViewTitle = document.getElementById('graphViewTitle');
+  const memoryPanel = document.getElementById('memoryPanel');
+  const panelView = document.getElementById('panelView'), panelBody = document.getElementById('panelBody');
+  const graph = {
+    post(msg) { try { graphFrame.contentWindow?.postMessage({ type: 'jarvis:graph', ...msg }, '*'); } catch (e) { console.warn('graph.post:', e); } },
+    search(query) { graph.post({ action: 'search', query }); },
+    filter(cluster, visible) { graph.post({ action: 'filter', cluster, visible }); },
+    zoom(value) { graph.post({ action: 'zoom', value }); },
+    reset() { graph.post({ action: 'reset' }); },
+    focus(target) { graph.post({ action: 'focus', target }); },
+    history(dir) { graph.post({ action: 'history', dir }); },
+    rotate(on) { graph.post({ action: 'rotate', on }); },
+    pause(value) { graph.post({ action: 'pause', value }); }
+  };
+  window.addEventListener('message', ev => { if (ev.source === graphFrame.contentWindow && ev.data?.type === 'jarvis:graph:select') bus.emit('graph:select', ev.data); });
+
+  // Contratos de dados futuros (sem rede): o backend só precisará chamar estas funções.
+  function updateKnowledgeGraph(data = {}) { graph.post({ action: 'update', nodes: data.nodes, edges: data.edges }); }
+  const metricBar = (id, pct, txt) => { const bar = document.getElementById(id), label = document.getElementById(id + 'Txt'); if (bar) bar.style.width = clamp(pct, 0, 100) + '%'; if (label) label.textContent = txt; };
+  function updateSystemMetrics(d = {}) {
+    if (typeof d.cpu === 'number') metricBar('mCpu', d.cpu, Math.round(d.cpu) + '%');
+    if (typeof d.ram === 'number') metricBar('mRam', d.ram, Math.round(d.ram) + '%');
+    if (typeof d.fps === 'number') metricBar('mFps', d.fps / 60 * 100, d.fps + ' FPS');
+    if (typeof d.cpu === 'number' || typeof d.ram === 'number') document.getElementById('metricsBadge').textContent = 'DADOS EXTERNOS';
+  }
+  let fpsFrames = 0, fpsT = performance.now();
+  (function fpsLoop(t) { fpsFrames++; if (t - fpsT >= 1000) { updateSystemMetrics({ fps: Math.round(fpsFrames * 1000 / (t - fpsT)) }); fpsFrames = 0; fpsT = t; } requestAnimationFrame(fpsLoop); })(performance.now());
+
+  const memDetail = document.createElement('div'); memDetail.className = 'mem-detail'; memDetail.textContent = 'Selecione uma memória.';
+  function updateMemoryView(items = [], meta = {}) {
+    const list = Array.isArray(items) ? items : [];
+    memoryPanel.replaceChildren();
+    const head = document.createElement('div'); head.className = 'mem-head';
+    head.textContent = meta.demo ? 'MEMÓRIAS · DEMONSTRAÇÃO' : `MEMÓRIAS · ${list.length}`; memoryPanel.append(head);
+    list.forEach(it => {
+      const b = document.createElement('button'); b.type = 'button';
+      const n = document.createElement('b'); n.textContent = it.name || '(sem nome)';
+      const k = document.createElement('small'); k.textContent = it.kind || 'memória';
+      b.append(n, k);
+      b.addEventListener('click', () => { memDetail.textContent = it.text || 'Sem detalhes.'; graph.search(it.node || 'Memória Persistente'); });
+      memoryPanel.append(b);
+    });
+    memoryPanel.append(memDetail);
+  }
+  updateMemoryView([
+    { name: 'Preferência de idioma', kind: 'preferência · exemplo', text: 'Exemplo demonstrativo: respostas em português do Brasil.' },
+    { name: 'Rotina de pesquisa', kind: 'hábito · exemplo', text: 'Exemplo demonstrativo: sínteses curtas com fontes.' },
+    { name: 'Projeto em andamento', kind: 'projeto · exemplo', text: 'Exemplo demonstrativo: interface holográfica Mark VII.' },
+    { name: 'Dispositivo principal', kind: 'sistema · exemplo', text: 'Exemplo demonstrativo: desktop Linux com Chrome.' }
+  ], { demo: true });
+
+  // Painéis de sistema e configurações (dados medidos no navegador; o restante aguarda backend).
+  const row = (k, v) => `<div class="kv">${escapeHTML(k)}<b>${escapeHTML(v)}</b></div>`;
+  async function micPermission() {
+    try { const r = await navigator.permissions.query({ name: 'microphone' }); return ({ granted: 'CONCEDIDA', denied: 'NEGADA', prompt: 'NÃO SOLICITADA' })[r.state] || r.state; } catch (_) { return 'INDISPONÍVEL'; }
+  }
+  async function renderSystem() {
+    panelBody.innerHTML = '<div class="panel-note">Lendo capacidades do navegador…</div>';
+    const mic = await micPermission();
+    const probe = document.createElement('canvas'); const gl = !!(probe.getContext('webgl2') || probe.getContext('webgl'));
+    if (currentView !== 'system') return;
+    panelBody.innerHTML = `<div class="panel-grid">
+      <div class="box card"><h3>NAVEGADOR<span>MEDIDO</span></h3>${row('WEBGL', gl ? 'DISPONÍVEL' : 'INDISPONÍVEL')}${row('MICROFONE', mic)}${row('RECONHECIMENTO DE FALA', SpeechRecognition ? 'SUPORTADO' : 'NÃO SUPORTADO')}${row('SÍNTESE DE VOZ', 'speechSynthesis' in window ? 'SUPORTADA' : 'NÃO SUPORTADA')}${row('CONEXÃO', navigator.onLine ? 'ONLINE' : 'OFFLINE')}${row('NÚCLEOS LÓGICOS', String(navigator.hardwareConcurrency || '—'))}${row('MEMÓRIA APROX. (GB)', String(navigator.deviceMemory || '—'))}</div>
+      <div class="box card"><h3>BACKEND PYTHON<span>NÃO CONECTADO</span></h3><p class="panel-note">CPU, RAM, permissões do sistema e fluxo operacional reais serão alimentados por updateSystemMetrics() quando a integração existir. Nesta etapa não há comunicação com o Python.</p></div></div>`;
+  }
+  let uiQuality = 100, uiSpeed = 100, cycleTimers = [];
+  function renderSettings() {
+    panelBody.innerHTML = `<div class="panel-grid">
+      <div class="box card"><h3>HOLOGRAMA</h3>
+        <label class="set">QUALIDADE <input type="range" id="setQ" min="40" max="100" value="${uiQuality}"><output id="setQo">${uiQuality}%</output></label>
+        <label class="set">VELOCIDADE <input type="range" id="setS" min="20" max="200" value="${uiSpeed}"><output id="setSo">${uiSpeed}%</output></label>
+        <button id="setBoot" type="button">REPRODUZIR SEQUÊNCIA DE BOOT</button></div>
+      <div class="box card"><h3>VOZ<span>NAVEGADOR</span></h3>
+        <label class="set"><input type="checkbox" id="setTts" ${voiceReplies ? 'checked' : ''}> RESPONDER EM VOZ (TTS DO NAVEGADOR)</label>
+        <p class="panel-note">Chaves, provedores de IA e integrações: funcionalidade planejada (backend).</p></div>
+      <div class="box card wide"><h3>TESTES DE ESTADO VISUAL<span>FRONTEND</span></h3><div class="test-grid" id="testGrid"></div><button id="cycle" type="button">CICLO COMPLETO (≈13 S)</button></div></div>`;
+    const grid = document.getElementById('testGrid');
+    Object.entries(STATES).forEach(([k, v]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.state = k; b.textContent = v.label; b.addEventListener('click', () => setJarvisState(k)); grid.append(b); });
+    document.querySelectorAll(`#testGrid button[data-state="${currentState}"]`).forEach(b => b.classList.add('on'));
+    document.getElementById('setQ').addEventListener('input', e => { uiQuality = +e.target.value; orb.setQuality(uiQuality / 100); document.getElementById('setQo').textContent = uiQuality + '%'; });
+    document.getElementById('setS').addEventListener('input', e => { uiSpeed = +e.target.value; orb.setSpeedScale(uiSpeed / 100); document.getElementById('setSo').textContent = uiSpeed + '%'; });
+    document.getElementById('setBoot').addEventListener('click', () => { orb.replayStartup(); setJarvisState('executing', { returnTo: 'standby', hold: 7600 }); });
+    document.getElementById('setTts').addEventListener('change', e => setVoiceReplies(e.target.checked));
+    document.getElementById('cycle').addEventListener('click', () => {
+      cycleTimers.forEach(clearTimeout); cycleTimers = [];
+      Object.keys(STATES).forEach((k, i) => cycleTimers.push(setTimeout(() => setJarvisState(k), i * 1400)));
+      cycleTimers.push(setTimeout(() => setJarvisState('standby'), Object.keys(STATES).length * 1400));
+    });
+  }
+  const modeBtn = document.getElementById('mode');
+  function setVoiceReplies(on) {
+    voiceReplies = !!on; if (!voiceReplies) window.speechSynthesis?.cancel();
+    modeBtn.textContent = voiceReplies ? '◉ RESPOSTA EM VOZ' : '◎ SÓ TEXTO'; modeBtn.setAttribute('aria-pressed', String(voiceReplies));
+    const box = document.getElementById('setTts'); if (box) box.checked = voiceReplies;
+  }
+  modeBtn.addEventListener('click', () => setVoiceReplies(!voiceReplies));
+
+  // Navegação
+  const navButtons = [...document.querySelectorAll('#mainNav button[data-view]')];
+  let currentView = 'overview';
+  function activateView(view) {
+    currentView = view;
+    const isGraph = view === 'graph' || view === 'memory', isPanel = view === 'system' || view === 'settings';
+    navButtons.forEach(btn => btn.classList.toggle('on', btn.dataset.view === view));
+    document.body.classList.toggle('graph-mode', isGraph);
+    document.body.classList.toggle('panel-mode', isPanel);
+    graphView.hidden = !isGraph; panelView.hidden = !isPanel; memoryPanel.hidden = view !== 'memory';
+    graphViewTitle.textContent = view === 'memory' ? 'MEMÓRIA PERSISTENTE · VISUALIZAÇÃO DO GRAFO (DEMONSTRAÇÃO)' : 'GRAFO DE CONHECIMENTO';
+    if (view === 'research') {
+      document.getElementById('researchConsole').classList.remove('collapsed');
+      document.getElementById('researchConsole').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      researchInput.focus();
+    } else if (view === 'overview') {
+      document.querySelector('main').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (view === 'system') {
+      document.getElementById('panelTitle').textContent = 'SISTEMA & PERMISSÕES'; document.getElementById('panelSub').textContent = 'CAPACIDADES MEDIDAS NO NAVEGADOR · BACKEND NÃO CONECTADO';
+      renderSystem();
+    } else if (view === 'settings') {
+      document.getElementById('panelTitle').textContent = 'CONFIGURAÇÕES & TESTES'; document.getElementById('panelSub').textContent = 'AJUSTES DO FRONTEND · TESTES DE ESTADOS VISUAIS';
+      renderSettings();
+    }
+    bus.emit('view', view);
+  }
+  navButtons.forEach(btn => btn.addEventListener('click', () => activateView(btn.dataset.view)));
+  document.getElementById('graphBack').addEventListener('click', () => activateView('overview'));
+  document.getElementById('panelBack').addEventListener('click', () => activateView('overview'));
+
+  // Layouts do cabeçalho
+  function setLayout(mode) {
+    document.body.classList.toggle('compact', mode === 'compact'); document.body.classList.toggle('widget', mode === 'widget');
+    if (mode !== 'normal') activateView('overview');
+    add('SISTEMA', mode === 'widget' ? 'Modo widget: somente o holograma. Use RESTAURAR para voltar.' : mode === 'compact' ? 'Modo compacto: holograma e conversa.' : 'Layout completo restaurado.');
+  }
+  document.getElementById('layoutWidget').addEventListener('click', () => setLayout('widget'));
+  document.getElementById('layoutCompact').addEventListener('click', () => setLayout('compact'));
+  document.getElementById('layoutRestore').addEventListener('click', () => setLayout('normal'));
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { uiSpeed = 40; orb.setSpeedScale(.4); }
+
+  // ── API pública: ponto único de entrada para a futura integração (nenhuma chamada de rede aqui) ──
+  window.setJarvisState = setJarvisState;
+  window.addChatMessage = (who, text) => add(String(who), String(text));
+  window.updateSystemMetrics = updateSystemMetrics;
+  window.updateKnowledgeGraph = updateKnowledgeGraph;
+  window.updateMemoryView = updateMemoryView;
+  window.JARVIS = {
+    version: 'Mark VII · Etapa 16.1', states: Object.keys(STATES), on: bus.on,
+    setJarvisState, getJarvisState: () => currentState, addChatMessage: window.addChatMessage,
+    updateSystemMetrics, updateKnowledgeGraph, updateMemoryView,
+    navigate: activateView, graph, chat, orb
+  };
+})();
+</script>
+</body>
+</html>

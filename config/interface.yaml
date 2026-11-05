@@ -6,7 +6,7 @@ limite_cpu_adaptativo: 75.0
 matiz_graus: 210
 max_particulas: 1000
 min_particulas: 400
-modo_janela: widget
+modo_janela: tela_cheia
 pausar_em_oculto: true
 porta_servidor: 8765
 qualidade_glow: true

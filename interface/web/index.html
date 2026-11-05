@@ -4,27 +4,27 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>J.A.R.V.I.S. — Mark VII | HUD Unificada</title>
-  <link rel="stylesheet" href="/static/estilo.css?v=mark-vii-16-1">
+  <link rel="stylesheet" href="/static/estilo.css?v=mark-vii-16-2">
 </head>
 <body class="hud-body">
   <div class="hud-container">
     
     <!-- Barra Superior -->
-    <header class="hud-header">
-      <div class="hud-brand">
+    <header class="hud-header box">
+      <div class="hud-brand logo">
         <span class="hud-logo-icon">⚡</span>
         <span class="hud-title">J.A.R.V.I.S.</span>
-        <span class="hud-subtitle">MARK VII // INTELIGÊNCIA VISUAL + GRAFO DE CONHECIMENTO</span>
+        <small class="hud-subtitle">MARK VII // LINUX MINT · VISUAL INTELLIGENCE + KNOWLEDGE GRAPH</small>
       </div>
 
       <div class="hud-status-center">
-        <div class="status-indicator">
-          <span class="status-dot" id="statusDot"></span>
+        <div class="status-indicator pill" id="statusIndicator">
+          <i class="status-dot" id="statusDot"></i>
           <span class="status-text" id="statusTexto">ESPERA</span>
         </div>
       </div>
 
-      <div class="hud-controls">
+      <div class="hud-controls hb">
         <button class="hud-btn-mini" id="btnModoWidget" title="Modo Widget">WIDGET</button>
         <button class="hud-btn-mini" id="btnModoCompacto" title="Modo Compacto">COMPACTO</button>
         <button class="hud-btn-mini" id="btnModoTelaCheia" title="Modo Tela Cheia">TELA CHEIA</button>
@@ -33,13 +33,13 @@
     </header>
 
     <!-- Barra de Navegação entre Módulos -->
-    <nav class="hud-nav-tabs">
-      <button class="nav-tab active" data-tab="visao_geral">⚡ VISÃO GERAL</button>
-      <button class="nav-tab" data-tab="grafo">🕸️ GRAFO DE CONHECIMENTO</button>
-      <button class="nav-tab" data-tab="memoria">🧠 MEMÓRIA PERSISTENTE</button>
-      <button class="nav-tab" data-tab="pesquisa">🔍 PESQUISA & IMAGENS</button>
-      <button class="nav-tab" data-tab="sistema">💻 SISTEMA & PERMISSÕES</button>
-      <button class="nav-tab" data-tab="configuracoes">⚙️ CONFIGURAÇÕES & TESTES</button>
+    <nav class="hud-nav-tabs box" id="hudNavTabs">
+      <button class="nav-tab active" data-tab="visao_geral">VISÃO GERAL</button>
+      <button class="nav-tab" data-tab="grafo">GRAFO DE CONHECIMENTO</button>
+      <button class="nav-tab" data-tab="memoria">MEMÓRIA PERSISTENTE</button>
+      <button class="nav-tab" data-tab="pesquisa">PESQUISA &amp; IMAGENS</button>
+      <button class="nav-tab" data-tab="sistema">SISTEMA &amp; PERMISSÕES</button>
+      <button class="nav-tab" data-tab="configuracoes">CONFIGURAÇÕES &amp; TESTES</button>
     </nav>
 
     <!-- Área Principal de Visualização -->
@@ -48,19 +48,86 @@
       <!-- ABA 1: VISÃO GERAL (Orbe + Telemetria + Cartões) -->
       <div class="tab-pane active" id="pane-visao_geral">
         <!-- Orbe Central Animada -->
-        <section class="hud-orb-section">
+        <section class="hud-orb-section box stage">
           <div class="canvas-wrapper">
             <canvas id="orbeCanvas"></canvas>
-            <div class="mark-vii-boot" id="markViiBoot" aria-live="polite" hidden>
-              <span class="boot-kicker">J.A.R.V.I.S. // SEQUÊNCIA DE INICIALIZAÇÃO</span>
-              <strong id="markViiBootTitle">INICIALIZANDO NÚCLEO</strong>
+
+            <!-- Painéis Holográficos Mark VII flutuantes ao redor do núcleo -->
+            <div class="holo-panel top-left" id="holoCoreAnalysis">
+              <div class="holo-head">
+                <span class="holo-title">CORE ANALYSIS</span>
+                <span class="holo-code">NÚCLEO // 3D</span>
+              </div>
+              <div class="holo-val" id="holoCoreVal">ONLINE</div>
+              <div class="holo-bars">
+                <div class="holo-bar"><i id="holoBarCore1" style="width: 82%;"></i></div>
+                <div class="holo-bar"><i id="holoBarCore2" style="width: 56%;"></i></div>
+                <div class="holo-bar"><i id="holoBarCore3" style="width: 91%;"></i></div>
+              </div>
+            </div>
+
+            <div class="holo-panel top-right" id="holoSensorArray">
+              <div class="holo-head">
+                <span class="holo-title">SENSOR ARRAY</span>
+                <span class="holo-code">SENSORES</span>
+              </div>
+              <div class="holo-val" id="holoSensorVal">ACTIVE</div>
+              <div class="holo-bars">
+                <div class="holo-bar"><i id="holoBarSens1" style="width: 68%;"></i></div>
+                <div class="holo-bar"><i id="holoBarSens2" style="width: 88%;"></i></div>
+                <div class="holo-bar"><i id="holoBarSens3" style="width: 48%;"></i></div>
+              </div>
+            </div>
+
+            <div class="holo-panel bottom-left" id="holoDataStream">
+              <div class="holo-head">
+                <span class="holo-title">DATA STREAM</span>
+                <span class="holo-code">FLUXO DE DADOS</span>
+              </div>
+              <div class="holo-val" id="holoDataVal">LIVE</div>
+              <div class="holo-bars">
+                <div class="holo-bar"><i id="holoBarData1" style="width: 92%;"></i></div>
+                <div class="holo-bar"><i id="holoBarData2" style="width: 72%;"></i></div>
+                <div class="holo-bar"><i id="holoBarData3" style="width: 62%;"></i></div>
+              </div>
+            </div>
+
+            <div class="holo-panel bottom-right" id="holoNeuralLink">
+              <div class="holo-head">
+                <span class="holo-title">NEURAL LINK</span>
+                <span class="holo-code">INTERFACE</span>
+              </div>
+              <div class="holo-val" id="holoNeuralVal">READY</div>
+              <div class="holo-bars">
+                <div class="holo-bar"><i id="holoBarNeur1" style="width: 76%;"></i></div>
+                <div class="holo-bar"><i id="holoBarNeur2" style="width: 94%;"></i></div>
+                <div class="holo-bar"><i id="holoBarNeur3" style="width: 58%;"></i></div>
+              </div>
+            </div>
+
+            <!-- Sequência de Boot Cinematográfica -->
+            <div class="boot-sequence mark-vii-boot" id="markViiBoot" aria-live="polite" hidden>
+              <span class="boot-kicker">STARK INDUSTRIES // SYSTEM STARTUP</span>
+              <strong class="boot-title" id="markViiBootTitle">INICIALIZANDO NÚCLEO</strong>
               <span class="boot-track"><i id="markViiBootProgress"></i></span>
-              <span id="markViiBootStatus">AGUARDANDO ENERGIA PRIMÁRIA...</span>
+              <span class="boot-status" id="markViiBootStatus">AGUARDANDO ENERGIA PRIMÁRIA...</span>
             </div>
-            <div class="mark-vii-state-chips" id="markViiStateChips" role="group" aria-label="Testes visuais dos estados da orbe">
-              <span>TESTE VISUAL</span>
+
+            <!-- Chips de Prévia de Estado -->
+            <div class="state-chips mark-vii-state-chips" id="markViiStateChips" role="group" aria-label="Testes visuais dos estados da orbe">
+              <span class="chips-label">TESTE VISUAL</span>
             </div>
-            <div class="orb-telemetry-overlay">
+
+            <!-- Tags Inferiores de Telemetria de Áudio -->
+            <div class="tag tag-left" id="orbTagLeft">
+              MIC IN: <b id="micStatus">DESLIGADO</b> &nbsp; ÁUDIO: <b id="audioLevel">0%</b>
+            </div>
+            <div class="tag tag-right" id="orbTagRight">
+              TTS OUT: <b id="ttsStatus">—</b>
+            </div>
+
+            <!-- Telemetria Flutuante para acessibilidade e testes -->
+            <div class="orb-telemetry-overlay" style="display: none;">
               <div class="telemetry-item left">
                 <span class="tel-label" id="micLabel">MIC IN: AGUARDANDO</span>
                 <div class="tel-bar-wrapper">
@@ -79,30 +146,39 @@
         </section>
 
         <!-- Painel Lateral HUD -->
-        <aside class="hud-sidebar" id="hudSidebar">
+        <aside class="hud-sidebar side" id="hudSidebar">
           <!-- Cartão de Sistema -->
-          <div class="hud-card system-card">
+          <div class="hud-card card system-card">
             <div class="card-header">
               <span class="card-title">DIAGNÓSTICO DO SISTEMA</span>
-                  <span class="card-badge" id="cpuBadge">CPU: —</span>
+              <span class="card-badge" id="cpuBadge">CPU: —</span>
             </div>
             <div class="system-bars">
-              <div class="meter-group">
+              <div class="meter-group bar">
                 <div class="meter-labels">
                   <span>CPU USAGE</span>
                   <span id="cpuText">—</span>
                 </div>
-                <div class="meter-track">
+                <div class="meter-track track">
                   <div class="meter-fill" id="cpuFill"></div>
                 </div>
               </div>
-              <div class="meter-group">
+              <div class="meter-group bar">
                 <div class="meter-labels">
                   <span>RAM ALLOC</span>
                   <span id="ramText">—</span>
                 </div>
-                <div class="meter-track">
+                <div class="meter-track track">
                   <div class="meter-fill" id="ramFill"></div>
+                </div>
+              </div>
+              <div class="meter-group bar">
+                <div class="meter-labels">
+                  <span>FPS DA INTERFACE (MEDIDO)</span>
+                  <span id="fpsText">30 FPS</span>
+                </div>
+                <div class="meter-track track">
+                  <div class="meter-fill" id="fpsFill" style="width: 50%;"></div>
                 </div>
               </div>
             </div>
@@ -177,14 +253,16 @@
             </div>
           </div>
 
-          <section class="hud-card visual-card" aria-live="polite">
+          <section class="hud-card card visual-card visual-launch" aria-live="polite">
             <div class="card-header">
               <span class="card-title">INTELIGÊNCIA VISUAL</span>
               <button class="hud-btn-mini" id="btnAbrirPesquisa">ABRIR BUSCA</button>
             </div>
+            <div class="visual-pulse"><i></i><span id="visualPulseState">CANAL VISUAL PRONTO</span></div>
             <p class="visual-query" id="visualConsulta">Aguardando pesquisa</p>
             <div class="visual-snippets" id="visualTextos"><span class="text-muted">Sínteses e fontes recentes aparecerão aqui.</span></div>
             <div class="visual-gallery" id="visualImagens"></div>
+            <button class="wide-search" id="quickSearchBtn" type="button">⌕ INICIAR PESQUISA HOLOGRÁFICA</button>
           </section>
 
           <section class="hud-card quick-files-card">
@@ -324,10 +402,20 @@
 
       <!-- ABA 4: PESQUISA WEB & IMAGENS -->
       <div class="tab-pane" id="pane-pesquisa">
-        <div class="panel-full-layout">
-          <div class="panel-toolbar">
-            <div class="toolbar-group" style="flex: 1;">
-              <input type="text" id="pesquisaInput" placeholder="Pesquisar fatos na web ou solicitar imagens reais (ex: fotos do Linux Mint)..." class="hud-input" style="flex: 1;" />
+        <div class="panel-full-layout research-console">
+          <div class="research-head">
+            <div>
+              <div class="research-kicker">STARK INDUSTRIES // INTELLIGENCE FEED</div>
+              <h2>INTELIGÊNCIA VISUAL <span id="pesquisaStatusBadge">PRONTO</span></h2>
+            </div>
+            <div class="research-controls">
+              <span class="live-dot"></span><span>LIVE DATA</span>
+            </div>
+          </div>
+          <div class="panel-toolbar research-search-bar">
+            <div class="toolbar-group research-search" style="flex: 1;">
+              <span>⌕</span>
+              <input type="text" id="pesquisaInput" placeholder="Pesquise qualquer assunto: tecnologia, ciência, lugares, Linux Mint..." class="hud-input" style="flex: 1;" />
               <button class="hud-btn-action" id="btnExecutarPesquisa">PESQUISAR</button>
             </div>
             <div class="toolbar-group">
@@ -338,30 +426,34 @@
             </div>
           </div>
 
-          <div class="pesquisa-content-area">
+          <div class="pesquisa-content-area research-grid">
             <!-- Resultados Textuais -->
-            <div class="hud-card pesquisa-textos-card">
+            <div class="hud-card card pesquisa-textos-card research-summary">
               <div class="card-header">
-                <span class="card-title">RESULTADOS DA WEB</span>
-                <span class="card-badge" id="pesquisaStatusBadge">Pronto</span>
+                <span class="card-title">RESULTADOS DA WEB // SÍNTESE</span>
               </div>
               <div id="pesquisaTextosContainer" class="pesquisa-snippets-list">
-                <p class="text-muted">Faça uma busca para visualizar sínteses e links originais.</p>
+                <div class="research-empty"><div class="scan-orb"><i></i></div><div><b>CANAL DE INTELIGÊNCIA VISUAL ONLINE</b><p>Faça uma pesquisa para projetar sínteses, dados e referências reais.</p></div></div>
               </div>
             </div>
 
             <!-- Galeria de Imagens Reais -->
-            <div class="hud-card pesquisa-imagens-card">
+            <div class="hud-card card pesquisa-imagens-card">
               <div class="card-header">
                 <span class="card-title">IMAGENS REAIS RECUPERADAS</span>
                 <span class="card-badge" id="imagensContadorBadge">0 imagens</span>
               </div>
-              <div id="pesquisaGaleriaContainer" class="imagens-gallery-grid">
-                <p class="text-muted">Nenhuma imagem carregada no momento.</p>
+              <div id="pesquisaGaleriaContainer" class="imagens-gallery-grid research-images">
+                <p class="text-muted" style="padding: 12px;">Nenhuma imagem carregada no momento.</p>
               </div>
             </div>
           </div>
-          <section class="hud-card" aria-labelledby="conhecimentoTitulo" style="margin-top: 1rem;">
+          <div class="research-foot">
+            <span id="researchSource">FONTES: WIKIPEDIA + WIKIMEDIA COMMONS</span>
+            <span>VISUAL ENGINE // MARK VII</span>
+          </div>
+
+          <section class="hud-card card" aria-labelledby="conhecimentoTitulo" style="margin-top: 1rem;">
             <div class="card-header">
               <span class="card-title" id="conhecimentoTitulo">BASE DE CONHECIMENTO LOCAL</span>
               <span class="card-badge" id="conhecimentoStatus">Arquivos autorizados</span>
@@ -622,8 +714,8 @@
     </main>
 
     <!-- Rodapé: Chat Embutido Persistente em Todas as Telas -->
-    <footer class="hud-footer">
-      <div class="chat-conversation-tools" aria-label="Gerenciar conversas">
+    <footer class="hud-footer box chat">
+      <div class="chat-conversation-tools row1" aria-label="Gerenciar conversas">
         <select id="conversaSelect" aria-label="Conversa atual"><option value="">Carregando conversas…</option></select>
         <input id="conversaBusca" type="search" placeholder="Buscar conversas" aria-label="Buscar conversas" />
         <button type="button" class="hud-btn-mini" id="btnNovaConversa">NOVA</button>
@@ -631,13 +723,13 @@
         <button type="button" class="hud-btn-mini" id="btnExcluirConversa">EXCLUIR</button>
         <span id="conversaStatus" role="status" aria-live="polite"></span>
       </div>
-      <div class="chat-feed" id="chatFeed">
+      <div class="chat-feed log" id="chatFeed">
         <div class="chat-msg system">
           <span class="sender">SISTEMA:</span>
           <span class="text">J.A.R.V.I.S. HUD ativo. Todos os subsistemas e módulos conectados.</span>
         </div>
       </div>
-      <form class="chat-input-bar" id="chatForm">
+      <form class="chat-input-bar send" id="chatForm">
         <button type="button" id="btnModoConversa" class="hud-btn-voice" aria-pressed="false" title="Ativar escuta contínua sem palavra de ativação">◉ CONVERSA</button>
         <input 
           type="text" 
@@ -645,7 +737,7 @@
           placeholder="Digite um comando para o Jarvis ou fale ao microfone..." 
           autocomplete="off"
         />
-        <button type="submit" class="hud-btn-send">TRANSMITIR</button>
+        <button type="submit" class="hud-btn-send go">TRANSMITIR</button>
       </form>
     </footer>
 
@@ -678,7 +770,7 @@
   <script>
     window.JARVIS_TOKEN = "__TOKEN_SESSAO__";
   </script>
-  <script src="/static/orbe.js"></script>
-  <script src="/static/app.js?v=mark-vii-16-1"></script>
+  <script src="/static/orbe.js?v=mark-vii-16-2"></script>
+  <script src="/static/app.js?v=mark-vii-16-2"></script>
 </body>
 </html>

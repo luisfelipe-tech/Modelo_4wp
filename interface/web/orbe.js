@@ -43,6 +43,9 @@ class OrbeJarvis {
     // Alvos para interpolação
     this.alvos = { ...this.params };
 
+    // Taxa de quadros medida em tempo real
+    this.fpsMedido = 30;
+
     // Configuração de partículas
     this.totalParticulas = 900;
     this.particulas = [];
@@ -316,6 +319,10 @@ class OrbeJarvis {
     if (delta < this.INTERVALO_MIN) {
       requestAnimationFrame((t) => this.loop(t));
       return;
+    }
+    if (delta > 0 && delta < 500) {
+      const instantFps = 1000 / delta;
+      this.fpsMedido = this.fpsMedido * 0.92 + instantFps * 0.08;
     }
     this.ultimoFrameTs = ts;
 

@@ -15,6 +15,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const sttStatus = document.getElementById('sttStatus');
   const btnModoConversa = document.getElementById('btnModoConversa');
   const ttsLevelBar = document.getElementById('ttsLevelBar');
+  let estadoJarvisAtual = 'espera';
+  let estadoVisualPreview = null;
+  let timersInicializacao = [];
   
   const cpuBadge = document.getElementById('cpuBadge');
   const cpuText = document.getElementById('cpuText');
@@ -327,8 +330,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function atualizarEstadoVisual(estado) {
+    estadoJarvisAtual = estado;
+    estadoVisualPreview = null;
+    document.querySelectorAll('#markViiStateChips button').forEach(botao => botao.setAttribute('aria-pressed', 'false'));
     document.body.dataset.jarvisState = estado;
     orbe.definirEstado(estado);
+    atualizarRotuloEstado(estado);
+  }
+
+  function atualizarRotuloEstado(estado) {
+    document.body.dataset.jarvisState = estado;
     const titulos = {
       espera: 'ESPERA',
       repouso: 'REPOUSO',
@@ -351,6 +362,57 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     if (statusTexto) statusTexto.textContent = titulos[estado] || estado.toUpperCase();
   }
+
+  const estadosPreview = [
+    ['espera', 'ESPERA'], ['ativacao', 'ATIVAÇÃO'], ['ouvindo', 'OUVINDO'],
+    ['autenticando', 'AUTENTICANDO'], ['processamento', 'PROCESSANDO'],
+    ['execucao', 'EXECUTANDO'], ['falando', 'FALANDO'], ['alerta', 'ALERTA'],
+  ];
+  const chipsEstados = document.getElementById('markViiStateChips');
+  estadosPreview.forEach(([estado, rotulo]) => {
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.textContent = rotulo;
+    botao.title = 'Prévia visual local; o próximo evento do Jarvis restaura o estado real';
+    botao.setAttribute('aria-pressed', 'false');
+    botao.addEventListener('click', () => {
+      estadoVisualPreview = estado;
+      chipsEstados.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === botao)));
+      orbe.definirEstado(estado);
+      atualizarRotuloEstado(estado);
+    });
+    chipsEstados.append(botao);
+  });
+
+  const btnInicializarMarkVII = document.getElementById('btnInicializarMarkVII');
+  if (btnInicializarMarkVII) btnInicializarMarkVII.addEventListener('click', () => {
+    timersInicializacao.forEach(clearTimeout);
+    timersInicializacao = [];
+    const painel = document.getElementById('markViiBoot');
+    const titulo = document.getElementById('markViiBootTitle');
+    const status = document.getElementById('markViiBootStatus');
+    const progresso = document.getElementById('markViiBootProgress');
+    const etapas = [
+      ['ENERGIZANDO NÚCLEO HOLOGRÁFICO', 'ENERGIA PRIMÁRIA ESTÁVEL'],
+      ['CONECTANDO SUBSISTEMAS', 'INTERFACE E EVENTOS CONECTADOS'],
+      ['VERIFICANDO CANAIS DE VOZ', 'ENTRADA E SAÍDA DE ÁUDIO PRONTAS'],
+      ['SINCRONIZANDO BASE DE CONHECIMENTO', 'GRAFO E MEMÓRIA DISPONÍVEIS'],
+      ['CALIBRANDO MATRIZ VISUAL', 'TODOS OS SISTEMAS OPERACIONAIS'],
+    ];
+    painel.hidden = false;
+    orbe.definirEstado('ativacao');
+    etapas.forEach(([cabecalho, detalhe], i) => timersInicializacao.push(setTimeout(() => {
+      titulo.textContent = cabecalho;
+      status.textContent = detalhe;
+      progresso.style.width = `${Math.round((i + 1) / etapas.length * 100)}%`;
+      orbe.definirEstado(i < 2 ? 'execucao' : 'processamento');
+    }, i * 850)));
+    timersInicializacao.push(setTimeout(() => {
+      painel.hidden = true;
+      orbe.definirEstado(estadoVisualPreview || estadoJarvisAtual);
+      timersInicializacao = [];
+    }, etapas.length * 850 + 450));
+  });
 
   function atualizarLatenciaAudio(dados) {
     const painel = document.getElementById('latenciaAudio');

@@ -104,6 +104,7 @@ body.hud-body {
   padding: 4px 14px;
   border: 1px solid var(--c-border);
   border-radius: 20px;
+  transition: color .35s, border-color .35s, box-shadow .35s;
 }
 
 .status-dot {
@@ -800,6 +801,70 @@ body.modo-compacto .hud-sidebar {
   cursor: grab;
 }
 
+.canvas-wrapper { position: relative; }
+.mark-vii-state-chips {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  right: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  max-width: 62%;
+}
+.mark-vii-state-chips > span {
+  width: 100%;
+  color: var(--c-text-muted);
+  text-align: right;
+  font: 8px/1.4 ui-monospace, monospace;
+  letter-spacing: .14em;
+}
+.mark-vii-state-chips button {
+  padding: 3px 7px;
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  background: rgba(7,8,9,.72);
+  color: var(--c-text-muted);
+  font: 9px/1.2 ui-monospace, monospace;
+  letter-spacing: .07em;
+}
+.mark-vii-state-chips button:hover,
+.mark-vii-state-chips button[aria-pressed="true"] {
+  border-color: var(--state-color, var(--c-orange));
+  color: var(--state-color, var(--c-orange));
+}
+.mark-vii-boot {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(360px, 72%);
+  flex-direction: column;
+  gap: 9px;
+  padding: 17px 20px;
+  transform: translate(-50%,-50%);
+  border: 1px solid rgba(255,145,43,.65);
+  background: rgba(5,6,7,.94);
+  box-shadow: 0 0 34px rgba(255,125,25,.14), inset 0 0 22px rgba(255,125,25,.06);
+  color: #c18a50;
+  font: 9px/1.4 ui-monospace, monospace;
+  letter-spacing: .12em;
+  pointer-events: none;
+}
+.mark-vii-boot[hidden] { display: none; }
+.mark-vii-boot .boot-kicker { color: #b77b3e; }
+.mark-vii-boot strong { color: #ffd18a; font: 800 13px/1.4 "Segoe UI",system-ui,sans-serif; letter-spacing: .17em; }
+.boot-track { display: block; height: 3px; overflow: hidden; background: #2b1b0d; }
+.boot-track i { display: block; width: 0; height: 100%; background: #ff8a1f; box-shadow: 0 0 12px #ff8a1f; transition: width .15s linear; }
+@media(max-width:700px) {
+  .mark-vii-state-chips { top: 42px; max-width: 85%; }
+  .mark-vii-state-chips > span { display: none; }
+  .hud-controls #btnInicializarMarkVII { display: none; }
+}
+
 #grafoWebGL, #grafoSvg {
   position: absolute;
   inset: 0;
@@ -884,6 +949,57 @@ body.hud-body {
   border-radius: 6px;
   display: flex;
   flex-direction: column;
+}
+
+/* Mark VII / Etapa 16.1: linguagem visual do protótipo aplicada aos estados
+   reais publicados pelo servidor, sem substituir telemetria ou dados locais. */
+body.hud-body { --state-color: #ff8a1f; }
+body[data-jarvis-state="ativacao"],
+body[data-jarvis-state="escuta"],
+body[data-jarvis-state="ouvindo"],
+body[data-jarvis-state="transcricao"] { --state-color: #ffc766; }
+body[data-jarvis-state="processamento"],
+body[data-jarvis-state="pensando"],
+body[data-jarvis-state="autenticando"],
+body[data-jarvis-state="aguardando_senha"] { --state-color: #ffd9a0; }
+body[data-jarvis-state="execucao"] { --state-color: #ff6a1a; }
+body[data-jarvis-state="falando"],
+body[data-jarvis-state="fala"] { --state-color: #ffa52e; }
+body[data-jarvis-state="aguardando_decisao"],
+body[data-jarvis-state="alerta"],
+body[data-jarvis-state="erro"],
+body[data-jarvis-state="bloqueado"] { --state-color: #ffb347; }
+body[data-jarvis-state="mudo"] { --state-color: #a36b35; }
+
+.status-indicator {
+  border-color: color-mix(in srgb, var(--state-color) 68%, transparent);
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--state-color) 8%, transparent);
+}
+.status-dot { background-color: var(--state-color); box-shadow: 0 0 9px var(--state-color); }
+.status-text { color: var(--state-color); }
+.hud-orb-section {
+  box-shadow: inset 0 0 70px color-mix(in srgb, var(--state-color) 7%, transparent);
+  transition: box-shadow .5s ease;
+}
+.hud-orb-section::after {
+  content: "J.A.R.V.I.S. // HOLOGRAPHIC CORE";
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: 18px;
+  color: color-mix(in srgb, var(--state-color) 60%, transparent);
+  font: 9px/1.4 ui-monospace, monospace;
+  letter-spacing: .2em;
+  pointer-events: none;
+}
+.hud-nav-tabs { overflow-x: auto; scrollbar-width: thin; }
+.nav-tab { white-space: nowrap; }
+.grafo-canvas-area {
+  background:
+    linear-gradient(rgba(255,150,35,.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,150,35,.025) 1px, transparent 1px),
+    radial-gradient(ellipse at center, #17100a 0, #0a0908 58%, #070809 100%);
+  background-size: 42px 42px, 42px 42px, auto;
 }
 
 .inspector-header {

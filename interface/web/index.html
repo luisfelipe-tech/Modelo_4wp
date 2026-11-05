@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>J.A.R.V.I.S. - HUD Interface</title>
-  <link rel="stylesheet" href="/static/estilo.css?v=conversa-ativa-1">
+  <title>J.A.R.V.I.S. — Mark VII | HUD Unificada</title>
+  <link rel="stylesheet" href="/static/estilo.css?v=mark-vii-16-1">
 </head>
 <body class="hud-body">
   <div class="hud-container">
@@ -14,7 +14,7 @@
       <div class="hud-brand">
         <span class="hud-logo-icon">⚡</span>
         <span class="hud-title">J.A.R.V.I.S.</span>
-        <span class="hud-subtitle">MARK VII // LINUX MINT</span>
+        <span class="hud-subtitle">MARK VII // INTELIGÊNCIA VISUAL + GRAFO DE CONHECIMENTO</span>
       </div>
 
       <div class="hud-status-center">
@@ -28,6 +28,7 @@
         <button class="hud-btn-mini" id="btnModoWidget" title="Modo Widget">WIDGET</button>
         <button class="hud-btn-mini" id="btnModoCompacto" title="Modo Compacto">COMPACTO</button>
         <button class="hud-btn-mini" id="btnModoTelaCheia" title="Modo Tela Cheia">TELA CHEIA</button>
+        <button class="hud-btn-mini" id="btnInicializarMarkVII" title="Executar sequência visual de inicialização">INICIALIZAR</button>
       </div>
     </header>
 
@@ -50,6 +51,15 @@
         <section class="hud-orb-section">
           <div class="canvas-wrapper">
             <canvas id="orbeCanvas"></canvas>
+            <div class="mark-vii-boot" id="markViiBoot" aria-live="polite" hidden>
+              <span class="boot-kicker">J.A.R.V.I.S. // SEQUÊNCIA DE INICIALIZAÇÃO</span>
+              <strong id="markViiBootTitle">INICIALIZANDO NÚCLEO</strong>
+              <span class="boot-track"><i id="markViiBootProgress"></i></span>
+              <span id="markViiBootStatus">AGUARDANDO ENERGIA PRIMÁRIA...</span>
+            </div>
+            <div class="mark-vii-state-chips" id="markViiStateChips" role="group" aria-label="Testes visuais dos estados da orbe">
+              <span>TESTE VISUAL</span>
+            </div>
             <div class="orb-telemetry-overlay">
               <div class="telemetry-item left">
                 <span class="tel-label" id="micLabel">MIC IN: AGUARDANDO</span>
@@ -669,6 +679,6 @@
     window.JARVIS_TOKEN = "__TOKEN_SESSAO__";
   </script>
   <script src="/static/orbe.js"></script>
-  <script src="/static/app.js?v=conversa-ativa-1"></script>
+  <script src="/static/app.js?v=mark-vii-16-1"></script>
 </body>
 </html>

@@ -7,6 +7,32 @@
 document.addEventListener('DOMContentLoaded', () => {
   const orbe = new OrbeJarvis('orbeCanvas');
 
+  // Inicialização da Orbe Holográfica 3D Mark VII (Three.js)
+  let orb3d = null;
+  const mapaEstado3d = {
+    'espera': 'standby', 'ouvindo': 'listening', 'autenticando': 'thinking',
+    'pensando': 'thinking', 'processamento': 'processing', 'pesquisa': 'searching',
+    'execucao': 'executing', 'falando': 'speaking', 'ativacao': 'done',
+    'erro': 'error', 'alerta': 'error', 'standby': 'standby',
+    'listening': 'listening', 'thinking': 'thinking', 'processing': 'processing',
+    'searching': 'searching', 'executing': 'executing', 'speaking': 'speaking',
+    'done': 'done', 'error': 'error'
+  };
+
+  function inicializarOrbe3D() {
+    if (window.JarvisOrb && document.getElementById('orb') && !orb3d) {
+      try {
+        orb3d = window.JarvisOrb.mount('#orb', { quality: 0.8, maxDpr: 1.5 });
+        orb3d.setState('standby');
+        window.jarvisOrb3D = orb3d;
+      } catch (err) {
+        console.warn('Orbe 3D aguardando inicialização:', err);
+      }
+    }
+  }
+  inicializarOrbe3D();
+  if (!orb3d) setTimeout(inicializarOrbe3D, 250);
+
   // Elementos Principais do HUD
   const statusTexto = document.getElementById('statusTexto');
   const statusDot = document.getElementById('statusDot');
@@ -77,19 +103,62 @@ document.addEventListener('DOMContentLoaded', () => {
   const panes = document.querySelectorAll('.tab-pane');
 
   function ativarAba(abaId) {
+    const isGraph = abaId === 'grafo' || abaId === 'memoria';
+    document.body.classList.toggle('graph-mode', isGraph);
+
     tabs.forEach(t => {
-      t.classList.toggle('active', t.getAttribute('data-tab') === abaId);
-    });
-    panes.forEach(p => {
-      const idEsperado = `pane-${abaId}`;
-      p.classList.toggle('active', p.id === idEsperado);
-      p.style.display = p.id === idEsperado ? (p.id === 'pane-visao_geral' ? 'flex' : 'flex') : 'none';
+      const tabTarget = t.getAttribute('data-tab');
+      t.classList.toggle('active', tabTarget === abaId);
+      t.classList.toggle('on', tabTarget === abaId);
     });
 
-    if (abaId === 'grafo') { carregarGrafo(); iniciarAnimacaoGrafo(); }
-    else if (abaId === 'memoria') carregarMemorias();
-    else if (abaId === 'sistema') { carregarDiretorio('~'); carregarStatusSistema(); carregarExecucoes(); carregarAutomacoes(); }
-    else if (abaId === 'configuracoes') { carregarConfiguracoes(); carregarExtensoes(); }
+    const graphView = document.getElementById('graphView');
+    const memoryPanel = document.getElementById('memoryPanel');
+    const graphViewTitle = document.getElementById('graphViewTitle');
+
+    if (isGraph) {
+      if (graphView) {
+        graphView.hidden = false;
+        graphView.style.display = 'flex';
+      }
+      if (memoryPanel) memoryPanel.hidden = (abaId !== 'memoria');
+      if (graphViewTitle) {
+        graphViewTitle.textContent = abaId === 'memoria' ? 'MEMÓRIA PERSISTENTE · VISUALIZAÇÃO DO GRAFO' : 'GRAFO DE CONHECIMENTO';
+      }
+      // O stage continua ativo e visível no topo (250px)
+      const paneGeral = document.getElementById('pane-visao_geral');
+      if (paneGeral) {
+        paneGeral.classList.add('active');
+        paneGeral.style.display = 'flex';
+      }
+      panes.forEach(p => {
+        if (p.id !== 'pane-visao_geral') {
+          p.classList.remove('active');
+          p.style.display = 'none';
+        }
+      });
+      if (abaId === 'memoria') carregarMemorias();
+      if (abaId === 'grafo') { carregarGrafo(); iniciarAnimacaoGrafo(); }
+      if (orb3d && typeof orb3d.resize === 'function') setTimeout(() => orb3d.resize(), 120);
+    } else {
+      if (graphView) {
+        graphView.hidden = true;
+        graphView.style.display = 'none';
+      }
+      panes.forEach(p => {
+        const idEsperado = `pane-${abaId}`;
+        const ativo = p.id === idEsperado;
+        p.classList.toggle('active', ativo);
+        p.style.display = ativo ? 'flex' : 'none';
+      });
+      if (abaId === 'visao_geral' && orb3d && typeof orb3d.resize === 'function') {
+        setTimeout(() => orb3d.resize(), 120);
+      } else if (abaId === 'sistema') {
+        carregarDiretorio('~'); carregarStatusSistema(); carregarExecucoes(); carregarAutomacoes();
+      } else if (abaId === 'configuracoes') {
+        carregarConfiguracoes(); carregarExtensoes();
+      }
+    }
   }
 
   tabs.forEach(btn => {
@@ -193,6 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (audioLevel) audioLevel.textContent = `${Math.min(100, Math.round(nMic * 100))}%`;
         const holoBarSens1 = document.getElementById('holoBarSens1');
         if (holoBarSens1) holoBarSens1.style.width = `${Math.min(100, Math.round(Math.max(15, nMic * 100)))}%`;
+        if (orb3d && typeof orb3d.setLevel === 'function') orb3d.setLevel(nMic);
         orbe.atualizarNiveisAudio(nMic, orbe.nivelTTS);
         break;
 
@@ -232,10 +302,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (ttsLevelBar) ttsLevelBar.style.width = `${Math.min(100, Math.round(nTTS * 100))}%`;
         const ttsStatus = document.getElementById('ttsStatus');
         if (ttsStatus) ttsStatus.textContent = nTTS > 0.05 ? 'TRANSMITINDO' : '—';
+        const ttsTag = document.getElementById('tts');
+        if (ttsTag) ttsTag.textContent = nTTS > 0.05 ? 'FALANDO' : '—';
         const holoNeuralVal = document.getElementById('holoNeuralVal');
         if (holoNeuralVal) holoNeuralVal.textContent = nTTS > 0.05 ? 'SPEAKING' : 'READY';
         const holoBarNeur1 = document.getElementById('holoBarNeur1');
         if (holoBarNeur1) holoBarNeur1.style.width = `${Math.min(100, Math.round(Math.max(25, nTTS * 100)))}%`;
+        if (orb3d && typeof orb3d.setLevel === 'function') orb3d.setLevel(nTTS);
         orbe.atualizarNiveisAudio(orbe.nivelMic, nTTS);
         break;
 
@@ -316,6 +389,16 @@ document.addEventListener('DOMContentLoaded', () => {
           if (holoBarCore1) holoBarCore1.style.width = `${cpu}%`;
           const holoBarCore2 = document.getElementById('holoBarCore2');
           if (holoBarCore2) holoBarCore2.style.width = `${ram}%`;
+          const mCpu = document.getElementById('mCpu');
+          const mCpuTxt = document.getElementById('mCpuTxt');
+          const mRam = document.getElementById('mRam');
+          const mRamTxt = document.getElementById('mRamTxt');
+          if (mCpu) mCpu.style.width = `${cpu}%`;
+          if (mCpuTxt) mCpuTxt.textContent = `${cpu}%`;
+          if (mRam) mRam.style.width = `${ram}%`;
+          if (mRamTxt) mRamTxt.textContent = `${ram}%`;
+          const metricsBadge = document.getElementById('metricsBadge');
+          if (metricsBadge) metricsBadge.textContent = 'TEMPO REAL';
           orbe.definirCPU(cpu);
         }
         break;
@@ -362,6 +445,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function atualizarRotuloEstado(estado) {
     document.body.dataset.jarvisState = estado;
+    const st3d = mapaEstado3d[estado] || 'standby';
+    if (orb3d && typeof orb3d.setState === 'function') orb3d.setState(st3d);
+    const stateTxt = document.getElementById('stateTxt');
+    if (stateTxt && window.JarvisOrb?.STATES?.[st3d]) {
+      stateTxt.textContent = window.JarvisOrb.STATES[st3d].label;
+    }
+    const ttsTag = document.getElementById('tts');
+    if (ttsTag) ttsTag.textContent = st3d === 'speaking' ? 'FALANDO' : '—';
+    const reqTag = document.getElementById('req');
+    if (reqTag) reqTag.textContent = st3d === 'standby' ? 'SEM REQUISIÇÃO' : st3d.toUpperCase();
+
     const titulos = {
       espera: 'ESPERA',
       repouso: 'REPOUSO',
@@ -391,31 +485,76 @@ document.addEventListener('DOMContentLoaded', () => {
     ['execucao', 'EXECUTANDO'], ['falando', 'FALANDO'], ['ativacao', 'CONCLUÍDO'],
     ['erro', 'ERRO'],
   ];
-  const chipsEstados = document.getElementById('markViiStateChips');
-  if (chipsEstados) {
-    chipsEstados.replaceChildren();
-    const lbl = document.createElement('span');
-    lbl.className = 'chips-label';
-    lbl.textContent = 'TESTE VISUAL';
-    chipsEstados.append(lbl);
+
+  function preencherBotoesChips(container) {
+    if (!container) return;
+    container.replaceChildren();
     estadosPreview.forEach(([estado, rotulo]) => {
       const botao = document.createElement('button');
       botao.type = 'button';
+      botao.dataset.state = mapaEstado3d[estado] || estado;
       botao.textContent = rotulo;
-      botao.title = 'Prévia visual local; o próximo evento do Jarvis restaura o estado real';
+      botao.title = 'Prévia visual do estado; o próximo evento real restaura o estado';
       botao.setAttribute('aria-pressed', 'false');
       botao.addEventListener('click', () => {
         estadoVisualPreview = estado;
-        chipsEstados.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === botao)));
+        document.querySelectorAll('#stateChips button, #markViiStateChips button').forEach(item => {
+          item.setAttribute('aria-pressed', String(item.dataset.state === (mapaEstado3d[estado] || estado)));
+        });
         orbe.definirEstado(estado);
         atualizarRotuloEstado(estado);
       });
-      chipsEstados.append(botao);
+      container.append(botao);
+    });
+  }
+  preencherBotoesChips(document.getElementById('stateChips'));
+  preencherBotoesChips(document.getElementById('markViiStateChips'));
+
+  // Botões de layout e inicialização Mark VII
+  const btnBoot = document.getElementById('bootBtn');
+  if (btnBoot) {
+    btnBoot.addEventListener('click', () => {
+      if (orb3d && typeof orb3d.replayStartup === 'function') orb3d.replayStartup();
+      atualizarEstadoVisual('execucao');
+      setTimeout(() => atualizarEstadoVisual('espera'), 7600);
+    });
+  }
+
+  const btnGraphBack = document.getElementById('graphBack');
+  if (btnGraphBack) {
+    btnGraphBack.addEventListener('click', () => ativarAba('visao_geral'));
+  }
+
+  const btnLayoutRestore = document.getElementById('layoutRestore');
+  if (btnLayoutRestore) {
+    btnLayoutRestore.addEventListener('click', () => {
+      document.body.classList.remove('widget', 'compact');
+      aplicarModoJanelaCSS('padrao');
+      if (orb3d && typeof orb3d.resize === 'function') setTimeout(() => orb3d.resize(), 100);
+    });
+  }
+
+  const btnLayoutCompact = document.getElementById('layoutCompact');
+  if (btnLayoutCompact) {
+    btnLayoutCompact.addEventListener('click', () => {
+      document.body.classList.remove('widget');
+      document.body.classList.add('compact');
+      if (orb3d && typeof orb3d.resize === 'function') setTimeout(() => orb3d.resize(), 100);
+    });
+  }
+
+  const btnLayoutWidget = document.getElementById('layoutWidget');
+  if (btnLayoutWidget) {
+    btnLayoutWidget.addEventListener('click', () => {
+      document.body.classList.remove('compact');
+      document.body.classList.add('widget');
+      if (orb3d && typeof orb3d.resize === 'function') setTimeout(() => orb3d.resize(), 100);
     });
   }
 
   const btnInicializarMarkVII = document.getElementById('btnInicializarMarkVII');
   if (btnInicializarMarkVII) btnInicializarMarkVII.addEventListener('click', () => {
+    if (orb3d && typeof orb3d.replayStartup === 'function') orb3d.replayStartup();
     timersInicializacao.forEach(clearTimeout);
     timersInicializacao = [];
     const painel = document.getElementById('markViiBoot');
@@ -893,6 +1032,27 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('grafoStatusBadge').textContent = 
           `${grafoDados.nos.length} nós / ${grafoDados.arestas.length} relações`;
         renderizarGrafo();
+
+        // Enviar dados reais para o iframe do grafo holográfico 3D
+        const gf = document.getElementById('graphFrame');
+        if (gf && gf.contentWindow && Array.isArray(grafoDados.nos)) {
+          try {
+            const clusterMap = { 'Usuario': 0, 'Sistema': 1, 'Interface': 2, 'Audio': 3, 'IA': 4, 'Memória': 5, 'Ferramenta': 6 };
+            gf.contentWindow.postMessage({
+              type: 'jarvis:graph',
+              action: 'update',
+              nodes: grafoDados.nos.map(n => ({
+                label: n.nome || n.label || n.id,
+                cluster: clusterMap[n.tipo] ?? (n.cluster ?? 1),
+                desc: n.descricao || '',
+                id: n.id
+              })),
+              edges: (grafoDados.arestas || []).map(a => [a.de ?? a.origem, a.para ?? a.destino, a.tipo, a.descricao])
+            }, '*');
+          } catch (postErr) {
+            console.warn('PostMessage grafo:', postErr);
+          }
+        }
       }
     } catch (e) {
       console.error('Erro ao carregar grafo:', e);
@@ -1308,6 +1468,28 @@ document.addEventListener('DOMContentLoaded', () => {
         const memorias = await resp.json();
         document.getElementById('memoriaContadorBadge').textContent = `${memorias.length} memórias`;
         renderizarTabelaMemorias(memorias);
+
+        // Atualizar painel lateral de memórias no modo grafo
+        const memPanel = document.getElementById('memoryPanel');
+        if (memPanel && Array.isArray(memorias)) {
+          memPanel.replaceChildren();
+          const head = document.createElement('div');
+          head.className = 'mem-head';
+          head.textContent = `MEMÓRIAS PERSISTIDAS (${memorias.length})`;
+          memPanel.append(head);
+          memorias.forEach(mem => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.innerHTML = `<span>${escapeHTML(mem.chave || mem.categoria)}</span><small>${escapeHTML((mem.conteudo || '').slice(0, 48))}...</small>`;
+            btn.addEventListener('click', () => {
+              const gf = document.getElementById('graphFrame');
+              if (gf && gf.contentWindow) {
+                gf.contentWindow.postMessage({ type: 'jarvis:graph', action: 'search', query: mem.chave || mem.conteudo || '' }, '*');
+              }
+            });
+            memPanel.append(btn);
+          });
+        }
       }
     } catch (e) {
       console.error('Erro ao carregar memórias:', e);

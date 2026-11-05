@@ -1,14 +1,11 @@
 # Progresso J.A.R.V.I.S.
 
-## Atualização Mark VII — Etapa 16.1
-- Incorporada à HUD real a identidade visual Mark VII completa do HTML fornecido: estados visuais conectados à orbe holográfica e aos indicadores, telemetria em tempo real (CPU, RAM, FPS medido), painéis holográficos flutuantes, visualização de pesquisa visual e síntese, controles e sequência de boot cinemática.
-- O HTML de origem declarava o grafo e a memória como demonstrativos sem backend. Na HUD do projeto, essas telas continuam usando os dados persistidos e as APIs/WebSocket existentes; pesquisa, telemetria, permissões, voz e configurações permanecem conectadas aos recursos reais do Jarvis.
-- Validação consolidada concluída:
-  - Suíte integral pytest (`.venv/bin/python -X faulthandler -m pytest -q`): 270 aprovados, 0 falhas, código 0.
-  - Verificação de sintaxe frontend: `node --check interface/web/app.js` e `node --check interface/web/orbe.js` aprovados.
-  - Compilação dos módulos Python: `python3 -m compileall -q core interface main.py` aprovado.
-  - Git diff formatting: `git diff --check` aprovado sem inconsistências.
-  - Smoke test: servidor HUD iniciado em modo headless retornando 200 OK e servindo os novos componentes Mark VII.
+## Atualização Mark VII — Etapa 16.1: Orbe 3D Three.js e Grafo Holográfico Integrado
+- Núcleo holográfico 3D implementado com Three.js local (`orbe3d.js` e `three.module.js` offline): partículas radiais, anéis de torque, casca icosaédrica e 9 estados visuais interpolados reativos a voz e eventos do servidor.
+- Grafo holográfico 3D interativo (`grafo_holografico.html`) renderizado em WebGL dentro do frame integrado, com nós interativos, clusters, rotação, zoom e busca.
+- Modo Grafo (`body.graph-mode`): ao selecionar a aba de Grafo ou Memória, o palco principal reduz para 250px mantendo o orbe 3D animado no topo, com a matriz do grafo holográfico e o painel de memórias expandidos logo abaixo.
+- Sequência de inicialização cinematográfica (`bootSequence`) reativa com barra de progresso, estágios e áudio sincronizado.
+- Validação consolidada: 270 testes pytest aprovados (código 0), `node --check` em todos os scripts JS, compilação de módulos Python e `git diff --check` sem inconsistências.
 
 ## Correção da inicialização da HUD desktop
 - Corrigido o travamento/ausência de resposta da janela GTK: `webview.start(gui="gtk")` agora roda na thread principal, conforme exigido pelo pywebview. O servidor Uvicorn atende em uma thread separada, inicia antes de abrir a HUD e encerra junto com a janela nativa; o fallback de navegador mantém o servidor até Ctrl+C.

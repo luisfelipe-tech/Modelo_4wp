@@ -21,6 +21,7 @@
         <div class="status-indicator pill" id="statusIndicator">
           <i class="status-dot" id="statusDot"></i>
           <span class="status-text" id="statusTexto">ESPERA</span>
+          <span id="stateTxt" style="display:none;">STANDBY</span>
         </div>
       </div>
 
@@ -28,18 +29,20 @@
         <button class="hud-btn-mini" id="btnModoWidget" title="Modo Widget">WIDGET</button>
         <button class="hud-btn-mini" id="btnModoCompacto" title="Modo Compacto">COMPACTO</button>
         <button class="hud-btn-mini" id="btnModoTelaCheia" title="Modo Tela Cheia">TELA CHEIA</button>
-        <button class="hud-btn-mini" id="btnInicializarMarkVII" title="Executar sequência visual de inicialização">INICIALIZAR</button>
+        <button class="hud-btn-mini" id="layoutRestore" title="Restaurar Layout">RESTAURAR</button>
+        <button class="hud-btn-mini" id="bootBtn" title="Reproduzir sequência cinematográfica">INICIALIZAR</button>
+        <button class="hud-btn-mini" id="btnInicializarMarkVII" style="display:none;">INICIALIZAR</button>
       </div>
     </header>
 
     <!-- Barra de Navegação entre Módulos -->
     <nav class="hud-nav-tabs box" id="hudNavTabs">
-      <button class="nav-tab active" data-tab="visao_geral">VISÃO GERAL</button>
-      <button class="nav-tab" data-tab="grafo">GRAFO DE CONHECIMENTO</button>
-      <button class="nav-tab" data-tab="memoria">MEMÓRIA PERSISTENTE</button>
-      <button class="nav-tab" data-tab="pesquisa">PESQUISA &amp; IMAGENS</button>
-      <button class="nav-tab" data-tab="sistema">SISTEMA &amp; PERMISSÕES</button>
-      <button class="nav-tab" data-tab="configuracoes">CONFIGURAÇÕES &amp; TESTES</button>
+      <button class="nav-tab active on" data-tab="visao_geral" data-view="overview">VISÃO GERAL</button>
+      <button class="nav-tab" data-tab="grafo" data-view="graph">GRAFO DE CONHECIMENTO</button>
+      <button class="nav-tab" data-tab="memoria" data-view="memory">MEMÓRIA PERSISTENTE</button>
+      <button class="nav-tab" data-tab="pesquisa" data-view="research" id="researchTab">PESQUISA &amp; IMAGENS</button>
+      <button class="nav-tab" data-tab="sistema" data-view="system">SISTEMA &amp; PERMISSÕES</button>
+      <button class="nav-tab" data-tab="configuracoes" data-view="settings">CONFIGURAÇÕES &amp; TESTES</button>
     </nav>
 
     <!-- Área Principal de Visualização -->
@@ -48,9 +51,10 @@
       <!-- ABA 1: VISÃO GERAL (Orbe + Telemetria + Cartões) -->
       <div class="tab-pane active" id="pane-visao_geral">
         <!-- Orbe Central Animada -->
-        <section class="hud-orb-section box stage">
+        <section class="hud-orb-section box stage" id="stageSection">
+          <div id="orb" role="img" aria-label="Núcleo holográfico tridimensional do J.A.R.V.I.S."></div>
           <div class="canvas-wrapper">
-            <canvas id="orbeCanvas"></canvas>
+            <canvas id="orbeCanvas" style="display: none;"></canvas>
 
             <!-- Painéis Holográficos Mark VII flutuantes ao redor do núcleo -->
             <div class="holo-panel top-left" id="holoCoreAnalysis">
@@ -106,25 +110,50 @@
             </div>
 
             <!-- Sequência de Boot Cinematográfica -->
-            <div class="boot-sequence mark-vii-boot" id="markViiBoot" aria-live="polite" hidden>
-              <span class="boot-kicker">STARK INDUSTRIES // SYSTEM STARTUP</span>
-              <strong class="boot-title" id="markViiBootTitle">INICIALIZANDO NÚCLEO</strong>
-              <span class="boot-track"><i id="markViiBootProgress"></i></span>
-              <span class="boot-status" id="markViiBootStatus">AGUARDANDO ENERGIA PRIMÁRIA...</span>
+            <div class="boot-sequence" id="bootSequence" aria-live="polite">
+              <div class="boot-kicker">STARK INDUSTRIES // SYSTEM STARTUP</div>
+              <div class="boot-title" id="bootTitle">INICIALIZANDO NÚCLEO</div>
+              <div class="boot-track"><i id="bootProgress"></i></div>
+              <div class="boot-status" id="bootStatus">AGUARDANDO ENERGIA PRIMÁRIA...</div>
             </div>
+            <div id="markViiBoot" style="display:none;"><strong id="markViiBootTitle"></strong><i id="markViiBootProgress"></i><span id="markViiBootStatus"></span></div>
 
             <!-- Chips de Prévia de Estado -->
-            <div class="state-chips mark-vii-state-chips" id="markViiStateChips" role="group" aria-label="Testes visuais dos estados da orbe">
+            <div class="state-chips" id="stateChips" role="group" aria-label="Testes visuais dos estados da orbe">
               <span class="chips-label">TESTE VISUAL</span>
             </div>
+            <div id="markViiStateChips" style="display:none;"></div>
 
             <!-- Tags Inferiores de Telemetria de Áudio -->
-            <div class="tag tag-left" id="orbTagLeft">
+            <div class="tag tag-left" id="orbTagLeft" style="left: 20px;">
               MIC IN: <b id="micStatus">DESLIGADO</b> &nbsp; ÁUDIO: <b id="audioLevel">0%</b>
             </div>
-            <div class="tag tag-right" id="orbTagRight">
-              TTS OUT: <b id="ttsStatus">—</b>
+            <div class="tag tag-right" id="orbTagRight" style="right: 20px;">
+              TTS OUT: <b id="tts">—</b> <span id="ttsStatus" style="display:none;">—</span>
             </div>
+          </div>
+        </section>
+
+        <!-- Seção do Grafo Holográfico (visível em modo graph-mode sob a orbe) -->
+        <section class="box graph-view" id="graphView" aria-label="Grafo de conhecimento JARVIS" style="display:none;">
+          <div class="graph-toolbar">
+            <div>
+              <strong id="graphViewTitle">GRAFO DE CONHECIMENTO</strong>
+              <small>ETAPA 16.1 · MATRIZ HOLOGRÁFICA INTEGRADA À HUD</small>
+            </div>
+            <div class="graph-toolbar-actions">
+              <button type="button" class="hud-btn-mini" id="btnGrafoNovoNo">+ NÓ</button>
+              <button type="button" class="hud-btn-mini" id="btnGrafoNovaRelacao">+ RELAÇÃO</button>
+              <button type="button" class="hud-btn-mini" id="btnGrafoHistorico">HISTÓRICO</button>
+              <button type="button" class="hud-btn-mini" id="graphBack">VOLTAR À VISÃO GERAL</button>
+            </div>
+          </div>
+          <div class="graph-body">
+            <aside class="memory-panel" id="memoryPanel" hidden aria-label="Memórias"></aside>
+            <iframe id="graphFrame" src="/static/grafo_holografico.html" title="Grafo holográfico de conhecimento do JARVIS" loading="lazy"></iframe>
+          </div>
+          <div class="graph-note">NOTA: matriz holográfica tridimensional integrada à HUD do J.A.R.V.I.S.</div>
+        </section>
 
             <!-- Telemetria Flutuante para acessibilidade e testes -->
             <div class="orb-telemetry-overlay" style="display: none;">
@@ -770,7 +799,8 @@
   <script>
     window.JARVIS_TOKEN = "__TOKEN_SESSAO__";
   </script>
-  <script src="/static/orbe.js?v=mark-vii-16-2"></script>
-  <script src="/static/app.js?v=mark-vii-16-2"></script>
+  <script type="module" src="/static/orbe3d.js?v=mark-vii-16-3"></script>
+  <script src="/static/orbe.js?v=mark-vii-16-3"></script>
+  <script src="/static/app.js?v=mark-vii-16-3"></script>
 </body>
 </html>
